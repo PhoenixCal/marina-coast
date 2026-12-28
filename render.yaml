@@ -1,0 +1,16 @@
+# Render Blueprint for Marina Coast (free plan).
+# DATABASE_URL is intentionally NOT in this file: Render will prompt for it
+# in the dashboard. Paste the Neon connection string there only.
+services:
+  - type: web
+    name: marina-coast
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: CREATOR_USERNAME
+        value: Selena

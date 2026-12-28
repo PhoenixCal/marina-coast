@@ -1,0 +1,97 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797468035690,
+      "tag": "0001_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797468035690,
+      "tag": "0002_game_state_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797478327066,
+      "tag": "0003_add_apartment_assignment",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797479704079,
+      "tag": "0004_add_creator_flag",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797480683429,
+      "tag": "0005_starting_money_3000_top_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797552901609,
+      "tag": "0006_life_systems_jobs_family_pets_home",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797560539985,
+      "tag": "0007_knowledge_and_discovered_recipes",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798182513502,
+      "tag": "0008_bakery_supplies_and_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798217553391,
+      "tag": "0009_bakery_prep_batches",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798422040036,
+      "tag": "0010_harbor_bay_marina_coast",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798432694581,
+      "tag": "0011_furniture_placement_and_net_equipped",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798498974793,
+      "tag": "0012_job_center_harbor_bank_houses_starter_quest",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798500708818,
+      "tag": "0013_pet_health_illness_and_shots",
+      "breakpoints": true
+    }
+  ]
+}

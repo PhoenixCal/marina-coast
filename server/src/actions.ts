@@ -1,0 +1,4115 @@
+// Marina Coast game actions.
+//
+// The clothing store stock is generated from a fixed catalog in code and
+// rotates every three minutes: the rotation number is
+// floor(now / 180000), and a seeded shuffle picks which items and colors
+// are on the racks for that window, so the store is always changing.
+
+import { defineAction, z, type ActionsModule, type Ctx } from "./sdk-shim";
+import { asc, eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import * as schema from "./schema";
+
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] as const;
+const SEASONS = ["winter", "spring", "summer", "fall"] as const;
+const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
+
+type Season = (typeof SEASONS)[number];
+type Category = (typeof CATEGORIES)[number];
+
+interface CatalogItem {
+  /** Descriptive phrase WITHOUT the color — the color is prepended at
+   *  display time, so a pink pick reads "pink shirt with a butterfly on it". */
+  name: string;
+  type: string;
+  category: Category;
+  priceCents: number;
+  seasons: Season[] | "all";
+  /** One very specific sentence about design, fabric, pattern and sparkle. */
+  detail: string;
+}
+
+const CATALOG: Record<"women" | "men" | "kids", CatalogItem[]> = {
+  women: [
+    { name: "shirt with a big butterfly embroidered on the front", type: "shirt", category: "top", priceCents: 3400, seasons: "all", detail: "Soft cotton shirt with a big embroidered butterfly across the front — wings stitched in purple and teal thread, with tiny sparkly beads on the antennae and a gentle scoop neckline." },
+    { name: "blouse covered in tiny pink flowers", type: "blouse", category: "top", priceCents: 4600, seasons: ["spring", "summer"], detail: "Light, flowy blouse printed all over with tiny pink flowers and green leaves, with pearl buttons down the front and soft ruffles at the cuffs." },
+    { name: "cardigan covered in tiny silver stars", type: "cardigan", category: "top", priceCents: 5800, seasons: "all", detail: "Cozy knit cardigan scattered with tiny silver stars that catch the light, big soft buttons, and two patch pockets — warm without being heavy." },
+    { name: "sequin top that sparkles all over", type: "sequin top", category: "top", priceCents: 6200, seasons: "all", detail: "Party top covered front and back in small round sequins that sparkle and shimmer with every move, lined in soft satin so it feels smooth on the skin." },
+    { name: "sweater with a big snowflake on the front", type: "sweater", category: "top", priceCents: 4900, seasons: ["winter"], detail: "Thick, cozy Christmas sweater with one big white snowflake knitted across the front and tiny silver sparkle thread woven through the cuffs." },
+    { name: "crop top with little daisies along the hem", type: "crop top", category: "top", priceCents: 2800, seasons: ["spring", "summer"], detail: "Breezy crop top with a row of little embroidered daisies along the hem and thin straps tied in small bows on the shoulders." },
+    { name: "t-shirt with a rainbow and clouds on it", type: "shirt", category: "top", priceCents: 2600, seasons: "all", detail: "Soft t-shirt with a cheerful printed rainbow arching over two fluffy white clouds on the chest, and a tiny sun in the corner." },
+    { name: "off-the-shoulder top with lace trim", type: "top", category: "top", priceCents: 4200, seasons: ["spring", "summer"], detail: "Romantic off-the-shoulder top with delicate lace trim along the neckline and sleeves that puff softly at the wrist." },
+    { name: "dress covered in red roses", type: "dress", category: "dress", priceCents: 8400, seasons: "all", detail: "Knee-length dress printed all over with big red roses and dark green leaves, a fitted waist, and a skirt that twirls out when you turn." },
+    { name: "sequin evening gown that sparkles from top to bottom", type: "gown", category: "dress", priceCents: 14900, seasons: "all", detail: "Floor-length evening gown completely covered in sequins that sparkle from the neckline to the hem, with a soft slit up one side and a satin lining." },
+    { name: "sun dress with sunflowers all over it", type: "dress", category: "dress", priceCents: 5400, seasons: ["spring", "summer"], detail: "Light sun dress covered in bright sunflowers, with wide straps, a smocked stretchy back, and a skirt made for spinning in a garden." },
+    { name: "velvet dress with gold stars scattered on the skirt", type: "dress", category: "dress", priceCents: 9600, seasons: ["fall", "winter"], detail: "Rich velvet dress, deep and soft to the touch, with small gold stars scattered across the skirt like a night sky and long sleeves." },
+    { name: "dress with butterflies flying up the skirt", type: "dress", category: "dress", priceCents: 8800, seasons: ["spring", "summer", "fall"], detail: "Floaty dress where embroidered butterflies start small at the hem and fly up the skirt getting bigger, in shades of blue, purple, and pink." },
+    { name: "sweater dress with a sparkly heart on the chest", type: "dress", category: "dress", priceCents: 7200, seasons: ["fall", "winter"], detail: "Warm knitted sweater dress with one sparkly sequined heart on the chest, a cozy turtleneck, and a hem that lands just above the knee." },
+    { name: "skirt with tiny white polka dots", type: "skirt", category: "bottom", priceCents: 4300, seasons: "all", detail: "Swingy pleated skirt dotted all over with tiny white polka dots, with a smooth wide waistband and a skirt that swishes when you walk." },
+    { name: "jeans with flowers embroidered down one leg", type: "jeans", category: "bottom", priceCents: 5600, seasons: "all", detail: "Classic jeans with a vine of embroidered flowers — roses, daisies, and leaves — climbing up the outside of one leg from ankle to hip." },
+    { name: "pants with a thin sparkly stripe down the side", type: "pants", category: "bottom", priceCents: 5200, seasons: "all", detail: "Tailored pants with a thin sparkly silver stripe running down the outside of each leg, smooth pockets, and a comfortable high waist." },
+    { name: "pants with ruffles down both sides", type: "pants with ruffles", category: "bottom", priceCents: 5400, seasons: "all", detail: "Soft, swishy pants with a double row of ruffles running down the outside of each leg from hip to ankle — the ruffles flutter softly when you walk. Labeled in the store exactly as: pants with ruffles." },
+    { name: "ripped jeans with rips at both knees and frayed hems", type: "ripped jeans", category: "bottom", priceCents: 5800, seasons: "all", detail: "Ripped jeans with a real torn rip across each knee, smaller distressed slashes on the thighs, and frayed, thread-soft hems. Labeled in the store exactly as: ripped jeans." },
+    { name: "shorts with soft lace trim", type: "shorts", category: "bottom", priceCents: 3200, seasons: ["spring", "summer"], detail: "Breezy shorts with soft lace trim along each leg opening, a drawstring waist, and deep pockets. Labeled in the store exactly as: shorts." },
+    { name: "wide-leg pants with soft flowing legs", type: "wide-leg pants", category: "bottom", priceCents: 5600, seasons: "all", detail: "Wide-leg pants that flow like a skirt when you walk, with a smooth high waistband and fabric that swishes around your ankles." },
+    { name: "skinny pants that hug close with a stretchy waist", type: "skinny pants", category: "bottom", priceCents: 4800, seasons: "all", detail: "Skinny pants that hug close all the way to the ankle, in stretchy soft fabric with an elastic waist hidden inside — no buttons to fight with." },
+    { name: "cargo pants with big flap pockets", type: "cargo pants", category: "bottom", priceCents: 5000, seasons: "all", detail: "Cargo pants with big flap pockets on each thigh that snap shut, straight legs, and sturdy cotton twill." },
+    { name: "velvet pants with a soft sheen", type: "velvet pants", category: "bottom", priceCents: 6400, seasons: ["fall", "winter"], detail: "Velvet pants, deep and soft with a gentle sheen that changes in the light, a tailored straight leg, and a satin-feeling waistband." },
+    { name: "pants with sparkly sequins down the legs", type: "sequin pants", category: "bottom", priceCents: 6900, seasons: "all", detail: "Party pants with a line of sparkly sequins running down the outside of each leg, smooth and lined inside so nothing scratches." },
+    { name: "denim jacket with a big embroidered rose on the back", type: "denim jacket", category: "outerwear", priceCents: 7800, seasons: ["spring", "fall"], detail: "Sturdy denim jacket with one big embroidered red rose and green leaves covering the back, metal buttons, and two chest pockets." },
+    { name: "leather jacket with silver zippers", type: "leather jacket", category: "outerwear", priceCents: 11800, seasons: ["fall", "winter", "spring"], detail: "Smooth leather jacket with shiny silver zippers on the front and cuffs, a belted waist, and a soft quilted lining." },
+    { name: "puffer jacket covered in tiny hearts", type: "puffer jacket", category: "outerwear", priceCents: 9400, seasons: ["winter"], detail: "Warm puffy winter jacket printed with tiny hearts all over, a big cozy hood, and a two-way zipper with a soft chin guard." },
+    { name: "trench coat with a plaid lining", type: "trench coat", category: "outerwear", priceCents: 10800, seasons: ["spring", "fall"], detail: "Classic long trench coat with a belt, storm flap, and a red-and-black plaid lining you can glimpse when the coat moves." },
+    { name: "faux fur coat that feels like a cloud", type: "fur coat", category: "outerwear", priceCents: 13200, seasons: ["winter"], detail: "Glamorous faux fur coat, thick and cloud-soft, with big hidden hook closures and deep pockets to bury your hands in." },
+    { name: "bomber jacket with stars on the sleeves", type: "bomber jacket", category: "outerwear", priceCents: 8200, seasons: ["spring", "fall"], detail: "Sporty bomber jacket with embroidered stars running down both sleeves, ribbed cuffs, and a smooth satin shine." },
+    { name: "rain jacket with raindrops and umbrellas printed on it", type: "rain jacket", category: "outerwear", priceCents: 6600, seasons: ["spring", "fall"], detail: "Waterproof rain jacket printed with little blue raindrops and yellow umbrellas, with a drawstring hood and sealed seams." },
+    { name: "wool coat with big pearl buttons", type: "coat", category: "outerwear", priceCents: 12400, seasons: ["winter", "fall"], detail: "Long warm wool coat with big round pearl buttons down the front, a soft collar you can turn up, and a silky lining." },
+    { name: "high heel shoes with sparkly straps", type: "high heel shoes", category: "shoes", priceCents: 6800, seasons: "all", detail: "Elegant high heels with thin sparkly straps covered in tiny crystals across the toes and around the ankle — these are the heels that make the heels walking sound." },
+    { name: "stiletto heels with a bow on the back", type: "high heel shoes", category: "shoes", priceCents: 7200, seasons: "all", detail: "Tall stiletto heels with a neat satin bow at the back of each ankle and a smooth pointed toe." },
+    { name: "platform shoes with chunky soles", type: "platform shoes", category: "shoes", priceCents: 6400, seasons: "all", detail: "Bold platform shoes with thick chunky soles, wide straps, and a cushioned insole so the height feels steady." },
+    { name: "ballet flats with a tiny bow on the toe", type: "ballet flats", category: "shoes", priceCents: 3900, seasons: "all", detail: "Soft ballet flats with a tiny grosgrain bow on each toe, a flexible sole, and a little elastic trim that hugs the foot." },
+    { name: "knee-high boots with buckles up the side", type: "boots", category: "shoes", priceCents: 8900, seasons: ["fall", "winter"], detail: "Knee-high boots with three silver buckles up the outside, a low sturdy heel, and a soft fuzzy lining at the top." },
+    { name: "ankle boots with fringe", type: "boots", category: "shoes", priceCents: 7400, seasons: ["fall", "winter", "spring"], detail: "Ankle boots with a layer of suede fringe around the top that sways when you walk, and a stacked wooden heel." },
+    { name: "comfy flats covered in glitter", type: "comfy flats", category: "shoes", priceCents: 5800, seasons: "all", detail: "Comfy flats completely covered in fine glitter that sparkles in the light, with white laces and a soft padded sole — these make the soft comfy-flats walking sound." },
+    { name: "comfy walking flats with light-up soles", type: "comfy flats", category: "shoes", priceCents: 6100, seasons: "all", detail: "Sporty comfy walking flats whose soles light up with each step, with breathable mesh and springy cushioning." },
+    { name: "fancy heel sandals with rhinestones", type: "fancy heel sandals", category: "shoes", priceCents: 5900, seasons: ["spring", "summer"], detail: "Fancy heeled sandals with straps edged in rhinestones that catch the light, and a slim ankle strap — these make the sandals walking sound." },
+    { name: "heel sandals with soft cushioned straps", type: "regular heel sandals", category: "shoes", priceCents: 4300, seasons: ["spring", "summer"], detail: "Everyday heeled sandals with wide cushioned straps, a medium block heel, and a grippy sole — these make the sandals walking sound." },
+    { name: "flip-flops with a flower between the toes", type: "flip-flops", category: "shoes", priceCents: 1600, seasons: ["spring", "summer"], detail: "Easy flip-flops with a soft fabric flower right between the toes and a cushioned footbed — these make the sandals walking sound." },
+    { name: "button-up shirt, soft and neat", type: "button-up shirt", category: "top", priceCents: 4200, seasons: "all", detail: "A soft, neat button-up shirt with smooth buttons down the front — comes in pink, blue, purple, black, and white. A starter favorite in Marina Coast." },
+    { name: "jeans, comfy with deep pockets", type: "jeans", category: "bottom", priceCents: 4800, seasons: "all", detail: "Comfy jeans with deep pockets and a waistband that does not dig — pink, blue, purple, black, and white." },
+    { name: "dress, twirly and elegant", type: "dress", category: "dress", priceCents: 7600, seasons: "all", detail: "A twirly, elegant dress that swishes when you walk — pink, purple, red, sky blue, and black." },
+    { name: "basic round-toe heels", type: "round-toe heels", category: "shoes", priceCents: 5600, seasons: "all", detail: "Basic round-toe heels, steady and pretty — red, purple, white, nude, and black. These make the heels walking sound." },
+    { name: "comfy flats, soft and cushioned", type: "comfy flats", category: "shoes", priceCents: 4400, seasons: "all", detail: "Comfy flats, soft and cushioned for all-day walking — red, purple, white, nude, and black. These make the soft comfy-flats walking sound." },
+    { name: "hair bow, big and satiny", type: "hair bow", category: "accessory", priceCents: 1200, seasons: "all", detail: "A big satiny hair bow that sits pretty and stays put — red, pink, blue, purple, white, and black." },
+    { name: "sparkly hair bow that catches the light", type: "sparkly hair bow", category: "accessory", priceCents: 1600, seasons: "all", detail: "A sparkly hair bow covered in fine glitter that catches the light — red, pink, blue, purple, white, and black." },
+    { name: "butterfly brooch with sunset-orange wings edged in black", type: "butterfly brooch", category: "accessory", priceCents: 2400, seasons: "all", detail: "A butterfly brooch with sunset-orange wings edged in black, like a monarch butterfly, with a smooth pin that is easy to open by touch." },
+    { name: "butterfly brooch with sky-blue wings that shimmer", type: "butterfly brooch", category: "accessory", priceCents: 2400, seasons: "all", detail: "A butterfly brooch with sky-blue wings that shimmer pale violet when they catch the light, like a blue morpho butterfly." },
+    { name: "butterfly brooch with soft lavender wings and silver dots", type: "butterfly brooch", category: "accessory", priceCents: 2400, seasons: "all", detail: "A butterfly brooch with soft lavender wings dotted with silver, gentle and dreamy." },
+    { name: "orchid brooch with white petals and a pink center", type: "orchid brooch", category: "accessory", priceCents: 2600, seasons: "all", detail: "An orchid brooch with white petals and a soft pink center, smooth and glossy like a real orchid flower." },
+    { name: "orchid brooch with magenta petals", type: "orchid brooch", category: "accessory", priceCents: 2600, seasons: "all", detail: "An orchid brooch with rich magenta petals and a golden center — bold and fancy." },
+    { name: "orchid brooch with yellow petals and purple speckles", type: "orchid brooch", category: "accessory", priceCents: 2600, seasons: "all", detail: "An orchid brooch with sunny yellow petals speckled with purple, cheerful as a beach morning." },
+    { name: "seashell brooch, pearly and smooth", type: "seashell brooch", category: "accessory", priceCents: 2200, seasons: "all", detail: "A seashell brooch, pearly and smooth, with a soft shine — like holding a little piece of Harbor Bay." },
+    { name: "snow boots with faux fur trim", type: "boots", category: "shoes", priceCents: 8100, seasons: ["winter"], detail: "Warm snow boots with a ring of soft faux fur at the top, waterproof soles with deep tread, and toggle laces." },
+  ],
+  men: [
+    { name: "button-up shirt with a subtle plaid pattern", type: "shirt", category: "top", priceCents: 4700, seasons: "all", detail: "Crisp button-up shirt in a subtle blue-and-white plaid, with a chest pocket, smooth buttons, and a collar that stays neat." },
+    { name: "t-shirt with a big guitar on the front", type: "shirt", category: "top", priceCents: 2700, seasons: "all", detail: "Soft t-shirt with a big detailed guitar printed across the front — strings, sound hole, and all — for music lovers." },
+    { name: "sweater with a reindeer on the front", type: "sweater", category: "top", priceCents: 4800, seasons: ["winter"], detail: "Cozy Christmas sweater with a proud reindeer knitted across the front, complete with a red nose and antlers wrapped in tiny lights." },
+    { name: "cardigan with wooden buttons", type: "cardigan", category: "top", priceCents: 5600, seasons: ["fall", "winter", "spring"], detail: "Warm knitted cardigan with big smooth wooden buttons, a shawl collar, and deep pockets — grandfather-cozy but sharp." },
+    { name: "hooded sweatshirt with a mountain design", type: "hoodie", category: "top", priceCents: 4300, seasons: ["fall", "winter", "spring"], detail: "Soft hooded sweatshirt with a printed mountain range and rising sun across the chest, a kangaroo pocket, and a fleece lining." },
+    { name: "polo shirt with a tiny star on the chest", type: "polo shirt", category: "top", priceCents: 3900, seasons: ["spring", "summer"], detail: "Neat polo shirt with one tiny embroidered star on the chest, a ribbed collar, and breathable pique cotton." },
+    { name: "flannel shirt with red and black checks", type: "flannel shirt", category: "top", priceCents: 4400, seasons: ["fall", "winter"], detail: "Brushed flannel shirt in bold red-and-black checks, warm and soft, with two flap pockets and snap buttons." },
+    { name: "jeans with stitched stars on the back pockets", type: "jeans", category: "bottom", priceCents: 5200, seasons: "all", detail: "Sturdy jeans with a stitched star on each back pocket, a straight leg, and denim that softens with every wash." },
+    { name: "chino pants with a smooth flat front", type: "pants", category: "bottom", priceCents: 4600, seasons: "all", detail: "Clean chino pants with a smooth flat front, neat creases, and a comfortable stretch waistband hidden inside." },
+    { name: "cargo shorts with six pockets", type: "shorts", category: "bottom", priceCents: 3400, seasons: ["spring", "summer"], detail: "Breezy cargo shorts with six real pockets — two with flaps and buttons — and an adjustable drawstring waist. Labeled in the store exactly as: shorts." },
+    { name: "ripped jeans with faded, torn knees", type: "ripped jeans", category: "bottom", priceCents: 5400, seasons: "all", detail: "Ripped jeans in faded denim with a torn rip at each knee, worn-in whiskering at the hips, and a straight leg. Labeled in the store exactly as: ripped jeans." },
+    { name: "dress pants with a sharp crease", type: "dress pants", category: "bottom", priceCents: 6200, seasons: "all", detail: "Dress pants with a sharp pressed crease down each leg, a smooth flat front, and fabric that drapes like a suit." },
+    { name: "jogger pants with cuffed ankles", type: "jogger pants", category: "bottom", priceCents: 4200, seasons: "all", detail: "Jogger pants in soft brushed fabric with elastic cuffed ankles, a drawstring waist, and zip pockets." },
+    { name: "cargo pants with six pockets", type: "cargo pants", category: "bottom", priceCents: 4800, seasons: "all", detail: "Cargo pants with six pockets — two big flap pockets on the thighs — in sturdy twill with a relaxed straight leg." },
+    { name: "shorts with a drawstring waist and deep pockets", type: "shorts", category: "bottom", priceCents: 3000, seasons: ["spring", "summer"], detail: "Everyday shorts with a drawstring waist, deep side pockets, and a hem that lands just above the knee. Labeled in the store exactly as: shorts." },
+    { name: "suit jacket with a satin lining", type: "blazer", category: "outerwear", priceCents: 10200, seasons: "all", detail: "Sharp suit jacket with a smooth satin lining, padded shoulders, and two polished buttons — dressed up the moment you put it on." },
+    { name: "denim jacket with a flannel lining", type: "denim jacket", category: "outerwear", priceCents: 7600, seasons: ["spring", "fall"], detail: "Classic denim jacket lined in warm red flannel, with metal buttons and a collar you can flip up against the wind." },
+    { name: "leather jacket with quilted shoulders", type: "leather jacket", category: "outerwear", priceCents: 11600, seasons: ["fall", "winter", "spring"], detail: "Smooth leather jacket with quilted diamond stitching on the shoulders, heavy silver zippers, and a belted hem." },
+    { name: "puffer jacket with a big warm hood", type: "puffer jacket", category: "outerwear", priceCents: 9200, seasons: ["winter"], detail: "Toasty puffer jacket with a big insulated hood, elastic cuffs that keep the cold out, and a two-way zipper." },
+    { name: "bomber jacket with a patch on the chest", type: "bomber jacket", category: "outerwear", priceCents: 8000, seasons: ["spring", "fall"], detail: "Sporty bomber jacket with an embroidered eagle patch on the chest, ribbed cuffs, and a bright orange lining." },
+    { name: "wool winter coat with a scarf to match", type: "coat", category: "outerwear", priceCents: 11800, seasons: ["winter", "fall"], detail: "Long wool winter coat that comes with a matching plaid scarf, horn-style buttons, and deep warm pockets." },
+    { name: "rain jacket that folds into its own pocket", type: "rain jacket", category: "outerwear", priceCents: 6200, seasons: ["spring", "fall"], detail: "Lightweight waterproof rain jacket that folds away into its own chest pocket, with a drawstring hood and taped seams." },
+    { name: "dress shoes polished to a shine", type: "dress shoes", category: "shoes", priceCents: 7400, seasons: "all", detail: "Classic dress shoes polished to a mirror shine, with neat stitching, leather soles, and cushioned insoles." },
+    { name: "comfy walking flats with springy soles", type: "comfy flats", category: "shoes", priceCents: 5900, seasons: "all", detail: "Lightweight comfy walking flats with springy foam soles, breathable mesh, and reflective strips — these make the soft comfy-flats walking sound." },
+    { name: "high-top comfy flats with padded ankles", type: "comfy flats", category: "shoes", priceCents: 5700, seasons: "all", detail: "High-top comfy flats with padded ankle collars, thick laces, and a grippy sole — these make the soft comfy-flats walking sound." },
+    { name: "leather sandals with cushioned soles", type: "sandals", category: "shoes", priceCents: 3300, seasons: ["spring", "summer"], detail: "Leather sandals with two adjustable straps and a cushioned cork-style sole — these make the sandals walking sound." },
+    { name: "hiking boots with deep tread", type: "boots", category: "shoes", priceCents: 8600, seasons: ["fall", "winter"], detail: "Rugged hiking boots with deep tread soles, waterproof leather, padded collars, and speed laces." },
+    { name: "button-up shirt, soft and neat", type: "button-up shirt", category: "top", priceCents: 4200, seasons: "all", detail: "A soft, neat button-up shirt — pink, blue, purple, black, and white." },
+    { name: "jeans, comfy with deep pockets", type: "jeans", category: "bottom", priceCents: 4800, seasons: "all", detail: "Comfy jeans with deep pockets — pink, blue, purple, black, and white." },
+    { name: "suit, sharp and elegant", type: "suit", category: "outerwear", priceCents: 18900, seasons: "all", detail: "A sharp, elegant suit with a smooth lining — black, brown, navy, gray, and tan." },
+    { name: "boots, sturdy and polished", type: "boots", category: "shoes", priceCents: 9200, seasons: "all", detail: "Sturdy polished boots — white, black, brown, navy, gray, and tan." },
+    { name: "dress shoes, polished to a shine", type: "dress shoes", category: "shoes", priceCents: 7400, seasons: "all", detail: "Dress shoes polished to a shine — white, black, brown, navy, gray, and tan." },
+    { name: "cowboy boots with stitched patterns", type: "boots", category: "shoes", priceCents: 9800, seasons: "all", detail: "Cowboy boots with swirling stitched patterns up the shaft, a pointed toe, and a classic angled heel." },
+  ],
+  kids: [
+    { name: "t-shirt with a smiling dinosaur on it", type: "shirt", category: "top", priceCents: 1900, seasons: "all", detail: "Soft kids' t-shirt with a big smiling green dinosaur on the front, wearing tiny red comfy flats of its own." },
+    { name: "shirt with glow-in-the-dark stars", type: "shirt", category: "top", priceCents: 2100, seasons: "all", detail: "Fun shirt scattered with stars that glow in the dark after lights-out, with a soft tag-free neckline." },
+    { name: "cardigan with rainbow buttons", type: "cardigan", category: "top", priceCents: 3200, seasons: ["fall", "winter", "spring"], detail: "Cozy kids' cardigan where every button is a different rainbow color — red, orange, yellow, green, blue, and purple down the front." },
+    { name: "sweater with a snowman on the front", type: "sweater", category: "top", priceCents: 3300, seasons: ["winter"], detail: "Warm Christmas sweater with a cheerful snowman on the front — carrot nose, coal eyes, and a real knitted scarf around his neck." },
+    { name: "hooded sweatshirt with bear ears on the hood", type: "hoodie", category: "top", priceCents: 3000, seasons: ["fall", "winter", "spring"], detail: "Soft hooded sweatshirt with two round bear ears on top of the hood and a big front pocket for treasures." },
+    { name: "party dress covered in sparkles", type: "dress", category: "dress", priceCents: 4600, seasons: "all", detail: "Twirly party dress with a bodice covered in sparkles, a layered tulle skirt, and a big bow at the back." },
+    { name: "dress with rainbows and unicorns on it", type: "dress", category: "dress", priceCents: 4400, seasons: ["spring", "summer"], detail: "Playful dress printed all over with rainbows and prancing unicorns, with puff sleeves and a skirt made for spinning." },
+    { name: "tutu skirt that sticks out all around", type: "skirt", category: "bottom", priceCents: 2700, seasons: "all", detail: "Bouncy tutu skirt with layers of stiff tulle that stick out all around, a satin waistband, and sparkles in the top layer." },
+    { name: "jeans with a heart on the knee", type: "pants", category: "bottom", priceCents: 2900, seasons: "all", detail: "Comfy kids' jeans with a pink heart patch on one knee and an adjustable elastic waist for easy dressing." },
+    { name: "pants with ruffles at the ankles", type: "pants with ruffles", category: "bottom", priceCents: 2600, seasons: "all", detail: "Soft kids' pants with a frilly row of ruffles around each ankle that bounce when they run. Labeled in the store exactly as: pants with ruffles." },
+    { name: "shorts with rainbow stripes down the sides", type: "shorts", category: "bottom", priceCents: 2200, seasons: ["spring", "summer"], detail: "Play shorts with a rainbow stripe down each side, an elastic waist, and room to climb and jump. Labeled in the store exactly as: shorts." },
+    { name: "ripped jeans with star patches over the rips", type: "ripped jeans", category: "bottom", priceCents: 3100, seasons: "all", detail: "Kids' ripped jeans with a cool star patch sewn over each knee rip, so they look torn but feel smooth inside. Labeled in the store exactly as: ripped jeans." },
+    { name: "soft pants with an easy elastic waist", type: "pants", category: "bottom", priceCents: 2400, seasons: "all", detail: "Soft everyday pants with an easy elastic waist kids can pull on themselves, and reinforced knees for playground wear." },
+    { name: "puffy winter coat with a fuzzy hood", type: "coat", category: "outerwear", priceCents: 6600, seasons: ["winter", "fall"], detail: "Super warm puffy coat with a fuzzy-trimmed hood, easy-grip zipper pull, and reflective strips for dark winter evenings." },
+    { name: "denim jacket with patches all over it", type: "jacket", category: "outerwear", priceCents: 4100, seasons: ["spring", "fall"], detail: "Cool denim jacket covered in fun patches — a star, a rocket, a smiley face, and a lightning bolt — with snap buttons." },
+    { name: "rain coat with ducks printed on it", type: "rain jacket", category: "outerwear", priceCents: 3800, seasons: ["spring", "fall"], detail: "Cheerful waterproof rain coat printed with yellow ducks, with a peaked hood like a little bill and easy snap closures." },
+    { name: "light-up comfy flats that flash with every step", type: "comfy flats", category: "shoes", priceCents: 3900, seasons: "all", detail: "Kids' comfy flats whose soles flash rainbow lights with every step, with velcro straps — these make the soft comfy-flats walking sound." },
+    { name: "rain boots with polka dots", type: "boots", category: "shoes", priceCents: 3100, seasons: ["spring", "fall", "winter"], detail: "Splash-ready rain boots covered in polka dots, with easy pull-on handles and a grippy sole for puddle jumping." },
+    { name: "sandals with straps that sparkle", type: "sandals", category: "shoes", priceCents: 2300, seasons: ["spring", "summer"], detail: "Kids' sandals with sparkly straps, velcro closures they can do themselves, and a cushioned sole — these make the sandals walking sound." },
+    { name: "ballet shoes with ribbons", type: "ballet flats", category: "shoes", priceCents: 2800, seasons: "all", detail: "Soft ballet shoes with satin ribbons that criss-cross up the ankle and a flexible suede sole." },
+  ],
+};
+
+interface MusicItem {
+  name: string;
+  type: string;
+  priceCents: number;
+  detail: string;
+  finishes: string[];
+}
+
+const MUSIC_CATALOG: MusicItem[] = [
+  { name: "acoustic guitar with a warm cedar top", type: "guitar", priceCents: 12900, detail: "Full-size acoustic guitar with a warm cedar top and mahogany sides, steel strings, and a rich, mellow tone that fills a room.", finishes: ["natural wood", "sunburst", "black"] },
+  { name: "electric guitar with a glossy finish and two humbuckers", type: "guitar", priceCents: 16900, detail: "Electric guitar with a glossy finish, two powerful humbucker pickups, a smooth maple neck, and a whammy bar for bending notes.", finishes: ["red", "navy blue", "black", "sunburst"] },
+  { name: "ukulele with flowers painted around the sound hole", type: "ukulele", priceCents: 4900, detail: "Cheerful soprano ukulele with little painted flowers around the sound hole, light nylon strings, and a bright, happy sound.", finishes: ["natural wood", "pink", "sky blue"] },
+  { name: "keyboard with 61 light-up keys", type: "keyboard", priceCents: 11900, detail: "Electronic keyboard with 61 keys that light up to teach songs, hundreds of instrument sounds, a headphone jack, and a built-in lesson mode.", finishes: ["black", "white"] },
+  { name: "upright piano with polished keys", type: "piano", priceCents: 18900, detail: "A real upright piano with polished white and black keys, three pedals, and a deep, warm tone — the centerpiece of any living room.", finishes: ["black", "white", "natural wood"] },
+  { name: "violin with a carved scroll and rosined bow", type: "violin", priceCents: 14900, detail: "Hand-finished violin with a carved scroll, spruce top, maple back, and a rosined horsehair bow in a velvet-lined case.", finishes: ["warm brown", "golden brown"] },
+  { name: "flute that shines like silver", type: "flute", priceCents: 11900, detail: "Silver-plated flute with smooth, fast keys and a clear, singing tone, in a padded case with a cleaning rod.", finishes: ["silver", "gold"] },
+  { name: "trumpet with polished brass bells and valves", type: "trumpet", priceCents: 15900, detail: "Brass trumpet with polished valves that move like butter, a bright shining bell, and a bold, joyful sound.", finishes: ["gold", "silver"] },
+  { name: "saxophone with mother-of-pearl keys", type: "saxophone", priceCents: 17900, detail: "Alto saxophone in golden lacquer with mother-of-pearl touch keys, a smooth smoky tone, neck strap, and padded case.", finishes: ["gold", "black"] },
+  { name: "clarinet with smooth dark wood", type: "clarinet", priceCents: 12900, detail: "Clarinet made of smooth dark grenadilla wood with silver keys and a warm, woody tone that blends beautifully.", finishes: ["black", "brown"] },
+  { name: "drum set with cymbals that shimmer", type: "drum set", priceCents: 17900, detail: "Five-piece drum set with a deep bass drum, snare, three toms, and brass cymbals that shimmer and crash — plus sticks and a stool.", finishes: ["red", "black", "royal blue"] },
+  { name: "cello with a deep warm voice", type: "cello", priceCents: 18900, detail: "Full-size cello with a spruce top and flamed maple back, a deep warm singing voice, bow, and soft padded case.", finishes: ["warm brown", "golden brown"] },
+  { name: "harp with golden pillars", type: "harp", priceCents: 18900, detail: "Lever harp with a golden pillar, 34 strings, and a heavenly gliding sound — every pluck rings like a bell.", finishes: ["natural wood", "gold", "white"] },
+  { name: "accordion with pearl buttons", type: "accordion", priceCents: 14900, detail: "Piano accordion with pearl-style buttons and keys, leather straps, and a full, festive squeezebox sound.", finishes: ["red", "black", "cream"] },
+  { name: "banjo with a bright ringing tone", type: "banjo", priceCents: 10900, detail: "Five-string banjo with a bright, ringing tone, a smooth drum-like head, and geared tuners that hold their pitch.", finishes: ["natural wood", "brown"] },
+  { name: "music box that plays a gentle tune when you wind it", type: "music box", priceCents: 3900, detail: "Wooden music box with a little brass key — wind it up and it plays a gentle tinkling tune while a tiny dancer turns on top.", finishes: ["natural wood", "cream", "pink"] },
+  { name: "microphone on a stand for singing", type: "microphone", priceCents: 5900, detail: "Studio-style microphone on an adjustable stand, with a pop filter and a warm, clear sound for singing and recording.", finishes: ["black", "silver"] },
+  { name: "headphones with soft cushioned ears", type: "headphones", priceCents: 4900, detail: "Over-ear headphones with soft cushioned ear cups, deep bass, and a fold-flat design — perfect for listening in private.", finishes: ["black", "white", "purple"] },
+  { name: "grand piano with a glossy finish, gold pedals, and a concert sound", type: "grand piano", priceCents: 1250000, detail: "A very nice, very expensive grand piano: a long glossy body on three elegant legs, a lid that props open to throw the sound across the room, gold pedals, ivory-feeling keys, and a huge concert sound that goes from a whisper to thunder. The showpiece of the music shop.", finishes: ["glossy black", "polished white", "rich mahogany"] },
+  { name: "baby grand piano with a curved side and soft-close lid", type: "baby grand piano", priceCents: 790000, detail: "A baby grand piano — smaller than a concert grand but just as elegant, with the classic curved side, a soft-close lid that can never slam, and a warm, singing tone made for a living room.", finishes: ["glossy black", "polished white", "walnut"] },
+  { name: "concert grand piano, nine feet long, built for a concert hall", type: "concert grand piano", priceCents: 2400000, detail: "A nine-foot concert grand piano, the biggest and most expensive piano in the shop: hand-built, with a cast-iron frame, keys that respond to the lightest touch, and a sound powerful enough to fill a concert hall with no microphone at all.", finishes: ["glossy black", "polished white"] },
+  { name: "tall upright piano in polished walnut with brass pedals", type: "piano", priceCents: 320000, detail: "A tall, expensive upright piano in polished walnut with brass pedals, a slow-close fallboard over the keys, and a deep, full tone that rivals a baby grand.", finishes: ["polished walnut", "glossy black", "mahogany"] },
+  { name: "digital piano with fully weighted keys that feel like a real grand", type: "digital piano", priceCents: 189900, detail: "A digital piano with 88 fully weighted keys graded to feel like a real grand piano, hundreds of sampled piano and instrument sounds, a wooden stand with three pedals, and a headphone jack for quiet practice.", finishes: ["black", "white", "rosewood"] },
+  { name: "hand-carved violin modeled on a Stradivarius, with a singing tone", type: "violin", priceCents: 480000, detail: "A master violin hand-carved in the style of a Stradivarius: flamed maple back that ripples in the light, a fine spruce top, hand-applied varnish, and a clear, singing tone that carries to the back of a hall. Comes with a fine bow and an oblong case.", finishes: ["deep amber", "golden brown", "reddish brown"] },
+  { name: "master cello with flamed maple and a huge warm voice", type: "cello", priceCents: 650000, detail: "A master cello with a flamed maple back, hand-graduated spruce top, and a huge, warm voice that you feel in your chest. Fitted with fine tuners, a carbon endpin, bow, and a hard protective case.", finishes: ["deep amber", "warm brown", "golden brown"] },
+  { name: "viola with a rich, mellow middle voice", type: "viola", priceCents: 210000, detail: "A viola — bigger and mellower than a violin, with the rich middle voice of the string family — hand-finished with a spruce top, maple back, bow, and shaped case.", finishes: ["warm brown", "golden brown"] },
+  { name: "double bass, tall and deep, with a rolling low voice", type: "double bass", priceCents: 540000, detail: "A double bass that stands taller than most people: carved top, deep ribs, and a rolling low voice that anchors a whole orchestra. Comes with a French-style bow and a padded travel bag.", finishes: ["warm brown", "golden brown"] },
+  { name: "oboe with sweet grenadilla wood and silver keys", type: "oboe", priceCents: 260000, detail: "An oboe made of sweet-toned grenadilla wood with silver-plated keys and a double reed that gives it its plaintive, singing voice — the instrument that tunes the orchestra.", finishes: ["black", "brown"] },
+  { name: "bassoon with warm maple wood and a gentle deep voice", type: "bassoon", priceCents: 390000, detail: "A bassoon of warm figured maple: a long folded tube with many keys, and a gentle, deep, slightly comical voice. Comes with reeds, a seat strap, and a hard case.", finishes: ["warm brown", "reddish brown"] },
+  { name: "French horn with shining coiled brass and a mellow voice", type: "French horn", priceCents: 340000, detail: "A French horn of shining coiled brass tubing with rotary valves worked by the left hand, and a mellow, noble voice. The right hand rests inside the big flared bell.", finishes: ["gold", "silver"] },
+  { name: "trombone with a long smooth slide", type: "trombone", priceCents: 175000, detail: "A trombone with a long, smooth-as-glass slide, a bright brass bell, and a bold voice that glides between notes like no other instrument.", finishes: ["gold", "silver"] },
+  { name: "tuba, the biggest brass, with a deep round voice", type: "tuba", priceCents: 420000, detail: "A tuba — the biggest instrument in the brass family — with yards of coiled tubing, four valves, a huge upright bell, and a deep, round voice you feel in the floor.", finishes: ["gold", "silver"] },
+  { name: "classical guitar with nylon strings and a cedar top", type: "guitar", priceCents: 145000, detail: "A classical guitar with soft nylon strings, a warm cedar top, rosewood back and sides, and a wide neck made for fingerstyle playing — gentle and mellow.", finishes: ["natural wood", "warm cedar"] },
+  { name: "mandolin with a teardrop body and bright trembling tone", type: "mandolin", priceCents: 98000, detail: "A mandolin with a teardrop body, eight steel strings in pairs, and a bright, trembling tone made for folk tunes and Italian serenades.", finishes: ["sunburst", "natural wood", "black"] },
+  { name: "electric violin with a sleek body for playing loud", type: "electric violin", priceCents: 165000, detail: "An electric violin with a sleek sculpted body, a built-in pickup and headphone jack — practice silently, or plug into an amp and play loud. Bow and case included.", finishes: ["black", "red", "white", "purple"] },
+  { name: "flute in solid silver with open holes and a singing tone", type: "flute", priceCents: 230000, detail: "A concert flute in solid silver with open-hole keys, a hand-cut headjoint, and a clear, singing tone that floats over an orchestra. Padded case and cleaning rod included.", finishes: ["silver", "gold"] },
+];
+
+// --- The rest of Selena's planned city -------------------------------------
+// Every other place on the map has a small, real catalog in the same shape
+// as the clothing/music stock: tap an item to open it, pick a color/finish,
+// then add it to the same shopping cart and check out the same way.
+// `type` doubles as a mall sub-store tag for the mall (mall-clothing etc.).
+interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
+const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
+
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] as const;
+export type PlaceKey2 = (typeof PLACE_KEYS)[number];
+
+
+// Menu helper for the café / bakery / Bulk Supplies catalogs: one group
+// (the `type`, used as the menu section in the client) with many items
+// sharing a price, a pick-one list (toppings, add-ins, frosting, slice
+// or whole — stored in `colors`, the pick-one field), and a description.
+const MENU = (type: string, priceCents: number, choices: string[], detail: string, names: string[]): PlaceItem[] =>
+  names.map((name) => PI(name, type, "food", priceCents, choices, `${detail} This one: ${name}.`));
+const SUPPLY_MENU = (type: string, priceCents: number, choices: string[], detail: string, names: string[]): PlaceItem[] =>
+  names.map((name) => PI(name, type, "supply", priceCents, choices, `${detail} This one: ${name}.`));
+
+const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
+  mall: [
+    PI("dress covered in red roses", "mall-clothing", "dress", 8400, ["red", "pink", "white"], "From the mall clothing store: a knee-length dress printed all over with big red roses, a fitted waist, and a skirt that twirls."),
+    PI("sweater with a big snowflake on the front", "mall-clothing", "top", 4900, ["cream", "red", "navy blue"], "From the mall clothing store: a thick, cozy Christmas sweater with one big snowflake knitted across the front."),
+    PI("pants with ruffles down both sides", "mall-clothing", "bottom", 5400, ["black", "purple", "cranberry red"], "From the mall clothing store: soft, swishy pants with ruffles down both sides — labeled exactly as: pants with ruffles."),
+    PI("ripped jeans with rips at both knees", "mall-clothing", "bottom", 5800, ["light blue", "black", "white"], "From the mall clothing store: ripped jeans with a real torn rip across each knee — labeled exactly as: ripped jeans."),
+    PI("shorts with soft lace trim", "mall-clothing", "bottom", 3200, ["white", "pink", "sky blue"], "From the mall clothing store: breezy shorts with soft lace trim — labeled exactly as: shorts."),
+    PI("high heel shoes with sparkly straps", "mall-shoes", "shoes", 6800, ["silver", "gold", "black"], "From the mall shoe store: elegant high heels with sparkly crystal straps — these make the heels walking sound."),
+    PI("comfy flats covered in glitter", "mall-shoes", "shoes", 5800, ["pink", "silver", "purple"], "From the mall shoe store: comfy flats covered in fine glitter with a soft padded sole — these make the soft comfy-flats walking sound."),
+    PI("fancy heel sandals with rhinestones", "mall-shoes", "shoes", 5900, ["gold", "silver", "red"], "From the mall shoe store: fancy heeled sandals edged in rhinestones — these make the sandals walking sound."),
+    PI("baby onesie with tiny snowflakes", "mall-baby", "top", 1800, ["white", "light pink", "sky blue"], "From the mall baby store: a soft baby onesie printed with tiny snowflakes, with easy snap buttons."),
+    PI("baby blanket, soft and fleecy", "mall-baby", "other", 2400, ["cream", "light pink", "mint green"], "From the mall baby store: a cloud-soft fleecy baby blanket, warm and light."),
+    PI("plush teddy bear that squeaks when hugged", "mall-baby", "toy", 2100, ["brown", "cream", "pink"], "From the mall baby store: a plush teddy bear that squeaks softly when you hug it."),
+    PI("sequin evening gown that sparkles from top to bottom", "mall-fancy", "dress", 24900, ["silver", "gold", "cranberry red"], "From the mall's fancy clothing store — the expensive one: a floor-length evening gown completely covered in sequins, with a satin lining. Genuinely fancy, priced like it."),
+    PI("cashmere coat, soft as a cloud", "mall-fancy", "outerwear", 28900, ["cream", "camel", "charcoal gray"], "From the mall's fancy clothing store: a long cashmere coat, impossibly soft, with horn buttons and a silk lining."),
+    PI("silk scarf with hand-rolled edges", "mall-fancy", "other", 8900, ["burgundy", "navy blue", "emerald green"], "From the mall's fancy clothing store: a pure silk scarf with hand-rolled edges and a painterly swirl pattern."),
+    PI("designer handbag in smooth leather", "mall-fancy", "other", 19900, ["tan", "black", "cranberry red"], "From the mall's fancy clothing store: a structured designer handbag in smooth leather with gold hardware and a suede lining."),
+    PI("warm cinnamon pretzel from the food court", "mall-food", "food", 650, ["cinnamon sugar", "plain salted"], "From the mall food court: a warm, soft pretzel rolled in cinnamon sugar, fresh from the oven."),
+    PI("hot chocolate with whipped cream from the food court", "mall-food", "food", 550, ["classic", "peppermint"], "From the mall food court: rich hot chocolate with a swirl of whipped cream."),
+    PI("slice of pepperoni pizza from the food court", "mall-food", "food", 725, ["pepperoni", "cheese", "veggie"], "From the mall food court: a big slice of pizza with bubbling cheese and a crisp crust."),
+  ],
+  cafe: [
+    // Pet-friendly café: cats and dogs are welcome inside (see the
+    // café panel). Menu sections are the `type` groups; the pick-one
+    // list is toppings / add-ins / cream cheese, never a color.
+    ...MENU("cafe-hot-chocolate", 575, ["marshmallows", "whipped cream", "peppermint", "crushed peanuts", "chocolate shavings", "caramel drizzle", "a dusting of cinnamon", "plain, nothing on top"], "Hot chocolate at the café, made to order — pick your topping.", ["classic hot chocolate", "double chocolate hot chocolate", "Mexican hot chocolate with cinnamon", "white hot chocolate", "peppermint hot chocolate", "salted caramel hot chocolate", "peanut butter hot chocolate", "cookies and cream hot chocolate", "toasted marshmallow hot chocolate", "spicy chili hot chocolate"]),
+    ...MENU("cafe-coffee", 595, ["whole milk", "oat milk", "almond milk", "sugar", "honey", "vanilla syrup", "caramel syrup", "an extra shot of espresso", "decaf", "black, nothing added"], "Coffee at the café, brewed and steamed to order — pick what goes in it.", ["espresso", "cappuccino", "café latte", "mocha coffee", "peppermint mocha coffee", "americano coffee", "flat white coffee", "cortado coffee", "macchiato coffee", "caramel latte", "vanilla latte", "hazelnut latte", "cold brew coffee", "iced coffee", "café con leche", "Turkish coffee"]),
+    ...MENU("cafe-boba", 650, ["tapioca pearls", "popping boba", "fruit jelly", "less sweet", "extra sweet", "oat milk", "no pearls"], "Boba tea at the café, shaken fresh — pick your pearls and sweetness.", ["classic milk tea boba", "taro boba tea", "matcha boba tea", "Thai tea boba", "brown sugar boba tea", "strawberry boba tea", "mango boba tea", "honeydew boba tea", "coconut boba tea", "coffee boba tea"]),
+    ...MENU("cafe-tea", 450, ["honey", "lemon", "honey and lemon", "milk", "sugar", "fresh ginger", "fresh mint", "plain, nothing added"], "Tea at the café, steeped to order — pick your add-ins, honey and lemon and more.", ["black tea", "green tea", "Earl Grey tea", "chamomile tea", "peppermint tea", "ginger tea", "chai tea", "jasmine tea", "hibiscus tea", "lemon tea", "peach tea", "cinnamon tea"]),
+    ...MENU("cafe-bagels", 525, ["plain cream cheese", "strawberry cream cheese", "blueberry cream cheese", "chive cream cheese", "veggie cream cheese", "honey walnut cream cheese", "lox spread", "butter", "no spread"], "A café bagel, toasted for you — pick your cream cheese.", ["plain bagel", "sesame bagel", "everything bagel", "cinnamon raisin bagel", "blueberry bagel", "onion bagel", "garlic bagel", "poppy seed bagel", "whole wheat bagel", "jalapeño cheddar bagel"]),
+    ...MENU("cafe-sandwiches", 895, ["toasted", "not toasted", "extra cheese", "no tomato", "with a pickle on the side"], "A café sandwich, made fresh behind the counter.", ["sausage, egg, and cheese sandwich", "sausage sandwich", "veggie sandwich with mushrooms, bell peppers, and a veggie patty", "bacon, egg, and cheese sandwich", "ham and cheese croissant sandwich", "turkey and cheese sandwich", "grilled cheese sandwich", "BLT sandwich — bacon, lettuce, and tomato", "chicken salad sandwich", "tuna salad sandwich", "peanut butter and jelly sandwich"]),
+    ...MENU("cafe-pastries", 475, ["warmed up", "just as it is"], "A café pastry from the case, baked this morning.", ["butter croissant", "blueberry muffin", "banana bread slice", "warm cinnamon roll", "lemon scone", "plain scone", "glazed donut", "chocolate donut", "powdered donut", "jelly donut", "donut holes, a little bag"]),
+    ...MENU("cafe-juice", 450, ["with pulp", "no pulp", "over ice", "no ice"], "Juice at the café, poured cold and fresh.", ["orange juice", "apple juice", "cranberry juice", "grape juice", "pineapple juice", "mango juice", "lemonade", "strawberry lemonade", "watermelon juice", "carrot and orange juice"]),
+  ],
+  restaurant: [
+    PI("roast dinner with mashed potatoes and gravy", "main", "food", 1895, ["turkey", "roast beef", "ham"], "A full roast dinner: tender meat, fluffy mashed potatoes, rich gravy, and vegetables on the side."),
+    PI("creamy tomato soup with a grilled cheese sandwich", "main", "food", 1275, ["classic"], "Creamy tomato soup with a golden grilled cheese sandwich made for dipping."),
+    PI("pasta with garlic butter and parmesan", "main", "food", 1495, ["regular", "extra parmesan"], "Twirly pasta tossed in garlic butter with parmesan snowed over the top."),
+    PI("slice of warm apple pie with ice cream", "dessert", "food", 795, ["vanilla ice cream", "no ice cream"], "Warm apple pie with cinnamon, and a scoop of ice cream melting over it if you like."),
+  ],
+  bakery: [
+    // The Mexican-style bakery: conchas and pan dulce alongside donuts,
+    // churros, éclairs, pies, and cakes to order. Menu sections are the
+    // `type` groups; pick-one lists are fillings, frostings, designs,
+    // slice-or-whole, and the like. Plushy booths for sitting, a shop
+    // bell over the door, and the working shift behind the counter.
+    ...MENU("bakery-donuts", 425, ["glazed", "chocolate frosted", "powdered sugar", "rainbow sprinkles", "plain"], "A fresh donut from the bakery case.", ["glazed donut", "chocolate frosted donut", "powdered donut", "jelly filled donut", "Boston cream donut", "maple donut", "strawberry frosted donut", "vanilla frosted donut", "old fashioned donut", "cake donut", "apple fritter", "donut holes, a bag of twelve"]),
+    ...MENU("bakery-churros", 575, ["extra cinnamon sugar", "chocolate dipping sauce", "caramel dipping sauce", "just as it is"], "A warm churro, rolled in cinnamon sugar.", ["plain churro with cinnamon sugar", "chocolate stuffed churro", "caramel stuffed churro", "vanilla filled churro", "churro with chocolate dipping sauce", "mini churros, a bag"]),
+    ...MENU("bakery-eclairs", 650, ["chocolate top", "extra filling", "just as it is"], "An éclair, filled fresh and glossy on top.", ["chocolate éclair", "vanilla éclair", "coffee éclair", "strawberry éclair", "caramel éclair", "cookies and cream éclair"]),
+    ...MENU("bakery-croissants", 595, ["warmed up", "just as it is"], "A flaky, buttery croissant from the morning bake.", ["butter croissant", "chocolate croissant", "almond croissant", "ham and cheese croissant", "strawberry croissant", "pistachio croissant", "cinnamon croissant"]),
+    ...MENU("bakery-pan-dulce", 475, ["warmed up", "just as it is", "with a cup of coffee"], "Pan dulce, Mexican sweet bread from the bakery racks — pick it with tongs, the way everyone does.", ["vanilla concha", "chocolate concha", "strawberry concha", "pineapple empanada", "apple empanada", "sweet potato empanada", "cuernito — a sweet croissant horn", "polvorón, pink", "polvorón, white", "polvorón, chocolate", "marranito — gingerbread pig", "orejita — a crisp palmier ear", "beso — two sweet buns kissing", "campechana — flaky and caramelized"]),
+    ...MENU("bakery-slices", 695, ["with whipped cream", "just as it is"], "A slice or a cup from the cold case.", ["tres leches cake slice", "flan, a caramel custard cup", "fruit cocktail jello cup — cut-up jello, fruit cocktail, chopped nuts, and condensed milk", "cheesecake slice", "chocolate cake slice", "carrot cake slice", "red velvet cake slice"]),
+    ...MENU("bakery-cookies", 375, ["one cookie", "a box of six"], "A bakery cookie, crisp at the edges and soft in the middle.", ["chocolate chip cookie", "oatmeal raisin cookie", "sugar cookie with icing", "snickerdoodle cookie", "peanut butter cookie", "double chocolate cookie", "French macaron", "biscotti", "gingerbread cookie", "shortbread cookie"]),
+    ...MENU("bakery-cupcakes", 575, ["chocolate frosting", "vanilla frosting", "buttercream frosting", "strawberry frosting", "cream cheese frosting", "vanilla frosting with rainbow sprinkles", "chocolate frosting with chocolate sprinkles", "buttercream with gold sprinkles"], "A cupcake from the case — pick your frosting and sprinkles.", ["vanilla cupcake", "chocolate cupcake", "red velvet cupcake", "lemon cupcake", "carrot cupcake", "strawberry cupcake", "cookies and cream cupcake", "tres leches cupcake"]),
+    ...MENU("bakery-pies", 795, ["one slice", "the whole pie"], "A bakery pie — take a slice, or the whole pie in a cardboard box.", ["apple pie", "cherry pie", "blueberry pie", "pecan pie", "pumpkin pie", "key lime pie", "lemon meringue pie", "coconut cream pie", "chocolate cream pie", "peach pie"]),
+    ...MENU("bakery-rolls", 625, ["warmed up", "extra icing", "just as it is"], "A sweet roll, warm and sticky in the best way.", ["cinnamon roll", "sticky bun", "pecan sticky bun", "orange roll"]),
+    ...MENU("bakery-bagels", 650, ["plain cream cheese", "strawberry cream cheese", "blueberry cream cheese", "chive cream cheese", "veggie cream cheese", "honey walnut cream cheese", "butter", "no spread"], "A bakery bagel, toasted for you — pick your cream cheese.", ["plain bagel", "sesame bagel", "everything bagel", "cinnamon raisin bagel", "blueberry bagel", "onion bagel", "garlic bagel", "poppy seed bagel", "whole wheat bagel", "jalapeño cheddar bagel"]),
+    ...MENU("bakery-bread", 850, ["the full loaf", "half a loaf, sliced for you"], "A fresh bread loaf — full, or half a loaf sliced while you listen.", ["French bread loaf", "brioche loaf", "sourdough loaf", "whole wheat loaf", "bolillo rolls, a bag of six", "telera rolls, a bag of six"]),
+    ...MENU("bakery-cake-orders", 7500, ["roses design", "sunflowers design", "snowflakes design", "butterflies design", "stars design", "hearts design", "rainbow design", "ocean waves design", "garden flowers design", "chocolate drip design", "rainbow sprinkles all over", "pearl dots design", "ribbon bows design", "cute cartoon animals design", "elegant plain design"], "A cake to order for any occasion — pick a design here, then tell the counter your frosting (chocolate, vanilla, or buttercream), your sprinkles (any kind and color, or none), and the exact words or message to write on it. It goes in the order book and is ready the next day.", ["custom birthday cake to order", "custom anniversary cake to order", "custom baby shower cake to order", "custom quinceañera cake to order", "custom graduation cake to order", "custom holiday cake to order", "custom just-because cake to order"]),
+    PI("custom wedding cake to order", "bakery-cake-orders", "food", 16500, ["roses design", "sunflowers design", "snowflakes design", "butterflies design", "hearts design", "pearl dots design", "ribbon bows design", "elegant plain design"], "A wedding cake to order, made in the back with great care — pick a design here, then tell the counter your frosting (chocolate, vanilla, or buttercream), your sprinkles (any kind and color, or none), and the exact words or message to write on it. It goes in the order book and is ready the next day."),
+    ...MENU("bakery-drinks", 450, ["black, nothing in it", "sweetened — one sugar packet", "sweetened — two sugar packets", "sweetened — three sugar packets", "with creamer", "sugar and creamer"], "A bakery drink. The coffee is basic and good: regular, black or sweetened the way you say — sugar packets and creamer handed to you, and you stir it yourself.", ["basic coffee, regular", "milk, a cold glass", "chocolate milk", "strawberry milk", "orange juice", "apple juice", "mango juice"]),
+  ],
+  // The grocery store is stocked like a REAL grocery store — produce
+  // (fruits and vegetables), meat, dairy and eggs, bread, drinks,
+  // snacks and pantry staples, frozen food, and cleaning/laundry
+  // supplies. Groceries have NO colors and no kinds to pick: the
+  // colors list is empty, and the store's flow is just "choose how
+  // many, tap Add" — the food goes straight into the cart.
+  grocery: [
+    PI("fresh bananas, a bunch of six", "produce", "food", 329, [], "A bunch of six ripe bananas — sweet, filling, and ready to eat or slice over cereal."),
+    PI("crisp apples, a bag of six", "produce", "food", 549, [], "Six crisp, juicy apples with a good snap, straight from the orchard bin in the produce aisle."),
+    PI("sweet oranges, a bag of four", "produce", "food", 499, [], "Four heavy, sweet oranges — the kind that make the whole kitchen smell bright when you peel one."),
+    PI("fresh strawberries, one basket", "produce", "food", 449, [], "A basket of fresh strawberries, deep red and fragrant, picked at their sweetest."),
+    PI("seedless grapes, one bag", "produce", "food", 399, [], "A bag of plump seedless grapes — easy snacking, no seeds to worry about."),
+    PI("ripe avocados, a bag of four", "produce", "food", 599, [], "Four ripe avocados, soft to a gentle squeeze — ready for toast, salads, or guacamole."),
+    PI("fresh lemons, a bag of four", "produce", "food", 349, [], "Four bright lemons for cooking, baking, and lemonade."),
+    PI("fresh broccoli crowns, a pack of two", "produce", "food", 349, [], "Two firm broccoli crowns with tight green florets — steam them, roast them, or dip them raw."),
+    PI("baby carrots, one bag", "produce", "food", 229, [], "A bag of sweet baby carrots, peeled and ready — crunchy for snacking or easy for soups."),
+    PI("romaine lettuce hearts, a pack of three", "produce", "food", 379, [], "Three crisp romaine hearts, the crunchy backbone of any salad or sandwich."),
+    PI("tomatoes on the vine, a pack of four", "produce", "food", 429, [], "Four ripe tomatoes still on the vine, smelling like a summer garden."),
+    PI("sweet corn, four ears", "produce", "food", 299, [], "Four ears of sweet corn in their husks — boil, butter, and a little salt is all they need."),
+    PI("fresh green beans, one bag", "produce", "food", 279, [], "A bag of fresh green beans that snap when you bend them — a sign they're good and fresh."),
+    PI("bell peppers, a pack of three", "produce", "food", 399, [], "Three crunchy bell peppers for stir-fries, salads, and stuffing."),
+    PI("russet potatoes, a five-pound bag", "produce", "food", 449, [], "A five-pound bag of russet potatoes — bake them, mash them, fry them, they do it all."),
+    PI("yellow onions, a three-pound bag", "produce", "food", 329, [], "A three-pound bag of yellow onions, the start of almost every good dinner."),
+    PI("chicken breasts, two pounds", "meat", "food", 899, [], "Two pounds of boneless chicken breasts from the meat counter — lean, fresh, and ready to cook tonight."),
+    PI("ground beef, one pound", "meat", "food", 649, [], "One pound of fresh ground beef, ground in-store this morning — burgers, tacos, or meatballs."),
+    PI("pork chops, a pack of four", "meat", "food", 799, [], "Four thick pork chops from the meat counter, well-trimmed and ready for the pan."),
+    PI("bacon, one pack", "meat", "food", 549, [], "A pack of sliced bacon — it sizzles up crisp and makes breakfast smell like breakfast."),
+    PI("sliced deli turkey, half a pound", "meat", "food", 499, [], "Half a pound of turkey sliced fresh at the deli counter, stacked neatly in its paper."),
+    PI("salmon fillet, one pound", "meat", "food", 1099, [], "A one-pound salmon fillet, fresh and firm, with skin that crisps beautifully in a hot pan."),
+    PI("whole milk, one gallon", "dairy and eggs", "food", 429, [], "A gallon of whole milk, cold from the dairy case — for cereal, coffee, cooking, and cocoa."),
+    PI("eggs, one dozen", "dairy and eggs", "food", 389, [], "A dozen eggs in a sturdy carton — the checker opened it at the register and every egg is whole."),
+    PI("cheddar cheese block", "dairy and eggs", "food", 349, [], "A block of cheddar cheese — slice it for sandwiches, grate it for everything else."),
+    PI("butter, a pack of four sticks", "dairy and eggs", "food", 479, [], "Four sticks of real butter — for toast, baking, and making vegetables taste like a treat."),
+    PI("Greek yogurt cups, a pack of four", "dairy and eggs", "food", 429, [], "Four cups of thick Greek yogurt — creamy, tangy, and good with fruit or honey."),
+    PI("sandwich bread, one loaf", "bread", "food", 279, [], "A soft loaf of sandwich bread, sliced and ready for toast and sandwiches all week."),
+    PI("flour tortillas, a pack of ten", "bread", "food", 329, [], "Ten soft flour tortillas — warm them in a dry pan and they puff and fold like a dream."),
+    PI("bagels, a pack of six", "bread", "food", 399, [], "Six chewy bagels from the bakery shelf, ready to toast and spread."),
+    PI("orange juice, half a gallon", "drinks", "food", 399, [], "Half a gallon of orange juice, pulp and all — breakfast in a glass."),
+    PI("apple juice, half a gallon", "drinks", "food", 379, [], "Half a gallon of apple juice, clear and sweet, tasting like fall orchards."),
+    PI("cola, a pack of six cans", "drinks", "food", 449, [], "Six cans of cola, best served very cold over a lot of ice."),
+    PI("ground coffee, one bag", "drinks", "food", 899, [], "A bag of ground coffee — open it and the whole bag breathes out that rich coffee smell."),
+    PI("tortilla chips, one bag", "snacks", "food", 349, [], "A big bag of crunchy tortilla chips, sturdy enough for serious dipping."),
+    PI("salsa, one jar", "snacks", "food", 329, [], "A jar of chunky salsa with a gentle kick — chips required, dancing optional."),
+    PI("chocolate chip cookies, one pack", "snacks", "food", 379, [], "A pack of chocolate chip cookies from the snack aisle — soft in the middle, loaded with chips."),
+    PI("spaghetti, one box", "pantry", "food", 179, [], "A box of spaghetti — dinner's easiest promise: ten minutes to a plate of pasta."),
+    PI("marinara sauce, one jar", "pantry", "food", 299, [], "A jar of marinara sauce, rich with tomatoes and basil, made to meet that spaghetti halfway."),
+    PI("peanut butter, one jar", "pantry", "food", 399, [], "A jar of creamy peanut butter — sandwiches, cookies, or straight off the spoon."),
+    PI("peppermint ice cream, one tub", "frozen", "food", 575, [], "A tub of peppermint ice cream from the freezer aisle, frosty and pink-swirled, ready for dessert."),
+    PI("laundry detergent, big bottle", "laundry supplies", "supply", 1199, [], "A big bottle of laundry detergent — enough for many loads at the laundromat or at home."),
+    PI("fabric softener sheets, one box", "laundry supplies", "supply", 549, [], "A box of fabric softener sheets that leave clothes soft and smelling clean."),
+    PI("floor cleaner for tile floors, big bottle", "cleaning supplies", "supply", 899, [], "A big bottle of floor cleaner made for tile floors — the kind every Marina Coast apartment has. Mop it on and the tiles shine."),
+    PI("shower cleaner spray", "cleaning supplies", "supply", 599, [], "A spray bottle of shower cleaner that cuts through soap scum and leaves the waterfall shower sparkling."),
+    PI("bathroom cleaner with a fresh scent", "cleaning supplies", "supply", 599, [], "Bathroom cleaner for sinks, tubs, and bidets — the double sinks come up gleaming."),
+    PI("rolling laundry basket on wheels", "laundry supplies", "supply", 3499, [], "A tall rolling laundry basket on smooth wheels — load it up and roll it to the washer, in your unit or down at the shared laundromat."),
+    PI("carry laundry basket with two handles", "laundry supplies", "supply", 1899, [], "A sturdy carry laundry basket with a handle on each side, shaped to rest on your hip while you carry it."),
+    PI("all-purpose cleaning spray", "cleaning supplies", "supply", 499, [], "A spray bottle of all-purpose cleaner for counters, sinks, and tables."),
+    PI("dish soap and sponge set", "cleaning supplies", "supply", 649, [], "Dish soap with two soft sponges — everything the kitchen sink needs."),
+    PI("paper towels, pack of six rolls", "cleaning supplies", "supply", 899, [], "Six rolls of strong paper towels for spills and tidying up."),
+    PI("trash bags, a box of forty", "cleaning supplies", "supply", 799, [], "A box of forty sturdy kitchen trash bags with ties that actually hold."),
+    // More grocery: every cereal kind, popcorn, and every ingredient
+    // type a cook could want — baking, Mexican cooking, café drinks,
+    // and can-opening pantry staples.
+    ...MENU("cereal", 429, [], "A box of cereal from the cereal aisle — pour it into a bowl and listen to it sing in the milk.", ["crispy rice cereal, Rice Krispies style", "chocolate crispy rice cereal, Choco Krispies style", "raisin bran cereal", "toasted oat rings cereal, Cheerios style", "cocoa pebble cereal", "fruity pebble cereal", "corn flakes cereal", "frosted flakes cereal", "honey oat cereal", "granola, a bag", "oatmeal packets, a box"]),
+    ...MENU("snacks", 399, [], "Popcorn and crunchy snacks from the snack aisle.", ["microwave popcorn, a box of bags", "popcorn kernels, a jar for popping", "popped popcorn, a big bag", "potato chips, a big bag", "cheese puffs, a bag", "pretzels, a bag", "mixed nuts, a jar", "peanuts, a bag"]),
+    ...MENU("baking", 449, [], "Baking ingredients from the baking aisle — flour, sugar, and everything that makes a cake rise.", ["all-purpose flour, a five-pound bag", "cake flour, a bag", "granulated sugar, a four-pound bag", "brown sugar, a bag", "powdered sugar, a bag", "baking powder, a can", "baking soda, a box", "active dry yeast, a jar", "vanilla extract, a bottle", "ground cinnamon, a jar", "cocoa powder, a tub", "chocolate chips, a bag", "rainbow sprinkles, a jar", "cake mix, a box", "frosting, a tub", "chopped nuts, a bag", "marshmallows, a bag", "gelatin jello mix, boxes", "cornstarch, a box", "canola oil, a bottle", "olive oil, a bottle"]),
+    ...MENU("pantry", 329, [], "Pantry staples — cans to open, beans to fry, and sauces for everything.", ["refried beans, a can", "black beans, a can", "pinto beans, a can", "long grain rice, a bag", "penne pasta, a box", "elbow macaroni, a box", "spaghetti noodles, a box", "canned tuna", "canned chicken", "fruit cocktail, a can", "condensed milk, a can", "evaporated milk, a can", "chicken broth, a carton", "tomato soup, a can", "jam, a jar", "jelly, a jar", "maple syrup, a bottle", "honey, a bear bottle", "pancake mix, a box", "salt, a canister", "black pepper, a grinder", "garlic powder, a jar", "chili powder, a jar", "ground cumin, a jar", "paprika, a jar", "hot sauce, a bottle"]),
+    ...MENU("dairy and eggs", 449, [], "More from the dairy case.", ["cream cheese, a block", "sour cream, a tub", "heavy cream, a carton", "whipped cream, a spray can", "chocolate milk, half a gallon", "strawberry milk, half a gallon", "sliced American cheese, a pack", "mozzarella cheese, a bag of shreds", "parmesan cheese, a tub"]),
+    ...MENU("meat", 649, [], "More from the meat counter and deli.", ["sliced deli ham, half a pound", "breakfast sausage links, a pack", "sausage patties, a pack", "hot dogs, a pack", "ground turkey, one pound", "chicken thighs, two pounds", "steak, one pound"]),
+    ...MENU("frozen", 449, [], "From the freezer aisle.", ["hash brown patties, a bag", "frozen french fries, a bag", "frozen mixed vegetables, a bag", "frozen berries, a bag", "ice cream sandwiches, a box"]),
+    ...MENU("produce", 349, [], "More fresh produce.", ["fresh pears, a bag of four", "fresh peaches, a bag of four", "ripe mangoes, two", "a whole pineapple", "a small watermelon", "cucumbers, a pack of three", "zucchini, a pack of three", "fresh mushrooms, a basket", "garlic, a bag of bulbs", "fresh ginger root", "fresh cilantro, a bunch", "jalapeño peppers, a bag", "fresh limes, a bag of six", "sweet potatoes, a bag"]),
+    ...MENU("drinks", 499, [], "More drinks — teas, cocoa, boba, and fizz.", ["tea bags, an assortment box", "hot chocolate mix, a tub", "boba tapioca pearls, a bag", "lemonade, half a gallon", "sparkling water, a pack of cans", "root beer, a pack of cans", "ginger ale, a pack of cans", "lemon juice, a bottle"]),
+    ...MENU("bread", 399, [], "More from the bread shelf.", ["bolillo rolls, a bag of six", "hamburger buns, a pack", "hot dog buns, a pack", "corn tortillas, a pack of twelve", "croissants, a pack of four", "English muffins, a pack"]),
+    // A LOT more ingredients and varieties (Selena, Dec 2026): more
+    // fruit and vegetable varieties, more meats and seafood, cheeses,
+    // breads, drinks, snacks, pantry, baking, and frozen — plus new
+    // aisles for Mexican ingredients, spices and sauces, and the deli.
+    // Appended at the end so existing stock keys never shift.
+    ...MENU("produce", 449, [], "More fruit varieties from the produce aisle — ripe, fragrant, and ready to eat or cook with.", ["Honeycrisp apples, a bag of four", "Gala apples, a bag of six", "Fuji apples, a bag of six", "Granny Smith apples, a bag of four", "plantains, a bunch of four", "kiwis, a bag of six", "fresh blueberries, one basket", "fresh raspberries, one basket", "fresh blackberries, one basket", "fresh cherries, one bag", "fresh plums, a bag of six", "fresh nectarines, a bag of four", "grapefruits, a bag of three", "tangerines, a bag of six", "a whole pomegranate", "a fresh coconut", "cantaloupe melon, whole", "honeydew melon, whole"]),
+    ...MENU("produce", 379, [], "More vegetable varieties from the produce aisle — fresh, firm, and full of flavor.", ["fresh spinach, one bag", "fresh kale, one bunch", "green cabbage, one head", "cauliflower, one head", "fresh asparagus, one bunch", "celery, one bunch", "radishes, one bunch", "fresh beets, one bunch", "butternut squash, whole", "eggplant, two", "fresh okra, one bag", "tomatillos, one bag", "poblano peppers, a pack of four", "serrano peppers, one bag", "fresh nopales cactus paddles, a pack", "chayote squash, two", "jicama, whole", "green onions, two bunches", "leeks, a bunch of three", "shallots, one bag", "red onions, a three-pound bag", "white onions, a three-pound bag", "red potatoes, a five-pound bag", "Yukon gold potatoes, a five-pound bag", "fresh basil, one bunch", "fresh parsley, one bunch", "fresh mint, one bunch", "fresh rosemary, one pack", "fresh thyme, one pack", "fresh oregano, one pack"]),
+    ...MENU("meat", 899, [], "More from the meat counter — different cuts and kinds for every dinner.", ["chicken wings, two pounds", "chicken drumsticks, two pounds", "whole chicken, ready to roast", "ground chicken, one pound", "ground pork, one pound", "pork shoulder roast", "pork ribs, one rack", "beef stew meat, one pound", "beef chuck roast", "ribeye steak, one pound", "sirloin steak, one pound", "lamb chops, a pack of four", "Italian sausage links, a pack", "chorizo sausage, one pack", "kielbasa sausage, one pack", "sliced deli roast beef, half a pound", "sliced deli chicken, half a pound", "sliced deli salami, half a pound", "pepperoni slices, one pack", "turkey bacon, one pack"]),
+    ...MENU("meat", 1099, [], "Fresh seafood from the seafood counter, on ice and smelling like the ocean in the best way.", ["shrimp, one pound, peeled", "tilapia fillets, one pound", "catfish fillets, one pound", "cod fillets, one pound", "tuna steaks, one pound", "crab legs, one pound", "scallops, half a pound", "mussels, one pound", "clams, one pound"]),
+    ...MENU("dairy and eggs", 449, [], "More cheeses and dairy varieties from the dairy case.", ["shredded Mexican blend cheese, a bag", "shredded cheddar cheese, a bag", "pepper jack cheese block", "Monterey Jack cheese block", "queso fresco cheese, a round", "cotija cheese, a wedge", "Oaxaca cheese, a ball", "string cheese, a pack of twelve", "babybel cheese rounds, a net bag", "feta cheese crumbles, a tub", "blue cheese crumbles, a tub", "Swiss cheese slices, a pack", "provolone cheese slices, a pack", "buttermilk, half a gallon", "half and half, a carton", "flavored coffee creamer, a bottle", "plain yogurt, a big tub", "vanilla yogurt cups, a pack of four", "kefir, a bottle", "egg whites, a carton", "brown eggs, one dozen", "salted butter, a pack of four sticks", "unsalted butter, a pack of four sticks", "margarine, a tub", "cottage cheese, a tub", "ricotta cheese, a tub"]),
+    ...MENU("bread", 399, [], "More bread varieties from the bread shelf — soft, crusty, sweet, and seeded.", ["whole wheat sandwich bread, one loaf", "white sandwich bread, one loaf", "sourdough bread, one loaf", "rye bread, one loaf", "brioche bread, one loaf", "French bread, one loaf", "Italian bread, one loaf", "dinner rolls, a pack of twelve", "Hawaiian sweet rolls, a pack of twelve", "potato rolls, a pack of eight", "ciabatta rolls, a pack of four", "pita bread, a pack of six", "naan bread, a pack of four", "telera rolls, a bag of six", "conchas pan dulce, a pack of four", "cinnamon raisin bread, one loaf", "banana bread loaf", "zucchini bread loaf", "blueberry muffins, a pack of four", "cornbread muffins, a pack of four"]),
+    ...MENU("drinks", 449, [], "More drink varieties — juices, sodas, teas, and milks of every kind.", ["cranberry juice, half a gallon", "grape juice, half a gallon", "pineapple juice, half a gallon", "mango juice, half a gallon", "tomato juice, a bottle", "vegetable juice, a bottle", "coconut water, a carton", "almond milk, half a gallon", "oat milk, half a gallon", "soy milk, half a gallon", "chocolate almond milk, half a gallon", "orange soda, a pack of six cans", "lemon-lime soda, a pack of six cans", "cream soda, a pack of six cans", "iced tea, half a gallon", "sweet tea, half a gallon", "green tea bottles, a pack of six", "sports drink, a pack of six bottles", "bottled water, a case of twenty-four", "whole coffee beans, one bag", "decaf ground coffee, one bag", "espresso ground coffee, one bag", "chamomile tea bags, a box", "peppermint tea bags, a box", "chai tea bags, a box", "hibiscus tea bags, a box — jamaica"]),
+    ...MENU("snacks", 399, [], "More snack varieties — crunchy, salty, sweet, and chewy.", ["tortilla chips, restaurant style, one bag", "blue corn tortilla chips, one bag", "sour cream and onion potato chips, one bag", "barbecue potato chips, one bag", "cheddar cheese crackers, one box", "saltine crackers, one box", "graham crackers, one box", "animal crackers, one bag", "fig bars, one pack", "granola bars, a box of twelve", "protein bars, a box of six", "trail mix, one bag", "roasted almonds, one bag", "cashews, one bag", "pistachios, one bag", "sunflower seeds, one bag", "pumpkin seeds, one bag", "beef jerky, one bag", "fruit snacks, a box of pouches", "gummy bears, one bag", "jelly beans, one bag", "lollipops, one bag", "chocolate bars, a pack of six", "peanut butter cups, one bag"]),
+    ...MENU("pantry", 349, [], "More pantry varieties — pastas, rices, beans, cans, and jars for every recipe.", ["angel hair pasta, one box", "fettuccine pasta, one box", "rotini pasta, one box", "lasagna noodles, one box", "egg noodles, one bag", "jasmine rice, one bag", "basmati rice, one bag", "brown rice, one bag", "wild rice blend, one bag", "quinoa, one bag", "couscous, one bag", "dry pinto beans, one bag", "dry black beans, one bag", "dry lentils, one bag", "split peas, one bag", "canned corn", "canned green beans", "canned peas", "canned carrots", "canned diced tomatoes", "canned crushed tomatoes", "tomato paste, one can", "canned mushrooms", "canned pineapple chunks", "canned peaches", "canned pears", "canned mandarin oranges", "applesauce, one jar", "vegetable broth, one carton", "beef broth, one carton", "cream of mushroom soup, one can", "cream of chicken soup, one can", "chicken noodle soup, one can", "minestrone soup, one can"]),
+    ...MENU("baking", 449, [], "More baking varieties — flours, sugars, flavors, and mix-ins for every bake.", ["bread flour, a five-pound bag", "whole wheat flour, a five-pound bag", "self-rising flour, a bag", "almond flour, one bag", "masa harina corn flour, one bag", "cornmeal, one bag", "turbinado sugar, one bag", "coconut sugar, one bag", "dark brown sugar, one bag", "light brown sugar, one bag", "molasses, one bottle", "corn syrup, one bottle", "agave syrup, one bottle", "almond extract, one bottle", "lemon extract, one bottle", "peppermint extract, one bottle", "maple extract, one bottle", "white chocolate chips, one bag", "dark chocolate chunks, one bag", "peanut butter chips, one bag", "butterscotch chips, one bag", "shredded coconut, one bag", "raisins, one bag", "dried cranberries, one bag", "dried apricots, one bag", "candied cherries, one jar", "pie crust, a pack of two", "graham cracker crust, one", "brownie mix, one box", "cornbread mix, one box", "muffin mix, one box", "pudding mix, boxes", "food coloring, a set of bottles", "cupcake liners, a pack", "parchment paper, one roll", "aluminum foil, one roll"]),
+    ...MENU("frozen", 499, [], "More frozen varieties — meals, vegetables, fruit, and desserts from the freezer aisle.", ["frozen pizza, pepperoni", "frozen pizza, cheese", "frozen burritos, a pack of eight", "frozen tamales, a pack of six", "frozen chicken nuggets, one bag", "frozen fish sticks, one box", "frozen meatballs, one bag", "frozen lasagna, one tray", "frozen macaroni and cheese, one tray", "frozen waffles, one box", "frozen pancakes, one box", "frozen corn, one bag", "frozen peas, one bag", "frozen broccoli, one bag", "frozen spinach, one box", "frozen mango chunks, one bag", "frozen strawberries, one bag", "frozen blueberries, one bag", "vanilla ice cream, one tub", "chocolate ice cream, one tub", "strawberry ice cream, one tub", "cookies and cream ice cream, one tub", "ice cream bars, one box", "fruit popsicles, one box"]),
+    ...MENU("mexican ingredients", 399, [], "Mexican cooking ingredients — for tortas, tacos, tamales, pozole, and more.", ["dried guajillo chiles, one bag", "dried ancho chiles, one bag", "dried chiles de árbol, one bag", "chipotle peppers in adobo, one can", "pickled jalapeños, one jar", "salsa verde, one jar", "salsa roja, one jar", "taco seasoning, one packet", "fajita seasoning, one packet", "Mexican oregano, one jar", "ground achiote, one jar", "epazote, dried, one jar", "dried corn husks for tamales, one bag", "hominy for pozole, one big can", "crema Mexicana, one bottle", "queso dip, one jar", "nacho cheese sauce, one jar", "tostada shells, one pack", "hard taco shells, one box", "mini street taco tortillas, one pack", "flour tortillas, burrito size, one pack", "whole wheat tortillas, one pack", "chicharrones pork rinds, one bag", "Mexican chocolate tablets, one box", "cajeta caramel sauce, one jar", "dulce de leche, one can", "tamarind candy, one bag", "chamoy sauce, one bottle", "tajín seasoning, one bottle", "Valentina hot sauce, one bottle", "chamoy and mango lollipops, one bag"]),
+    ...MENU("spices and sauces", 379, [], "Spices, sauces, oils, and vinegars — the flavor aisle.", ["onion powder, one jar", "dried oregano, one jar", "dried basil, one jar", "Italian seasoning, one jar", "curry powder, one jar", "ground ginger, one jar", "ground nutmeg, one jar", "ground cloves, one jar", "allspice, one jar", "cardamom, one jar", "bay leaves, one jar", "red pepper flakes, one jar", "cayenne pepper, one jar", "smoked paprika, one jar", "lemon pepper seasoning, one jar", "seasoned salt, one jar", "ketchup, one bottle", "mustard, one bottle", "mayonnaise, one jar", "ranch dressing, one bottle", "Italian dressing, one bottle", "barbecue sauce, one bottle", "soy sauce, one bottle", "Worcestershire sauce, one bottle", "apple cider vinegar, one bottle", "white vinegar, one bottle", "balsamic vinegar, one bottle", "vegetable oil, one bottle", "avocado oil, one bottle", "sesame oil, one bottle", "cooking spray, one can"]),
+    ...MENU("deli and prepared", 649, [], "Deli and prepared foods — ready to eat, just warm and serve.", ["rotisserie chicken, whole and warm", "deli potato salad, one tub", "deli coleslaw, one tub", "deli macaroni salad, one tub", "fresh guacamole, one tub", "fresh pico de gallo, one tub", "hummus, one tub", "spinach dip, one tub", "prepared meatloaf, one tray", "prepared enchiladas, one tray", "prepared lasagna, one tray", "fresh pasta, one pack", "fresh ravioli, one pack", "sushi rolls, one tray", "garden salad kit, one bag", "Caesar salad kit, one bag"]),
+    ...SUPPLY_MENU("cleaning supplies", 599, [], "More cleaning and household supplies for a spotless home.", ["glass cleaner spray", "toilet bowl cleaner", "bleach, one bottle", "disinfecting wipes, one tub", "sponges, a pack of six", "rubber gloves, one pair", "broom and dustpan set", "mop with a bucket", "toilet paper, a pack of twelve rolls", "facial tissues, a box", "aluminum foil pans, a pack", "plastic storage containers, a set", "zipper storage bags, a box", "sandwich bags, a box", "hand soap, one bottle", "body wash, one bottle", "shampoo, one bottle", "conditioner, one bottle", "toothpaste, one tube", "deodorant, one stick"]),
+    // Fresh and Go (Selena, Dec 2026): the candy aisle and the
+    // basket aisle — gift baskets and shell baskets live HERE, in
+    // Fresh and Go, sorted into their own aisles like everything else.
+    ...MENU("candy", 299, [], "From the candy aisle at Fresh and Go — sweet things in crinkly wrappers.", ["milk chocolate bar", "dark chocolate bar", "chocolate truffles, a small box", "peanut butter cups, a pack", "candy-coated chocolates, a bag", "gummy bears, a bag", "sour gummy worms, a bag", "jelly beans, a bag", "fruit chews, a pack", "lollipops, a bunch", "rock candy sticks, a pack", "saltwater taffy, a bag", "caramels, a bag", "licorice twists, a bag", "peppermint candies, a bag", "candy canes, a box", "gumdrops, a bag", "peanut brittle, a box", "chocolate fudge, a slab", "marshmallow candies, a bag", "bubble gum, a pack", "cinnamon candies, a bag", "butterscotch candies, a bag", "gummy sea creatures, a bag"]),
+    PI("gift basket full of fresh fruit", "basket", "other", 3499, [], "From the basket aisle at Fresh and Go: a woven gift basket filled with fresh fruit — apples, oranges, pears, and grapes, tied with a ribbon. Keep it at home, fill it for visiting friends, or send it to a friend by house number."),
+    PI("gift basket of chocolates and sweets", "basket", "other", 3999, [], "From the basket aisle: a gift basket of chocolates, caramels, and sweet things, wrapped in crinkly cellophane with a bow."),
+    PI("gift basket for a cozy spa day", "basket", "other", 4499, [], "From the basket aisle: a spa gift basket with bath salts, a soft washcloth, scented soap, and a candle."),
+    PI("gift basket for the beach", "basket", "other", 3799, [], "From the basket aisle: a beach gift basket with sunscreen, a rolled beach towel, and room for shells."),
+    PI("gift basket for a new baby", "basket", "other", 4299, [], "From the basket aisle: a soft gift basket for a new baby, with a plush toy and a tiny blanket."),
+    PI("gift basket of coffee and cocoa", "basket", "other", 3599, [], "From the basket aisle: coffee, cocoa, and marshmallows in a gift basket with two mugs."),
+    PI("gift basket of teas and honey", "basket", "other", 3399, [], "From the basket aisle: assorted teas and a jar of honey in a gift basket."),
+    PI("gift basket of snacks for movie night", "basket", "other", 3299, [], "From the basket aisle: popcorn, candy, and salty snacks in a movie-night gift basket."),
+    PI("gift basket of flowers", "basket", "other", 4599, [], "From the basket aisle: fresh flowers arranged in a gift basket, bright and fragrant."),
+    PI("thank-you gift basket", "basket", "other", 3699, [], "From the basket aisle: a thank-you gift basket with jam, crackers, cheese, and a card that says thank you."),
+    PI("birthday gift basket", "basket", "other", 3999, [], "From the basket aisle: a birthday gift basket with cake mix, candles, candy, and confetti."),
+    PI("welcome-home gift basket", "basket", "other", 4199, [], "From the basket aisle: a welcome-home gift basket with bread, jam, fruit, and a little plant."),
+    PI("shell basket with a woven handle, small", "basket", "supply", 1499, [], "From the basket aisle: a small woven shell basket with a handle — grab it and take it with you when you go to the beach, and your shells ride home safe. Equip it from your materials closet."),
+    PI("shell basket with a woven handle, large", "basket", "supply", 2199, [], "From the basket aisle: a large woven shell basket with a sturdy handle, for serious shell collecting along the endless beach. Equip it from your materials closet."),
+    PI("divided shell basket with little compartments", "basket", "supply", 2499, [], "From the basket aisle: a shell basket divided into little compartments, so plain shells, rare shells, and cool shells each get their own spot."),
+    PI("mesh shell-collecting basket that shakes the sand out", "basket", "supply", 1799, [], "From the basket aisle: a mesh shell basket — the sand shakes right out through the mesh and only the shells stay."),
+    PI("picnic basket with plates and cups inside", "basket", "supply", 4999, [], "From the basket aisle: a classic picnic basket with plates, cups, and room for sandwiches and lemonade."),
+    PI("shopping basket with two handles", "basket", "supply", 1999, [], "From the basket aisle: a sturdy shopping basket with two handles for market trips."),
+    PI("storage basket for blankets and cozy things", "basket", "supply", 2799, [], "From the basket aisle: a big soft storage basket, perfect for blankets and cozy things at home."),
+    PI("empty gift basket ready to fill yourself", "basket", "supply", 1299, [], "From the basket aisle: an empty gift basket with ribbon, ready for you to fill with whatever a friend would love."),
+  ],
+  furniture: [
+    PI("decorative bookshelf with carved snowflake ends", "bookshelf", "furniture", 18900, ["natural wood", "white", "dark walnut"], "A tall decorative bookshelf with carved snowflakes on the ends of every shelf — beautiful and sturdy, made to show off your books."),
+    PI("plain sturdy bookshelf, five shelves", "bookshelf", "furniture", 9900, ["natural wood", "black", "white"], "A plain, sturdy five-shelf bookshelf that holds a whole library without wobbling."),
+    PI("corner bookshelf that tucks into a corner", "bookshelf", "furniture", 12900, ["natural wood", "white"], "A corner bookshelf shaped to tuck neatly into a corner, with five triangular shelves that fan out like a quarter of a pie."),
+    PI("ladder bookshelf that leans against the wall", "bookshelf", "furniture", 14900, ["natural wood", "dark walnut", "white"], "A ladder-style bookshelf that leans against the wall — the shelves get deeper toward the bottom, like steps for your books."),
+    PI("glass-door bookcase with brass knobs", "bookshelf", "furniture", 26900, ["dark walnut", "black"], "An elegant bookcase with glass doors and little brass knobs — your books stay dust-free behind the glass, on display like treasures."),
+    PI("low wide bookshelf, three long shelves", "bookshelf", "furniture", 11900, ["natural wood", "white", "black"], "A low, wide bookshelf with three long shelves — it doubles as a bench under a window or a stand for plants and photos."),
+    PI("rotating bookshelf that spins all the way around", "bookshelf", "furniture", 21900, ["natural wood", "dark walnut"], "A rotating bookshelf on a smooth swivel base: shelves on all four sides, and it spins all the way around with one gentle push."),
+    PI("wall-mounted floating shelves, set of three", "bookshelf", "furniture", 7900, ["natural wood", "white"], "Three floating shelves that mount on the wall with hidden brackets — books and treasures appear to float."),
+    PI("rolling laundry basket on wheels", "basket", "supply", 3499, ["white", "gray"], "From the furniture store's home section: a tall rolling laundry basket on smooth wheels — roll it to the washer, in your unit or down at the shared laundromat."),
+    PI("carry laundry basket with two handles", "basket", "supply", 1899, ["white", "sky blue"], "A sturdy carry laundry basket with a handle on each side, shaped to rest on your hip."),
+    PI("cozy armchair with deep cushions", "chair", "furniture", 24900, ["cranberry red", "sage green", "cream"], "A cozy armchair with deep, sink-in cushions and wide arms — the reading chair of dreams."),
+    PI("wooden coffee table with a lower shelf", "table", "furniture", 13900, ["natural wood", "dark walnut"], "A solid wooden coffee table with a lower shelf for books and blankets."),
+    PI("soft area rug with a pine-tree pattern", "rug", "furniture", 8900, ["green and cream", "red and cream", "blue and white"], "A soft, thick area rug woven with a border of pine trees — warm under bare feet."),
+    PI("table lamp with a warm glowing shade", "lamp", "furniture", 4900, ["cream shade", "red shade"], "A table lamp with a warm, glowing fabric shade and a switch that's easy to find by touch."),
+    PI("dresser with six smooth drawers", "dresser", "furniture", 29900, ["natural wood", "white"], "A six-drawer dresser with smooth-gliding drawers and round wooden knobs."),
+  ],
+  bookstore: [
+    PI("cozy winter mystery novel in print", "book", "book", 1699, ["paperback", "hardcover"], "A cozy mystery set in a snowy town — print edition, with a ribbon bookmark in the hardcover."),
+    PI("braille edition of a classic Christmas story collection", "book", "book", 2400, ["braille"], "A braille edition of classic Christmas stories, embossed on thick, crisp braille paper — yours to keep and re-read."),
+    PI("cookbook of holiday baking recipes in print", "book", "book", 1999, ["paperback", "hardcover"], "A holiday baking cookbook full of cookies, cakes, and pies, with step-by-step instructions."),
+    PI("large-print book of winter poems", "book", "book", 1499, ["large print"], "A large-print collection of winter poems — snow, stars, and fireside evenings."),
+  ],
+  library: [
+    PI("library card — free", "library card", "service", 0, ["standard"], "Your Marina Coast library card. It's free, and it lets you borrow books, braille books, and audiobooks."),
+  ],
+  carshop: [
+    PI("reliable sedan car, good on snowy roads", "car", "car", 1850000, ["silver", "red", "navy blue", "white"], "A reliable four-door sedan with heated seats, great snow tires, and a smooth, quiet ride — the sensible Marina Coast car."),
+    PI("cozy SUV car with room for the whole family", "car", "car", 2690000, ["black", "forest green", "burgundy", "silver"], "A roomy SUV with all-wheel drive, a big trunk, and seats that fold flat — built for family trips and winter roads."),
+    PI("little hatchback car, easy to park", "car", "car", 1490000, ["sky blue", "red", "yellow", "white"], "A cheerful little hatchback — easy to park, great on gas, and warmer than it looks."),
+    PI("pickup truck with a covered bed", "car", "car", 2390000, ["black", "white", "dark blue"], "A sturdy pickup truck with a covered bed for hauling furniture, trees, and everything else."),
+    PI("family minivan with sliding doors", "car", "car", 2490000, ["silver", "burgundy", "white"], "A family minivan with sliding doors on both sides, three rows of seats, and room for kids, pets, and groceries all at once."),
+    PI("convertible with a soft top that folds down", "car", "car", 2890000, ["red", "sky blue", "cream"], "A convertible with a soft top that folds down at the touch of a button — for summer drives with the wind in your hair."),
+    PI("quiet electric car that charges at home", "car", "car", 2790000, ["white", "silver", "teal"], "A quiet electric car — no engine roar, just a soft hum — that charges overnight at the complex and glides around town."),
+    PI("big diesel truck for hauling and deliveries", "truck", "car", 3290000, ["black", "dark blue", "white"], "A big diesel truck, the kind delivery and hauling jobs run on: a deep diesel rumble, a tall cab, and a bed that swallows furniture whole. This is the truck a commercial license lets you drive for work."),
+  ],
+  antique: [
+    PI("antique brass pocket watch that still ticks", "collectible", "other", 14500, ["brass"], "A real antique: a brass pocket watch, heavy in the hand, that still ticks when you wind it. A collector's piece."),
+    PI("antique porcelain doll in a velvet dress", "collectible", "other", 9800, ["velvet dress"], "An antique porcelain doll with a hand-painted face and a deep red velvet dress — delicate and collectible."),
+    PI("antique wooden music box that plays a waltz", "collectible", "other", 17500, ["dark walnut"], "An antique wooden music box: wind the key and it plays a slow, beautiful waltz on real metal tines."),
+    PI("antique silver locket on a chain", "collectible", "other", 8200, ["silver"], "An antique silver locket with flowers engraved on the front, opening to hold two tiny photos."),
+    PI("old-school musical jewelry box with a turning dancer", "collectible", "other", 15900, ["rosewood"], "A collector's treasure that only turns up now and then: an old-school musical jewelry box in rosewood. Lift the lid and a tiny dancer turns slowly while the mechanism plays a delicate waltz, and the velvet trays inside hold rings and earrings."),
+    PI("antique toy train with a door sensor — it sounds when someone comes to your house", "collectible", "other", 18900, ["green and brass"], "A rare collector's find: a heavy antique toy train, engine and three cars, with a little sensor you set by your front door. Place it in your home and when someone comes up to the house, the train makes a real train sound — chuffing and a soft whistle — to let you know a visitor is near."),
+    PI("fine antique cutlery set in a velvet-lined case", "collectible", "other", 12400, ["silver"], "A collector's cutlery set: twelve place settings of fine silverware with carved handles, nested in a velvet-lined wooden case. For dinners that matter."),
+  ],
+  thrift: [
+    PI("gently used winter coat, warm and clean", "coat", "outerwear", 2200, ["red", "black", "teal"], "A thrift-shop treasure: a gently used winter coat, freshly cleaned, warm and sturdy — a fraction of the new price."),
+    PI("gently used sweater with a snowflake pattern", "sweater", "top", 950, ["cream", "gray", "burgundy"], "A soft, gently used sweater with a snowflake pattern, checked and cleaned by the thrift shop."),
+    PI("secondhand board game, all pieces counted", "game", "toy", 700, ["classic edition"], "A secondhand board game — the thrift shop counted every piece, so it's complete and ready to play."),
+    PI("vintage vinyl record of Christmas carols", "record", "other", 1200, ["classic carols"], "A vintage vinyl record of Christmas carols in good playing condition — crackle and all."),
+    PI("secondhand wooden bookshelf, sturdy and scrubbed clean", "bookshelf", "furniture", 3900, ["natural wood"], "A thrift-shop bookshelf: solid wood, scrubbed clean, with one honest scratch on the side and years of life left in it."),
+    PI("gently used table lamp with a warm shade", "lamp", "furniture", 1100, ["cream shade"], "A gently used table lamp, tested and working, with a warm fabric shade — a few dollars for a cozier room."),
+  ],
+  phone: [
+    PI("modern smartphone with a big bright screen and voice assistant", "phone", "phone", 79900, ["black", "white", "purple", "sky blue"], "A modern smartphone: big bright screen, a friendly voice assistant, a great camera, and accessibility features built in from the first setup screen."),
+    PI("smartphone with the biggest screen and longest battery", "phone", "phone", 109900, ["black", "white", "gold"], "The flagship phone: the biggest screen in the shop, a battery that lasts two days, and the fastest chip they make."),
+    PI("simple flip phone with big buttons", "phone", "phone", 9900, ["black", "red"], "A simple flip phone with big, easy-to-feel buttons and a loud, clear speaker."),
+    PI("phone case with a snowflake design", "case", "phone", 2499, ["clear with snowflakes", "red", "navy blue"], "A sturdy phone case decorated with snowflakes — pretty and protective."),
+  ],
+  daycare: [
+    PI("one day of daycare with lunch and nap time", "daycare day", "service", 4500, ["weekday"], "A full day at the Marina Coast daycare: play time, a hot lunch, story time, and a cozy nap — for your little one while you work or shop."),
+    PI("wooden toy train set from the daycare shop corner", "toy train", "toy", 3400, ["natural wood"], "A wooden toy train set with smooth tracks and magnetic cars, from the little shop corner at the daycare."),
+  ],
+  bank: [
+    PI("bank account starter kit — free to open", "account", "service", 0, ["checking"], "Open a Harbor Bank checking account: a debit card, an account number, and friendly tellers. Free to open."),
+  ],
+  dmv: [
+    PI("state ID card application fee", "id card", "service", 2500, ["standard"], "The fee for a Marina Coast state ID card at the DMV — photo, signature, and the card mailed to your home."),
+  ],
+  hospital: [
+    PI("warm hospital blanket from the gift shop", "blanket", "other", 1800, ["white", "light blue"], "A warm, soft blanket from the hospital gift shop — the cozy kind they wrap around patients."),
+    PI("get-well flower bouquet from the gift shop", "flowers", "other", 2900, ["mixed winter flowers", "red roses", "white lilies"], "A fresh get-well bouquet from the hospital gift shop, arranged this morning."),
+  ],
+  leasing: [
+    PI("apartment complex brochure — free", "brochure", "book", 0, ["standard"], "A free brochure from the leasing office: every apartment style in the complex, the amenities on the first floor, and the pet policy, all in one friendly booklet."),
+  ],
+  cityhall: [
+    PI("printed list of today's job postings — free", "job postings", "service", 0, ["standard"], "A printed list of every job posted on the Job Center job board today — take it home free and apply from the Jobs list, or apply right here at the Job Center."),
+    PI("city services guide — free", "guide", "book", 0, ["standard"], "A free guide to Marina Coast's city services: the library, the DMV, the bank, permits, and who to call for what."),
+  ],
+  park: [
+    PI("bag of birdseed for the park ducks", "birdseed", "other", 400, ["regular"], "A small bag of birdseed from the park kiosk — the ducks and sparrows will love you."),
+    PI("hot roasted chestnuts from the park cart", "snack", "food", 600, ["regular"], "A paper cone of hot roasted chestnuts from the park cart — warm in your hands on a cold day."),
+  ],
+  // Bulk Supplies — bulk supplies store (Selena's name, plain label
+  // underneath). Massive bags and cases for the bakery and café.
+  // Buying here and finishing checkout sends the supplies straight to
+  // the bakery's back room automatically (see finishCheckout) — they
+  // never land in your wardrobe.
+  bulk: [
+    ...SUPPLY_MENU("bulk-baking", 2899, [], "A massive bulk bag for the bakery back room — twenty pounds and bigger. It goes to the bakery automatically when you check out.", ["25-pound bag of all-purpose flour", "50-pound bag of all-purpose flour", "25-pound bag of granulated sugar", "20-pound bag of powdered sugar", "20-pound bag of brown sugar", "25-pound bag of cake flour", "big tub of cocoa powder", "big can of baking powder", "big box of baking soda", "brick of baker's yeast", "big bottle of vanilla extract", "big jar of ground cinnamon", "case of butter", "case of eggs, flats stacked high", "crate of milk", "case of cream cheese", "case of heavy cream", "case of condensed milk", "case of evaporated milk", "big bag of chocolate chips", "big bag of chopped nuts", "case of fruit cocktail cans", "case of jello gelatin mix", "big bag of marshmallows"]),
+    ...SUPPLY_MENU("bulk-sprinkles", 1499, [], "A big jar of sprinkles for the bakery — every kind and color. It goes to the bakery automatically when you check out.", ["big jar of rainbow sprinkles", "big jar of chocolate sprinkles", "big jar of pink sprinkles", "big jar of blue sprinkles", "big jar of red sprinkles", "big jar of green sprinkles", "big jar of gold sprinkles", "big jar of silver sprinkles", "big jar of pastel sprinkles", "big jar of star-shaped sprinkles", "big jar of heart-shaped sprinkles", "big jar of snowflake sprinkles", "big jar of Christmas sprinkles", "big jar of Halloween sprinkles"]),
+    ...SUPPLY_MENU("bulk-cafe", 3499, [], "Bulk café supplies — coffee, tea, boba, and cocoa by the case. It goes to the bakery automatically when you check out.", ["20-pound bag of coffee beans", "20-pound bag of espresso beans", "case of assorted teas", "big bag of boba tapioca pearls", "big jug of honey", "case of lemon juice bottles", "big tub of hot chocolate mix", "case of whipped cream cans", "big bottle of peppermint syrup", "big bottle of caramel syrup", "case of café cups and lids", "case of straws"]),
+    ...SUPPLY_MENU("bulk-supplies", 1999, [], "Bakery working supplies by the case. It goes to the bakery automatically when you check out.", ["case of cupcake liners", "case of cake boxes", "case of pie tins", "box of piping bags", "rolls of parchment paper", "case of bakery bags", "case of takeout trays"]),
+    // ALL the baking and restaurant supplies, in bulk (Selena, Dec
+    // 2026): every flour, sugar, flavor, filling, dairy case, café
+    // case, restaurant staple, and working supply a bakery or
+    // restaurant needs. Appended so existing stock keys never shift;
+    // checkout delivers everything to the bakery back room.
+    ...SUPPLY_MENU("bulk-flours", 2699, [], "Bulk flour varieties for the bakery back room — big bags, delivered automatically at checkout.", ["50-pound bag of bread flour", "25-pound bag of whole wheat flour", "25-pound bag of masa harina corn flour", "25-pound bag of cornmeal", "25-pound bag of self-rising flour", "big bag of almond flour", "big bag of pastry flour", "big bag of gluten-free flour blend", "20-pound bag of turbinado sugar", "big bag of dark brown sugar", "big bag of light brown sugar", "big bag of confectioners powdered sugar", "case of molasses bottles", "case of corn syrup bottles", "case of agave syrup bottles", "big bag of kosher salt", "big canister of table salt", "big box of cornstarch", "case of shortening tubs", "big tub of lard", "big jug of canola oil", "case of olive oil bottles", "big jug of vegetable oil"]),
+    ...SUPPLY_MENU("bulk-flavors", 1899, [], "Bulk flavors, spices, and leaveners for the bakery — big jars and cases, delivered automatically at checkout.", ["big bottle of almond extract", "big bottle of lemon extract", "big bottle of orange extract", "big bottle of peppermint extract", "big bottle of maple extract", "big bottle of rose water", "big bottle of orange blossom water", "big jar of ground nutmeg", "big jar of ground ginger", "big jar of ground cloves", "big jar of allspice", "big jar of cardamom", "big jar of cream of tartar", "big box of pectin", "big box of gelatin sheets", "big bag of cinnamon sticks", "brick of instant yeast", "case of active dry yeast packets", "big bag of cocoa nibs"]),
+    ...SUPPLY_MENU("bulk-fillings", 3299, [], "Bulk chocolate, fillings, fruit, and nuts for the bakery — cases and big bags, delivered automatically at checkout.", ["big bag of white chocolate chips", "big bag of dark chocolate chunks", "big bag of chocolate melting wafers", "case of chocolate almond bark", "case of apple pie filling cans", "case of cherry pie filling cans", "case of blueberry pie filling cans", "case of lemon curd jars", "case of dulce de leche cans", "case of cajeta caramel jars", "case of hazelnut spread tubs", "case of peanut butter tubs", "case of strawberry jam jars", "big bag of raisins", "big bag of dried cranberries", "big bag of dried apricots", "big bag of shredded coconut", "big jar of candied cherries", "case of canned pumpkin", "case of applesauce jars", "big bag of sliced almonds", "big bag of pecan halves", "big bag of walnut pieces", "big bag of shelled peanuts", "big tub of vanilla frosting", "big tub of chocolate frosting", "big tub of buttercream frosting"]),
+    ...SUPPLY_MENU("bulk-dairy", 3799, [], "Bulk dairy and eggs for the bakery and restaurant — cases from the cold room, delivered automatically at checkout.", ["case of sour cream tubs", "case of plain yogurt tubs", "crate of buttermilk", "case of half and half cartons", "case of shredded mozzarella cheese", "case of shredded cheddar cheese", "case of shredded Mexican blend cheese", "big tub of grated parmesan cheese", "case of queso fresco rounds", "case of sliced American cheese", "case of salted butter", "case of unsalted butter", "flats of brown eggs, stacked high"]),
+    ...SUPPLY_MENU("bulk-cafe-cases", 2999, [], "More bulk café supplies — cases for the coffee and tea counter, delivered automatically at checkout.", ["case of sugar packets", "case of sweetener packets", "case of creamer cups", "case of flavored coffee creamer bottles", "big bottle of vanilla syrup", "big bottle of hazelnut syrup", "case of chamomile tea boxes", "case of peppermint tea boxes", "case of chai tea boxes", "case of hibiscus tea boxes", "big bag of matcha powder", "case of oat milk cartons", "case of almond milk cartons", "case of orange juice bottles", "case of lemonade bottles", "case of bottled water", "case of coffee sleeves", "case of stir sticks"]),
+    ...SUPPLY_MENU("bulk-restaurant", 3999, [], "Bulk restaurant staples — rice, pasta, beans, tortillas, and sauces by the case, delivered automatically at checkout.", ["25-pound bag of long grain rice", "25-pound bag of jasmine rice", "case of penne pasta", "case of spaghetti pasta", "case of elbow macaroni pasta", "case of lasagna noodles", "25-pound bag of dry pinto beans", "25-pound bag of dry black beans", "case of canned refried beans", "case of canned black beans", "case of flour tortillas, burrito size", "case of corn tortillas", "case of tostada shells", "case of canned diced tomatoes", "case of tomato sauce cans", "case of marinara sauce jars", "case of salsa roja jars", "case of salsa verde jars", "case of pickled jalapeños jars", "big bag of dried guajillo chiles", "big bag of dried ancho chiles", "case of chipotle peppers in adobo", "case of chicken broth cartons", "case of vegetable broth cartons"]),
+    ...SUPPLY_MENU("bulk-meats", 4999, [], "Bulk restaurant meats, seafood, and frozen cases — delivered automatically at checkout.", ["case of frozen chicken breasts", "case of frozen chicken wings", "case of ground beef patties", "case of burger patties", "case of bacon packs", "case of breakfast sausage links", "case of chorizo sausage", "case of sliced deli ham", "case of sliced deli turkey", "case of pepperoni slices", "case of hot dogs", "case of frozen shrimp", "case of salmon fillets", "case of tilapia fillets", "case of frozen french fries", "case of hash browns patties", "case of frozen mixed vegetables", "case of pizza dough balls", "case of pizza sauce cans"]),
+    ...SUPPLY_MENU("bulk-condiments", 2499, [], "Bulk condiments and dressings for the restaurant — cases and jugs, delivered automatically at checkout.", ["case of ketchup bottles", "case of mustard bottles", "case of mayonnaise jars", "case of ranch dressing bottles", "case of Italian dressing bottles", "case of barbecue sauce bottles", "case of soy sauce bottles", "case of apple cider vinegar bottles", "case of white vinegar jugs", "case of hot sauce bottles", "big jug of frying oil", "case of cooking spray cans"]),
+    ...SUPPLY_MENU("bulk-working", 2199, [], "Bakery and restaurant working supplies — pans, paper, gloves, and cleaning by the case, delivered automatically at checkout.", ["rolls of aluminum foil", "rolls of plastic wrap", "case of sheet pans", "case of muffin tins", "case of loaf pans", "case of round cake pans", "set of big mixing bowls", "box of whisks", "box of spatulas", "box of piping tips", "set of rolling pins", "set of measuring cups and spoons"]),
+    ...SUPPLY_MENU("bulk-paper-cleaning", 2199, [], "Paper goods, gloves, and cleaning cases for the bakery and restaurant, delivered automatically at checkout.", ["case of paper doilies", "case of napkins", "case of paper plates", "case of cutlery sets", "case of to-go containers", "case of soup cups with lids", "box of disposable gloves", "case of aprons", "box of hair nets", "case of hand sanitizer bottles", "big jug of dish soap", "big jug of floor cleaner", "case of trash bags", "case of paper towels"]),
+  ],
+  // the pet shop (named by Selena, exactly "the pet shop"). The pets
+  // themselves are adopted through adoptPetFromCuddly below so they land
+  // in the saved pets system; this catalog is the food and supplies,
+  // bought with the same cart and checkout as every other shop. `type`
+  // doubles as the shelf group in the shop (food, comfort, walks, fish
+  // and aquarium, bird and turtle homes).
+  cuddly: [
+    PI("cat food, a big bag of crunchy kibble", "pet-food", "supply", 1899, ["chicken", "salmon"], "A big bag of crunchy cat kibble from the pet shop. It rattles happily when you shake it, and every cat in earshot comes running."),
+    PI("dog food, a big bag of hearty kibble", "pet-food", "supply", 2499, ["chicken and rice", "beef"], "A big, hearty bag of dog kibble from the pet shop, enough for many happy dinners."),
+    PI("cat treats, a pouch of soft little bites", "pet-food", "supply", 649, ["salmon", "chicken"], "A pouch of soft cat treats — shake the pouch and your cat will appear like magic."),
+    PI("dog treats, a bag of chewy biscuits", "pet-food", "supply", 799, ["peanut butter", "bacon"], "A bag of chewy dog biscuits, perfect for training, tricks, and being a very good dog."),
+    PI("bird seed mix, a bag for budgies and cockatiels", "pet-food", "supply", 849, ["classic mix", "millet spray pack"], "A bag of bird seed mix with millet, oats, and sunflower — a little feast for a budgie or cockatiel."),
+    PI("tropical fish flakes, a tub", "pet-food", "supply", 699, ["tropical flakes", "goldfish flakes"], "A tub of fish flakes. A pinch on the water and the whole tank comes up to dinner."),
+    PI("turtle pellets, a tub of floating food", "pet-food", "supply", 999, ["classic pellets"], "A tub of floating turtle pellets, sized for a little turtle's mouth and packed with good things."),
+    PI("ceramic food and water bowl set, two heavy bowls", "pet-comfort", "supply", 1699, ["sky blue", "cream", "sage green", "cranberry red"], "Two heavy ceramic bowls — one for food, one for water — with paw prints around the rim. Heavy enough that no pet tips them over."),
+    PI("plush round pet bed, soft and squishy", "pet-comfort", "other", 3499, ["cream", "dusty blue", "sage green", "blush pink"], "A plush, round pet bed with a squishy raised edge to rest a chin on. Cats and small dogs sink in and sigh."),
+    PI("cozy fleece pet blanket", "pet-comfort", "other", 1499, ["dusty blue", "cream", "sage green"], "A soft fleece blanket just for your pet — for the bed, the couch, or a lap that needs warming."),
+    PI("cat scratching post wrapped in sisal rope", "pet-comfort", "other", 3999, ["natural rope", "gray"], "A sturdy scratching post wrapped in rough sisal rope, with a dangling toy on top. Saves your furniture and makes a cat very proud."),
+    PI("catnip mouse toy that crinkles", "pet-comfort", "toy", 599, ["gray", "pink", "purple"], "A little mouse toy stuffed with catnip that crinkles when batted — a cat's favorite kind of trouble."),
+    PI("squeaky plush dog toy", "pet-comfort", "toy", 899, ["bone shape", "duck shape", "ball shape"], "A soft plush dog toy with a squeaker inside. Squeeze, squeak, throw, repeat — pure dog joy."),
+    PI("litter box with a scoop and a bag of litter", "pet-comfort", "supply", 2799, ["gray", "sky blue"], "Everything a cat needs: a roomy litter box, a scoop, and a first bag of litter."),
+    PI("pet carrier with a soft blanket inside", "pet-comfort", "supply", 4499, ["gray", "sky blue", "blush pink"], "A sturdy pet carrier with air holes, a handle on top, and a soft blanket inside — for trips to the vet and everywhere else."),
+    PI("gentle pet shampoo and grooming brush set", "pet-comfort", "supply", 1599, ["oatmeal", "lavender"], "Gentle pet shampoo with a soft grooming brush — bath day, made calm and sweet-smelling."),
+    PI("padded dog leash, six feet long", "pet-walk", "supply", 1799, ["cranberry red", "navy blue", "sage green", "purple"], "A padded six-foot dog leash with a soft handle that doesn't dig into your hand and a sturdy clip that clicks shut."),
+    PI("adjustable dog collar with a name tag", "pet-walk", "supply", 1299, ["cranberry red", "navy blue", "sage green", "purple"], "An adjustable dog collar with a jingly name tag, so everyone knows whose good dog this is."),
+    PI("cat collar with a little bell", "pet-walk", "supply", 999, ["pink", "sky blue", "purple", "red"], "A soft breakaway cat collar with a tiny bell that tinkles as your cat pads around the apartment."),
+    PI("cat harness and leash set for gentle walks", "pet-walk", "supply", 2199, ["sage green", "blush pink", "sky blue"], "A gentle cat harness with its own leash, for brave cats who want to explore the park with you."),
+    PI("glass aquarium tank, twenty gallons, with a lighted lid", "pet-fish", "other", 7999, ["clear glass"], "A twenty-gallon glass aquarium with a lighted lid — a whole glowing underwater world for your fish, if your apartment doesn't already have a built-in aquarium."),
+    PI("aquarium filter that keeps the water clear", "pet-fish", "supply", 2999, ["standard"], "A quiet aquarium filter that keeps the water clear and healthy, humming softly in the corner of the tank."),
+    PI("aquarium gravel and silk plant decoration set", "pet-fish", "supply", 1999, ["river stones", "rainbow gravel"], "Gravel for the tank floor plus silk plants and a little castle for fish to swim through and hide in."),
+    PI("aquarium water conditioner, a bottle", "pet-fish", "supply", 899, ["standard"], "Water conditioner that makes tap water safe for fish — a few drops with every water change."),
+    PI("roomy bird cage with perches and food cups", "pet-homes", "other", 6499, ["white", "black", "sage green"], "A roomy bird cage with wooden perches, food and water cups, and a swing — a proper home for a budgie or cockatiel."),
+    PI("bird perch swing with a little bell", "pet-homes", "toy", 1199, ["natural wood"], "A wooden perch swing with a little bell — birds love to swing, sing, and ring it."),
+    PI("turtle habitat tank with a basking rock and lamp", "pet-homes", "other", 8999, ["clear glass"], "A turtle habitat: a wide tank with water on one side, a basking rock to climb out on, and a warm lamp to bask under like royalty."),
+    PI("turtle basking lamp bulb, a spare", "pet-homes", "supply", 1299, ["warm white"], "A spare basking lamp bulb for your turtle's habitat, so the sunny spot never goes dark."),
+    PI("bunny food pellets, a big bag", "pet-food", "supply", 1499, ["classic pellets", "garden mix"], "A big bag of bunny pellets from the pet shop. Shake the bag and a bunny will come hopping — boing, boing."),
+    PI("timothy hay for bunnies, a big bale bag", "pet-food", "supply", 1699, ["classic hay"], "A big bag of sweet-smelling timothy hay — the heart of a bunny's diet and their favorite thing to munch."),
+    PI("bunny treats, a pouch of dried apple bites", "pet-food", "supply", 649, ["apple", "carrot"], "A pouch of bunny treats for training, trust, and very happy hopping."),
+    PI("cozy bunny hutch with a ramp and a hidey house", "pet-homes", "other", 8999, ["natural wood", "white"], "A cozy bunny hutch with a ramp, a hidey house to nap in, and room to hop — boing — from one end to the other."),
+    PI("bunny chew sticks and a willow ball", "pet-comfort", "toy", 899, ["willow", "apple wood"], "Chew sticks and a willow ball for a bunny's ever-growing teeth — gnawing is bunny joy."),
+    PI("bunny litter box with paper litter", "pet-comfort", "supply", 1999, ["gray", "sage green"], "A low bunny litter box with soft paper litter — bunnies learn it fast, especially near the hay."),
+  ],
+  // The odds-and-ends shop (Selena, Dec 2026): baskets and useful things (nets are sold at Fresh and Go);
+  // useful things that do not belong in the mall or in Fresh and Go.
+  // Casting nets themselves are bought in the nets panel at the top
+  // of the shop (buyNet), so they land in the nets system; the
+  // shelves below are the useful odds and ends.
+  oddsends: [
+    ...SUPPLY_MENU("odds-beach", 1299, ["striped", "plain", "shell pattern", "palm pattern"], "Useful beach things from the odds-and-ends shop.", ["big soft beach towel", "sunscreen, a big bottle", "aloe vera gel for sunburn", "beach bucket with a shovel", "shell bag with a drawstring", "beach umbrella that sticks in the sand", "folding beach chair", "cooler box for drinks and sandwiches", "waterproof phone pouch", "insect repellent spray", "big water bottle with a straw lid", "beach tote bag with pockets"]),
+    ...SUPPLY_MENU("odds-home", 999, ["cream", "sky blue", "sage green", "coral"], "Useful home things from the odds-and-ends shop.", ["soft throw blanket", "scented candle in a jar", "lantern with a warm light", "picnic blanket that folds into a bag", "storage jars with lids, a set", "wrapping paper and ribbon set", "clothes hangers, a pack", "shower curtain with seashells", "bath towels, a set of two", "hand soap and lotion set", "shampoo and conditioner set", "storage boxes with lids, a set", "doormat that says welcome", "night light shaped like a shell"]),
+    ...SUPPLY_MENU("odds-tools", 1499, ["red handle", "blue handle", "natural wood"], "Tools and fix-it things from the odds-and-ends shop.", ["hammer and nails set", "screwdriver set", "tape measure", "duct tape and glue set", "rope, a long coil", "flashlight with batteries", "batteries, a big pack", "first aid kit", "sewing kit with buttons and thread", "picture hooks and wire"]),
+    ...SUPPLY_MENU("odds-garden", 899, ["seed packets", "small pots"], "Garden things from the odds-and-ends shop.", ["flower seeds, an assortment", "vegetable seeds, an assortment", "herb seeds for the kitchen window", "small clay pots, a set", "potting soil, a bag", "watering can", "gardening gloves"]),
+    ...SUPPLY_MENU("odds-paper", 699, ["plain", "seashell cover", "striped cover"], "Paper and desk things from the odds-and-ends shop.", ["notebook with thick pages", "pens, a pack of many colors", "greeting cards, a box of assorted", "envelopes and stamps set", "sticky notes, a stack", "colored pencils, a big tin"]),
+    PI("woven carrying basket with a lid", "odds-home", "supply", 2299, ["natural weave", "white weave"], "A woven carrying basket with a lid from the odds-and-ends shop — for carrying useful things anywhere."),
+    PI("market basket for carrying groceries", "odds-home", "supply", 2599, ["natural weave", "striped weave"], "A sturdy market basket from the odds-and-ends shop, sized for a Fresh and Go run."),
+  ],
+  // Harbor Bay places with their own panels (no cart catalog): the
+  // Sea Shop sells living creatures through its own panel, and the
+  // beach, pier, Casting Dock, and Marina Bay houses are places to
+  // do things, not shelves to buy from.
+  seashop: [],
+  beach: [],
+  pier: [],
+  castingdock: [],
+  houses: [],
+  atm: [],
+};
+
+/** Fresh and Go aisle for one grocery item (Selena, Dec 2026):
+ *  everything categorized into its own aisle — produce, meats,
+ *  seafood, candy, baskets, and the rest — wherever it needs to be. */
+function groceryAisleFor(item: PlaceItem): string {
+  const n = item.name.toLowerCase();
+  if (item.type === "basket" || item.type === "candy") return item.type;
+  const seafood = ["shrimp", "salmon", "tilapia", "catfish", "cod", "tuna", "crab", "lobster", "clam", "oyster", "scallop", "squid", "octopus", "mussel", "trout", "sea bass", "snapper", "fish fillet", "fish sticks", "anchov", "sardine", "mackerel"];
+  if (seafood.some((w) => n.includes(w))) return "seafood";
+  const candy = ["chocolate bar", "gummy", "gummies", "lollipop", "jelly bean", "licorice", "caramel candies", "peppermint candies", "candy cane", "rock candy", "taffy", "gumdrop", "peanut brittle", "bubble gum", "fruit chews", "candy-coated"];
+  if (candy.some((w) => n.includes(w))) return "candy";
+  return item.type;
+}
+
+function placeStockFor(place: PlaceKey2): StockItem[] {
+  return PLACE_CATALOGS[place].map((item, index) => ({
+    key: `${place}-${index}`,
+    name: item.name,
+    type: place === "grocery" ? groceryAisleFor(item) : item.type,
+    category: item.category,
+    // Selena (2026-12-28): tester said Fresh and Go — grocery store
+    // prices were a little too high, so every grocery price comes
+    // down about 15% across every aisle (rounded to a friendly
+    // price ending in 9). Other places keep their prices.
+    priceCents: place === "grocery" && item.priceCents > 0
+      ? Math.max(49, Math.round((item.priceCents * 0.85) / 10) * 10 - 1)
+      : item.priceCents,
+    colors: item.colors,
+    detail: item.detail,
+  }));
+}
+
+const COLORS = [
+  "red", "cranberry red", "pink", "light pink", "white", "cream", "black",
+  "charcoal gray", "light gray", "navy blue", "sky blue", "royal blue",
+  "teal", "emerald green", "sage green", "purple", "lavender", "gold",
+  "silver", "brown", "tan", "burgundy", "mustard yellow", "coral",
+];
+
+// Deterministic PRNG so every client sees the same racks in a window.
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface StockItem {
+  key: string;
+  name: string;
+  type: string;
+  category: Category;
+  priceCents: number;
+  colors: string[];
+  detail: string;
+}
+
+function stockFor(section: "women" | "men" | "kids", season: Season, rotation: number): StockItem[] {
+  const pool = CATALOG[section].filter(
+    (item) => item.seasons === "all" || item.seasons.includes(season),
+  );
+  const rand = mulberry32(rotation * 7919 + section.length * 131 + season.length * 17 + 42);
+  const shuffled = [...pool];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = shuffled[i]!;
+    shuffled[i] = shuffled[j]!;
+    shuffled[j] = tmp;
+  }
+  const bottoms = shuffled.filter((i) => i.category === "bottom");
+  const rest = shuffled.filter((i) => i.category !== "bottom");
+  const picked = [...bottoms.slice(0, 3), ...rest].slice(0, 10);
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = picked[i]!;
+    picked[i] = picked[j]!;
+    picked[j] = tmp;
+  }
+  return picked.map((item, index) => {
+    const colorPool = [...COLORS];
+    const colors: string[] = [];
+    for (let k = 0; k < 3; k++) {
+      const pick = Math.floor(rand() * colorPool.length);
+      colors.push(colorPool.splice(pick, 1)[0]!);
+    }
+    return {
+      key: `${section}-${rotation}-${index}`,
+      name: item.name,
+      type: item.type,
+      category: item.category,
+      priceCents: item.priceCents,
+      colors,
+      detail: item.detail,
+    };
+  });
+}
+
+function musicStockFor(rotation: number): StockItem[] {
+  const rand = mulberry32(rotation * 104729 + 777);
+  const shuffled = [...MUSIC_CATALOG];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = shuffled[i]!;
+    shuffled[i] = shuffled[j]!;
+    shuffled[j] = tmp;
+  }
+  const pianos = shuffled.filter((i) => i.type.includes("piano"));
+  const restMusic = shuffled.filter((i) => !i.type.includes("piano"));
+  const pickedMusic = [...pianos.slice(0, 2), ...restMusic].slice(0, 10);
+  for (let i = pickedMusic.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const tmp = pickedMusic[i]!;
+    pickedMusic[i] = pickedMusic[j]!;
+    pickedMusic[j] = tmp;
+  }
+  return pickedMusic.map((item, index) => ({
+    key: `music-${rotation}-${index}`,
+    name: item.name,
+    type: item.type,
+    category: "instrument" as Category,
+    priceCents: item.priceCents,
+    colors: item.finishes,
+    detail: item.detail,
+  }));
+}
+
+const rotationNow = () => Math.floor(Date.now() / 180000);
+
+/** Where furniture can be put in the player's own home. The player
+ *  picks a room and spot when buying (or later at home); delivery is
+ *  automatic to their own apartment or beach house — the game knows
+ *  which home is theirs, so no house number is typed. */
+export const FURNITURE_PLACEMENTS = [
+  "living room, by the window",
+  "living room, against the wall",
+  "living room, in the corner",
+  "bedroom, beside the bed",
+  "bedroom, by the window",
+  "bedroom, in the corner",
+  "materials closet, along the wall",
+  "kitchen, in the corner",
+] as const;
+
+/** Plain name for the player's own home, for delivery narration. */
+function homeLabelFor(p: { homeKind: string; houseNumber: number | null }): string {
+  return p.homeKind === "house" && p.houseNumber
+    ? `your beach house, House ${p.houseNumber} in Marina Bay`
+    : "your apartment at Aurora Heights — apartment complex";
+}
+
+const playerShape = z.object({
+  name: z.string(),
+  bodyType: z.string(),
+  season: z.enum(SEASONS),
+  moneyCents: z.number(),
+  hunger: z.number(),
+  energy: z.number(),
+  hygiene: z.number(),
+  temperatureF: z.number(),
+  wornTop: z.string().nullable(),
+  wornBottom: z.string().nullable(),
+  wornDress: z.string().nullable(),
+  wornShoes: z.string(),
+  shoeSound: z.string(),
+  apartmentTier: z.enum(["basic", "luxury"]),
+  apartmentBedrooms: z.number(),
+  apartmentBathrooms: z.number(),
+  apartmentFloor: z.number(),
+  apartmentSqft: z.number(),
+  rentCents: z.number(),
+  firstMonthFree: z.boolean(),
+  petFriendly: z.boolean(),
+  hasAquarium: z.boolean(),
+  isCreator: z.boolean(),
+  apartmentDescription: z.string(),
+  currentJob: z.string().nullable(),
+  currentJobLabel: z.string().nullable(),
+  floorDirtiness: z.number(),
+  dirtyClothes: z.number(),
+  petDepositPaid: z.boolean(),
+  roommateName: z.string().nullable(),
+  laundryBasket: z.string().nullable(),
+  mealsCooked: z.number(),
+  parkVisits: z.number(),
+  lookDescription: z.string(),
+  wornAccessories: z.string(),
+  beachSteps: z.number(),
+  homeKind: z.enum(["apartment", "house"]),
+  houseNumber: z.number().nullable(),
+  houseBedrooms: z.number(),
+  houseHasAquarium: z.boolean(),
+  hasId: z.boolean(),
+  hasDriversLicense: z.boolean(),
+  hasDebitCard: z.boolean(),
+  hasCreditCard: z.boolean(),
+  debitBalanceCents: z.number(),
+  creditLimitCents: z.number(),
+  loanBalanceCents: z.number(),
+  houseWallColor: z.string(),
+  houseFlooring: z.string(),
+  tankCapacity: z.number(),
+  knowledge: z.object({
+    history: z.number(),
+    cooking: z.number(),
+    science: z.number(),
+    music: z.number(),
+    gardening: z.number(),
+  }),
+});
+
+const childShape = z.object({ id: z.number(), name: z.string(), age: z.number() });
+const petShape = z.object({
+  id: z.number(),
+  kind: z.enum(["cat", "dog", "bird", "fish", "turtle", "bunny"]),
+  name: z.string(),
+  // Hospital pet area: minor illness right now (never critical),
+  // whether shots are due, and plain words for both so the game can
+  // tell the player at home and at the hospital.
+  illness: z.string().nullable(),
+  shotsDue: z.boolean(),
+  healthText: z.string(),
+});
+
+const wardrobeShape = z.object({
+  id: z.number(),
+  name: z.string(),
+  type: z.string(),
+  category: z.enum(CATEGORIES),
+  color: z.string(),
+  priceCents: z.number(),
+  equipped: z.boolean(),
+  placement: z.string().nullable(),
+});
+
+const cartShape = z.object({
+  id: z.number(),
+  name: z.string(),
+  type: z.string(),
+  category: z.enum(CATEGORIES),
+  color: z.string(),
+  priceCents: z.number(),
+  section: z.enum(SECTIONS),
+  status: z.enum(["cart", "counter", "scanned", "paid", "bagged"]),
+  placement: z.string().nullable(),
+});
+
+const stateResponse = z.object({
+  player: playerShape.nullable(),
+  wardrobe: z.array(wardrobeShape),
+  cart: z.array(cartShape),
+  children: z.array(childShape),
+  pets: z.array(petShape),
+  completedQuestIds: z.array(z.string()),
+  ownedHouses: z.array(z.object({
+    houseNumber: z.number(), bedrooms: z.number(), hasAquarium: z.boolean(),
+    priceCents: z.number(), loanCents: z.number(),
+  })),
+  learnedFacts: z.array(z.object({ id: z.string(), topic: z.string(), text: z.string() })),
+  discoveredRecipes: z.array(z.object({ id: z.number(), name: z.string(), ingredients: z.string() })),
+  seaCreatures: z.array(z.object({
+    id: z.number(), species: z.string(), label: z.string(), rarity: z.string(),
+    size: z.string(), location: z.enum(["tank", "kitchen", "catch", "sold", "cooked"]),
+    source: z.string(), sellPriceCents: z.number(),
+    canTank: z.boolean(), canCook: z.boolean(), breedable: z.boolean(),
+  })),
+  shells: z.array(z.object({
+    id: z.number(), name: z.string(), rarity: z.string(),
+    status: z.enum(["basket", "kept", "sold", "crafted"]),
+    sellPriceCents: z.number(), craftedInto: z.string().nullable(),
+  })),
+  nets: z.array(z.object({
+    id: z.number(), size: z.enum(["small", "medium", "large"]),
+    location: z.enum(["owned", "pier", "dock"]), equipped: z.boolean(),
+  })),
+  breedingJournal: z.array(z.object({
+    id: z.number(), species: z.string(), label: z.string(),
+    babies: z.number(), note: z.string(),
+  })),
+  seaShopStock: z.array(z.object({
+    id: z.string(), label: z.string(), rarity: z.string(), size: z.string(),
+    priceCents: z.number(), sellPriceCents: z.number(),
+    canTank: z.boolean(), canCook: z.boolean(), breedable: z.boolean(), detail: z.string(),
+  })),
+});
+
+// --- Quests -----------------------------------------------------------------
+// Starter quests in the spirit of Selena's city: simple, clearly
+// labeled, each completable ONCE, with modest cash rewards. The bank
+// quest is the big one — open an account at the bank, get your debit
+// card, and receive $200: quick cash while a player gets a job
+// established. Readiness is always checked on the server from real
+// game state (owning the card, holding a job, having cooked, ...).
+export const QUESTS = [
+  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment; the creator starts in the nicest house, House 19, with 4 bedrooms and a big aquarium." },
+  { id: "bank-card", title: "Get your bank card", rewardCents: 20000, description: "Go to Harbor Bank — bank on the map, get your free debit card or open the free bank account starter kit (it comes with your debit card), and check it out like any purchase — it costs nothing. Then claim this quest: the bank adds a $200 welcome bonus to get you started while you find a job." },
+  { id: "first-job", title: "Apply for your first job", rewardCents: 7500, description: "Apply for any job — cashier, shop assistant, truck driver, delivery driver, doctor, nurse, cleaner, daycare teacher, or restaurant server — from the Jobs list at home or at the hospital or daycare. Claiming this quest pays a $75 signing bonus." },
+  { id: "cook-a-meal", title: "Buy groceries and cook a meal", rewardCents: 4000, description: "Buy food at the grocery store, bring it home, and cook a meal from your groceries in your kitchen at home. Claiming this quest pays $40." },
+  { id: "dmv-id", title: "Get your ID at the Job Center", rewardCents: 5000, description: "Go to Job Center — job center and get your ID card there. You can get your driver's license there too. Claiming this quest pays $50 toward the paperwork." },
+  { id: "visit-park", title: "Visit the park", rewardCents: 2500, description: "Go outside, tap Map, tap Auto Walk to the park, and go in. Fresh air pays $25 here." },
+] as const;
+export type QuestId = (typeof QUESTS)[number]["id"];
+
+// --- Jobs -------------------------------------------------------------------
+// Selena's planned jobs. Pay is per 4-hour shift. The truck driver can
+// drive to the destination themselves or automatically be there; the
+// restaurant/café serving work is its own hands-on sequence in the
+// client that ends in finishRestaurantShift below.
+export const JOBS = [
+  { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the mall", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
+  { id: "shop-assistant", label: "Shop assistant", payCents: 5600, where: "the clothing store", blurb: "Help shoppers, fetch what the talking mirror suggests, and keep the racks lovely." },
+  { id: "truck-driver", label: "Truck driver", payCents: 8800, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there." },
+  { id: "delivery-driver", label: "Delivery driver", payCents: 6800, where: "all over town", blurb: "An Amazon-style delivery person: load the van, follow the route, and bring packages to doors." },
+  { id: "doctor", label: "Doctor", payCents: 24000, where: "the hospital", blurb: "See patients, listen carefully, and help people feel better." },
+  { id: "veterinarian", label: "Veterinarian", payCents: 18000, where: "the hospital pet area", blurb: "Be the animal doctor in the hospital pet area: checkups for sick animals, gentle treatment for minor illnesses like sneezing, and shots and vaccinations — and tell every player when their pet's shots are due." },
+  { id: "nurse", label: "Nurse", payCents: 14000, where: "the hospital", blurb: "Care for patients ward by ward — checks, comfort, and calm." },
+  { id: "cleaner", label: "Cleaner", payCents: 6000, where: "the hospital", blurb: "Keep every hospital room safe and spotless; the work that makes all the other work possible." },
+  { id: "daycare-teacher", label: "Daycare worker", payCents: 6400, where: "Little Snowflakes Daycare", blurb: "Stories, songs, snacks, and nap time with the little ones." },
+  { id: "server", label: "Restaurant server", payCents: 5600, where: "the restaurant, the café, and the bakery", blurb: "Seat customers, take orders, cook, serve, and run the card machine — work this job hands-on inside the restaurant, the café, or the bakery." },
+  { id: "janitor", label: "Janitor", payCents: 5800, where: "the hospital", blurb: "The hospital's janitor: floors, halls, and waiting rooms kept gleaming and safe, early mornings and quiet evenings." },
+  { id: "barista", label: "Barista", payCents: 5400, where: "the café", blurb: "Steam the milk, pour the mochas and boba teas, and learn every regular's usual order at the pet-friendly café — cats and dogs welcome." },
+  { id: "baker", label: "Baker", payCents: 6200, where: "the bakery", blurb: "Up before dawn at the Mexican-style bakery: conchas, churros, pan dulce, tres leches, and cakes to order — plus the counter, the trays, and the order book. Counter shifts pay $20.00 for every two customers you serve." },
+  { id: "librarian", label: "Librarian", payCents: 6600, where: "the library", blurb: "Run the desk at the library: check books in and out, run the braille shelves, and recommend the perfect story." },
+  { id: "bank-teller", label: "Bank teller", payCents: 7000, where: "Harbor Bank — bank", blurb: "Welcome customers at Harbor Bank, handle accounts and cards, and read every number aloud, carefully." },
+  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the mall food court", blurb: "Pretzels, hot chocolate, and pizza at the mall food court — the warmest corner of the mall." },
+  { id: "music-assistant", label: "Music shop assistant", payCents: 5800, where: "the music shop", blurb: "Polish the brass, tune the strings, and help players find their instrument at the music shop." },
+  { id: "city-hall-clerk", label: "Job Center clerk", payCents: 7200, where: "Job Center — job center", blurb: "Keep Marina Coast working from the Job Center: job postings, ID cards, driver's licenses, and a friendly front desk for the whole beach town." },
+  { id: "beach-cleaner", label: "Beach cleaner", payCents: 2500, where: "the beach at Harbor Bay", blurb: "Clean the beach at Harbor Bay — pick up litter, rake the sand smooth, and keep the shore beautiful. Pays $25.00 for every 10 minutes of cleaning." },
+  { id: "pet-shop-worker", label: "Pet shop worker", payCents: 7200, where: "the pet shop", blurb: "Work hands-on at the pet shop: clean the cat, dog, bunny, bird, and turtle areas, and clean the fish tanks and aquarium step by step, filter included. Pays $12.00 for every area you finish." },
+] as const;
+export type JobId = (typeof JOBS)[number]["id"];
+const jobById = (id: string | null) => JOBS.find((j) => j.id === id) ?? null;
+
+
+// --- the pet shop ------------------------------------------------------
+// Selena named the pet shop exactly "the pet shop" (plain label underneath:
+// "pet shop"). These are the pets waiting there. Adopting one goes
+// through adoptPetFromCuddly so the pet lands in the same saved pets
+// system as home adoption — pet-friendly apartments only, the $200 pet
+// deposit once, $50 a month pet rent — plus the adoption price below.
+// The client mirrors this list for browsing (CUDDLY_PETS_CLIENT);
+// prices here are the ones actually charged.
+export const CUDDLY_PETS = [
+  { id: "tabby-kitten", kind: "cat", label: "cuddly tabby kitten", priceCents: 8500, detail: "A cuddly tabby kitten with soft stripes, a loud purr, and a habit of falling asleep mid-play. Litter-trained and ready to be held." },
+  { id: "calm-adult-cat", kind: "cat", label: "calm adult cat who loves laps", priceCents: 6000, detail: "A calm adult cat who has already decided laps are the best place in the world. Gentle, litter-trained, and a champion napper." },
+  { id: "happy-puppy", kind: "dog", label: "happy little puppy", priceCents: 15000, detail: "A happy little puppy with floppy ears and a tail that never stops. Learning house rules fast and loves everyone it meets." },
+  { id: "gentle-adult-dog", kind: "dog", label: "gentle adult dog, leash-trained", priceCents: 10000, detail: "A gentle adult dog, already leash-trained, who walks politely beside you and leans against your leg for scratches." },
+  { id: "cheerful-budgie", kind: "bird", label: "cheerful budgie who chirps hello", priceCents: 4500, detail: "A cheerful budgie with soft green feathers who chirps hello in the morning and loves millet spray." },
+  { id: "sweet-cockatiel", kind: "bird", label: "sweet cockatiel who whistles tunes", priceCents: 9000, detail: "A sweet cockatiel with a jaunty crest who whistles little tunes and bows its head for gentle scratches." },
+  { id: "goldfish", kind: "fish", label: "bright orange goldfish", priceCents: 1200, detail: "A bright orange goldfish with flowing fins, happy in a tank or in a built-in aquarium." },
+  { id: "angelfish", kind: "fish", label: "graceful tropical angelfish", priceCents: 2500, detail: "A graceful tropical angelfish that glides through the water like a slow silver sail." },
+  { id: "baby-turtle", kind: "turtle", label: "tiny baby turtle", priceCents: 5500, detail: "A tiny baby turtle, small enough to sit in your palm, who paddles happily and basks under a warm lamp." },
+  { id: "wise-turtle", kind: "turtle", label: "calm, wise older turtle", priceCents: 7000, detail: "A calm, wise older turtle with a patterned shell, in no hurry about anything, ever. A peaceful roommate." },
+  { id: "floppy-bunny", kind: "bunny", label: "floppy-eared bunny who hops in happy circles", priceCents: 6500, detail: "A floppy-eared bunny with the softest fur, who hops in happy circles — boing, boing — and melts into a puddle when you stroke those long ears." },
+  { id: "tiny-bunny", kind: "bunny", label: "tiny baby bunny, small enough for two hands", priceCents: 8000, detail: "A tiny baby bunny, small enough to rest in two hands, with a twitchy nose and sudden joyful hops — boing! Loves hay, apple bites, and being talked to softly." },
+  { id: "maine-coon-cat", kind: "cat", label: "big fluffy Maine Coon cat", priceCents: 18000, detail: "A big fluffy Maine Coon with a lion-like ruff, tufted ears, and a gentle, dog-like way of following you from room to room." },
+  { id: "siamese-cat", kind: "cat", label: "talkative Siamese cat", priceCents: 16000, detail: "A sleek Siamese cat with blue eyes and a lot to say. This one will answer you back and supervise everything you do." },
+  { id: "persian-cat", kind: "cat", label: "soft Persian cat who loves brushing", priceCents: 17000, detail: "A soft, long-haired Persian cat who melts when brushed and prefers a calm lap and a quiet sunny corner." },
+  { id: "ragdoll-cat", kind: "cat", label: "floppy Ragdoll cat", priceCents: 16500, detail: "A Ragdoll cat who goes happily floppy in your arms, with soft blue eyes and a purr like a little motor." },
+  { id: "labrador-puppy", kind: "dog", label: "waggly Labrador puppy", priceCents: 22000, detail: "A waggly Labrador puppy who loves people, water, and carrying toys around to show everybody." },
+  { id: "golden-retriever", kind: "dog", label: "sweet Golden Retriever", priceCents: 24000, detail: "A sweet Golden Retriever with a soft golden coat, a gentle mouth for carrying things, and a smile for everyone." },
+  { id: "french-bulldog", kind: "dog", label: "snorty little French Bulldog", priceCents: 26000, detail: "A snorty little French Bulldog with bat ears, a sturdy body, and a talent for comic timing." },
+  { id: "dachshund", kind: "dog", label: "long little Dachshund", priceCents: 19000, detail: "A long little Dachshund — a sausage dog with short legs, a big bark, and a brave heart." },
+  { id: "canary", kind: "bird", label: "singing yellow canary", priceCents: 7000, detail: "A bright yellow canary who sings clear, cheerful songs in the morning light." },
+  { id: "lovebird", kind: "bird", label: "peach-faced lovebird", priceCents: 8500, detail: "A peach-faced lovebird, small and bright, who loves shredding paper strips and tucking them in its feathers." },
+  { id: "zebra-finch", kind: "bird", label: "tiny zebra finch who beeps softly", priceCents: 3500, detail: "A tiny zebra finch with striped cheeks who beeps softly and hops from perch to perch all day." },
+  { id: "betta-fish", kind: "fish", label: "flowing-finned betta fish", priceCents: 1800, detail: "A betta fish with long flowing fins that ripple like a ribbon when it swims." },
+  { id: "guppy", kind: "fish", label: "rainbow-tailed guppy", priceCents: 900, detail: "A little guppy with a rainbow fan tail, always wiggling and exploring." },
+  { id: "neon-tetra", kind: "fish", label: "glowing neon tetra", priceCents: 700, detail: "A tiny neon tetra with a glowing blue stripe that shines as it swims with its friends." },
+  { id: "cory-catfish", kind: "fish", label: "busy little cory catfish", priceCents: 1400, detail: "A busy little cory catfish who snuffles along the gravel with its whiskers, keeping the tank floor tidy." },
+] as const;
+export type CuddlyPetId = (typeof CUDDLY_PETS)[number]["id"];
+
+type StateResponse = z.infer<typeof stateResponse>;
+
+function apartmentDescriptionFor(p: {
+  apartmentTier: "basic" | "luxury";
+  apartmentBedrooms: number;
+  apartmentBathrooms: number;
+  apartmentFloor: number;
+  apartmentSqft: number;
+  rentCents: number;
+  firstMonthFree: number;
+  petFriendly: number;
+  hasAquarium: number;
+  isCreator?: number;
+}): string {
+  const creatorNote = p.isCreator
+    ? "You are the creator of Marina Coast, so the nicest house is yours — House 19, 4 bedrooms with a big aquarium. This apartment is also yours to visit. "
+    : "";
+  const tierLabel = p.apartmentTier === "luxury" ? "luxury" : "basic";
+  const rent = `$${(p.rentCents / 100).toFixed(0)} a month`;
+  const freeNote = p.firstMonthFree
+    ? "Your first month is free, so you have time to save up before rent is due."
+    : "";
+  const balconyNote =
+    p.apartmentFloor >= 2 ? " It has a balcony with a sliding door." : " It is on the main floor, steps from the pool, hot tub, sauna, and gym — everyone gets access to the amenities.";
+  const luxuryExtras =
+    p.apartmentTier === "luxury"
+      ? " Inside: a walk-in shower and a deep bathtub, bidet toilets, walk-in closets, a bigger kitchen with marble counters and a dishwasher, floor-to-ceiling windows, a pantry, a washer and dryer right in the unit, and a cozy built-in fireplace in the living room — light it on cold evenings and listen to the fire crackle."
+      : " Inside: tile floors throughout (no carpet) and double sinks. Laundry is in the shared laundromat in the complex, $10 a load. Basic apartments do not have a fireplace.";
+  const petNote = p.petFriendly
+    ? " This one is pet-friendly — cats, dogs, bunnies, birds, fish, and turtles are welcome with a $200 pet deposit and $50 a month pet rent."
+    : "";
+  const aquariumNote = p.hasAquarium ? " It even has a big, luxurious built-in aquarium." : "";
+  const layoutNote = " Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the materials closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
+  return `${creatorNote}Your ${tierLabel} apartment: ${p.apartmentBedrooms} bedroom${p.apartmentBedrooms === 1 ? "" : "s"}, ${p.apartmentBathrooms} bathroom${p.apartmentBathrooms === 1 ? "" : "s"}, ${p.apartmentSqft} square feet, on floor ${p.apartmentFloor}. Rent is ${rent} after the free month. ${freeNote}${balconyNote}${luxuryExtras}${petNote}${aquariumNote}${layoutNote} The complex has an elevator, and you got a set of keys plus a key card as backup.`;
+}
+
+
+// --- Bakery back-room supplies ---------------------------------------------
+// The bakery starts with a BIG stock of every supply. Baking, prepping
+// special orders, and serving customers use supplies up; buying at
+// Bulk Supplies — bulk supplies store restocks them automatically at
+// checkout. Low stock warns "you should probably go buy more"; out of
+// stock puts up the sign "We are out of [item]".
+export const BAKERY_SUPPLIES = [
+  { key: "flour", label: "flour" }, { key: "sugar", label: "sugar" },
+  { key: "powdered-sugar", label: "powdered sugar" }, { key: "brown-sugar", label: "brown sugar" },
+  { key: "cocoa", label: "cocoa powder" }, { key: "baking-powder", label: "baking powder" },
+  { key: "baking-soda", label: "baking soda" }, { key: "yeast", label: "yeast" },
+  { key: "vanilla", label: "vanilla" }, { key: "cinnamon", label: "cinnamon" },
+  { key: "butter", label: "butter" }, { key: "eggs", label: "eggs" },
+  { key: "milk", label: "milk" }, { key: "cream-cheese", label: "cream cheese" },
+  { key: "heavy-cream", label: "heavy cream" }, { key: "condensed-milk", label: "condensed milk" },
+  { key: "chocolate-chips", label: "chocolate chips" }, { key: "chopped-nuts", label: "chopped nuts" },
+  { key: "fruit-cocktail", label: "fruit cocktail" }, { key: "jello", label: "jello" },
+  { key: "sprinkles-rainbow", label: "rainbow sprinkles" }, { key: "sprinkles-chocolate", label: "chocolate sprinkles" },
+  { key: "sprinkles-pink", label: "pink sprinkles" }, { key: "sprinkles-blue", label: "blue sprinkles" },
+  { key: "sprinkles-gold", label: "gold sprinkles" }, { key: "sprinkles", label: "sprinkles" },
+  { key: "coffee", label: "coffee" }, { key: "tea", label: "tea" },
+  { key: "boba-pearls", label: "boba pearls" }, { key: "honey", label: "honey" },
+  { key: "hot-chocolate-mix", label: "hot chocolate mix" }, { key: "marshmallows", label: "marshmallows" },
+  { key: "cake-boxes", label: "cake boxes" }, { key: "cupcake-liners", label: "cupcake liners" },
+  { key: "bakery-bags", label: "bakery bags" },
+  // Everything else a bakery or restaurant runs on, in bulk (Selena,
+  // Dec 2026). New keys seed at the same big starting stock; saved
+  // progress and existing stock rows are untouched.
+  { key: "bread-flour", label: "bread flour" }, { key: "whole-wheat-flour", label: "whole wheat flour" },
+  { key: "masa-harina", label: "masa harina" }, { key: "cornmeal", label: "cornmeal" },
+  { key: "salt", label: "salt" }, { key: "cornstarch", label: "cornstarch" },
+  { key: "shortening", label: "shortening" }, { key: "cooking-oil", label: "cooking oil" },
+  { key: "molasses", label: "molasses" }, { key: "dulce-de-leche", label: "dulce de leche" },
+  { key: "pie-filling", label: "pie filling" }, { key: "dried-fruit", label: "dried fruit" },
+  { key: "shredded-coconut", label: "shredded coconut" }, { key: "peanut-butter", label: "peanut butter" },
+  { key: "chocolate", label: "chocolate for melting" }, { key: "spices-and-extracts", label: "spices and extracts" },
+  { key: "sour-cream", label: "sour cream" }, { key: "cheese", label: "cheese" },
+  { key: "rice", label: "rice" }, { key: "pasta", label: "pasta" },
+  { key: "beans", label: "beans" }, { key: "tortillas", label: "tortillas" },
+  { key: "canned-tomatoes", label: "canned tomatoes and tomato sauce" }, { key: "salsa", label: "salsa" },
+  { key: "frozen-potatoes", label: "frozen potatoes and vegetables" }, { key: "chicken", label: "chicken" },
+  { key: "beef", label: "beef" }, { key: "pork", label: "pork, bacon, and sausage" },
+  { key: "seafood", label: "seafood" }, { key: "condiments", label: "condiments and dressings" },
+  { key: "napkins-and-paper", label: "napkins and paper goods" }, { key: "gloves-and-safety", label: "gloves and safety supplies" },
+  { key: "parchment-and-foil", label: "parchment and foil" }, { key: "cleaning-supplies", label: "cleaning supplies" },
+  { key: "to-go-containers", label: "to-go containers" }, { key: "bakery-equipment", label: "bakery equipment" },
+  { key: "frosting", label: "frosting" }, { key: "lemon", label: "lemons and lemon juice" },
+  { key: "drinks", label: "juices and bottled drinks" },
+] as const;
+export type BakerySupplyKey = (typeof BAKERY_SUPPLIES)[number]["key"];
+const BAKERY_START_UNITS = 50;
+const BAKERY_LOW_UNITS = 8;
+
+async function ensureBakerySupplies(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.bakerySupplies);
+  const have = new Set(rows.map((r) => r.key));
+  const missing = BAKERY_SUPPLIES.filter((s) => !have.has(s.key));
+  if (missing.length > 0) {
+    const statements: BatchItem<"sqlite">[] = missing.map((s) =>
+      db.insert(schema.bakerySupplies).values({ key: s.key, label: s.label, units: BAKERY_START_UNITS }),
+    );
+    const [first, ...rest] = statements;
+    if (first) await db.batch([first, ...rest]);
+  }
+  const all = await db.select().from(schema.bakerySupplies);
+  const byKey = new Map(all.map((r) => [r.key, r]));
+  return BAKERY_SUPPLIES.map((s) => {
+    const row = byKey.get(s.key);
+    const units = row?.units ?? BAKERY_START_UNITS;
+    return { key: s.key as string, label: s.label, units, low: units > 0 && units <= BAKERY_LOW_UNITS, out: units <= 0 };
+  });
+}
+
+/** Which back-room supply a Bulk Supplies purchase restocks, by name.
+ *  Specific names are checked before general ones (powdered sugar
+ *  before sugar, cream cheese before cheese, chocolate chips before
+ *  chocolate), so every bulk item lands on the right shelf. */
+function supplyKeyForBulkName(name: string): BakerySupplyKey {
+  const n = name.toLowerCase();
+  if (n.includes("sprinkles")) {
+    if (n.includes("rainbow")) return "sprinkles-rainbow";
+    if (n.includes("chocolate")) return "sprinkles-chocolate";
+    if (n.includes("pink")) return "sprinkles-pink";
+    if (n.includes("blue")) return "sprinkles-blue";
+    if (n.includes("gold")) return "sprinkles-gold";
+    return "sprinkles";
+  }
+  // Packaging, paper, safety, cleaning, and equipment first — their
+  // names can contain food words ("cake pans", "coffee sleeves").
+  if (n.includes("cake boxes")) return "cake-boxes";
+  if (n.includes("cupcake liners")) return "cupcake-liners";
+  if (n.includes("bakery bags") || n.includes("piping bags")) return "bakery-bags";
+  if (n.includes("parchment") || n.includes("foil") || n.includes("plastic wrap")) return "parchment-and-foil";
+  if (n.includes("gloves") || n.includes("aprons") || n.includes("hair nets") || n.includes("sanitizer")) return "gloves-and-safety";
+  if (n.includes("napkins") || n.includes("paper plates") || n.includes("paper towels") || n.includes("cutlery") || n.includes("doilies") || n.includes("stir sticks") || n.includes("straws") || n.includes("coffee sleeves")) return "napkins-and-paper";
+  if (n.includes("to-go") || n.includes("takeout") || n.includes("soup cups") || n.includes("cups and lids") || n.includes("pie tins")) return "to-go-containers";
+  if (n.includes("dish soap") || n.includes("floor cleaner") || n.includes("trash bags") || n.includes("cleaner")) return "cleaning-supplies";
+  if (n.includes("sheet pans") || n.includes("muffin tins") || n.includes("loaf pans") || n.includes("cake pans") || n.includes("mixing bowls") || n.includes("whisks") || n.includes("spatulas") || n.includes("piping tips") || n.includes("rolling pins") || n.includes("measuring")) return "bakery-equipment";
+  if (n.includes("frosting")) return "frosting";
+  if (n.includes("tortilla") || n.includes("tostada")) return "tortillas";
+  // Flours and dry baking goods.
+  if (n.includes("bread flour")) return "bread-flour";
+  if (n.includes("whole wheat flour")) return "whole-wheat-flour";
+  if (n.includes("masa harina")) return "masa-harina";
+  if (n.includes("cornmeal")) return "cornmeal";
+  if (n.includes("flour")) return "flour";
+  if (n.includes("powdered sugar") || n.includes("confectioners")) return "powdered-sugar";
+  if (n.includes("brown sugar")) return "brown-sugar";
+  if (n.includes("sugar") || n.includes("sweetener")) return "sugar";
+  if (n.includes("baking powder")) return "baking-powder";
+  if (n.includes("baking soda")) return "baking-soda";
+  if (n.includes("yeast")) return "yeast";
+  if (n.includes("cornstarch")) return "cornstarch";
+  if (n.includes("cocoa")) return "cocoa";
+  if (n.includes("chocolate chips") || n.includes("chocolate chunks")) return "chocolate-chips";
+  if (n.includes("hot chocolate")) return "hot-chocolate-mix";
+  if (n.includes("chocolate") || n.includes("almond bark") || n.includes("melting wafers")) return "chocolate";
+  if (n.includes("vanilla")) return "vanilla";
+  if (n.includes("cinnamon")) return "cinnamon";
+  if (n.includes("jello")) return "jello";
+  if (n.includes("extract") || n.includes("nutmeg") || n.includes("ginger") || n.includes("cloves") || n.includes("allspice") || n.includes("cardamom") || n.includes("cream of tartar") || n.includes("pectin") || n.includes("gelatin") || n.includes("rose water") || n.includes("orange blossom") || n.includes("spice")) return "spices-and-extracts";
+  if (n.includes("marshmallow")) return "marshmallows";
+  if (n.includes("chopped nuts") || n.includes("almonds") || n.includes("pecan") || n.includes("walnut") || n.includes("peanuts") && !n.includes("peanut butter")) return "chopped-nuts";
+  if (n.includes("peanut butter")) return "peanut-butter";
+  if (n.includes("coconut")) return "shredded-coconut";
+  if (n.includes("raisins") || n.includes("dried cranberries") || n.includes("dried apricots") || n.includes("dried fruit") || n.includes("candied cherries")) return "dried-fruit";
+  if (n.includes("pie filling") || n.includes("jam") || n.includes("canned pumpkin") || n.includes("applesauce") || n.includes("hazelnut spread")) return "pie-filling";
+  if (n.includes("fruit cocktail")) return "fruit-cocktail";
+  if (n.includes("dulce de leche") || n.includes("cajeta")) return "dulce-de-leche";
+  if (n.includes("molasses")) return "molasses";
+  if (n.includes("shortening") || n.includes("lard")) return "shortening";
+  if (n.includes("oil") || n.includes("cooking spray")) return "cooking-oil";
+  // Dairy, eggs, and cheese.
+  if (n.includes("cream cheese")) return "cream-cheese";
+  if (n.includes("sour cream")) return "sour-cream";
+  if (n.includes("heavy cream") || n.includes("whipped cream") || n.includes("creamer")) return "heavy-cream";
+  if (n.includes("condensed milk")) return "condensed-milk";
+  if (n.includes("buttermilk")) return "milk";
+  if (n.includes("butter")) return "butter";
+  if (n.includes("egg")) return "eggs";
+  if (n.includes("cheese") || n.includes("mozzarella") || n.includes("cheddar") || n.includes("parmesan") || n.includes("queso")) return "cheese";
+  if (n.includes("salt")) return "salt";
+  if (n.includes("milk") || n.includes("buttermilk") || n.includes("half and half") || n.includes("yogurt")) return "milk";
+  // Café.
+  if (n.includes("coffee") || n.includes("espresso")) return "coffee";
+  if (n.includes("boba")) return "boba-pearls";
+  if (n.includes("honey")) return "honey";
+  if (n.includes("orange juice") || n.includes("lemonade") || n.includes("bottled water")) return "drinks";
+  if (n.includes("lemon")) return "lemon";
+  if (n.includes("matcha") || n.includes(" teas") || n.includes(" tea ") || n.endsWith(" tea")) return "tea";
+  if (n.includes("syrup")) return "spices-and-extracts";
+  // Restaurant staples.
+  if (n.includes("salsa") || n.includes("chiles") || n.includes("jalapeño") || n.includes("chipotle")) return "salsa";
+  if (n.includes("tomato") || n.includes("marinara") || n.includes("pizza sauce")) return "canned-tomatoes";
+  if (n.includes("rice")) return "rice";
+  if (n.includes("pasta") || n.includes("penne") || n.includes("spaghetti") || n.includes("macaroni") || n.includes("noodles")) return "pasta";
+  if (n.includes("beans")) return "beans";
+  if (n.includes("french fries") || n.includes("hash browns") || n.includes("frozen potatoes") || n.includes("frozen mixed vegetables")) return "frozen-potatoes";
+  if (n.includes("broth")) return "condiments";
+  if (n.includes("chicken") || n.includes("turkey")) return "chicken";
+  if (n.includes("ground beef") || n.includes("burger patties") || n.includes("beef")) return "beef";
+  if (n.includes("bacon") || n.includes("sausage") || n.includes("ham") || n.includes("pork") || n.includes("pepperoni") || n.includes("hot dogs")) return "pork";
+  if (n.includes("shrimp") || n.includes("salmon") || n.includes("fish") || n.includes("tilapia") || n.includes("seafood")) return "seafood";
+  if (n.includes("ketchup") || n.includes("mustard") || n.includes("mayonnaise") || n.includes("dressing") || n.includes("vinegar") || n.includes("soy sauce") || n.includes("condiment") || n.includes("barbecue sauce") || n.includes("hot sauce")) return "condiments";
+  return "flour";
+}
+
+
+// --- Harbor Bay sea life ----------------------------------------------------
+// The Sea Shop's living catalog and everything the nets can catch.
+// Every creature can be bought to cook or to put in the tank —
+// unless it can't go in a tank (too big, too wild), and then the
+// game says so plainly: "Can't put in tank" — and you can cook it
+// instead. A few can't be cooked either (seahorses, jellyfish,
+// pufferfish); those are tank-only or sell-only.
+export interface SeaSpecies {
+  id: string; label: string; rarity: string; size: string;
+  priceCents: number; sellPriceCents: number;
+  canTank: boolean; canCook: boolean; breedable: boolean; detail: string;
+}
+const SEA = (id: string, label: string, rarity: string, size: string, priceCents: number, sellPriceCents: number, canTank: boolean, canCook: boolean, breedable: boolean, detail: string): SeaSpecies =>
+  ({ id, label, rarity, size, priceCents, sellPriceCents, canTank, canCook, breedable, detail });
+export const SEA_SPECIES: SeaSpecies[] = [
+  SEA("little-fish", "little silver fish", "common", "small", 600, 500, true, true, true, "A little silver fish that darts and glitters in the tank. Breeds happily in pairs."),
+  SEA("shrimp", "little pink shrimp", "common", "small", 500, 450, true, true, true, "A little pink shrimp with busy whiskers. Breeds happily in pairs, and cooks up sweet."),
+  SEA("snail", "garden-of-the-sea snail", "common", "small", 400, 350, true, true, true, "A slow, steady sea snail that keeps the tank glass clean. Breeds happily in pairs."),
+  SEA("tiny-crab", "tiny shore crab", "common", "small", 700, 600, true, true, true, "A tiny shore crab that waves its little claws. Lives happily with shrimp and snails."),
+  SEA("sea-star", "orange sea star", "uncommon", "small", 1200, 1000, true, false, false, "An orange sea star that creeps slowly over the rocks. Tank only — nobody cooks a sea star."),
+  SEA("hermit-crab", "hermit crab in a borrowed shell", "common", "small", 900, 800, true, true, false, "A hermit crab carrying its borrowed shell home on its back, trading up whenever it grows."),
+  SEA("clownfish", "clownfish with white stripes", "uncommon", "small", 1800, 1500, true, false, true, "A clownfish with bright white stripes that wiggles in its anemone. Tank only, and breeds in pairs."),
+  SEA("blue-tang", "royal blue tang", "rare", "small", 4500, 4200, true, false, false, "A royal blue tang, vivid as a jewel, gliding through the tank. Tank only."),
+  SEA("seahorse", "curly-tailed seahorse", "rare", "small", 5200, 5000, true, false, true, "A curly-tailed seahorse that holds onto sea grass with its tail. Tank only — seahorses are for watching, never cooking."),
+  SEA("goby", "watchman goby", "uncommon", "small", 1500, 1200, true, true, true, "A watchman goby that guards its burrow and shares it with a shrimp friend."),
+  SEA("damselfish", "electric-blue damselfish", "common", "small", 800, 650, true, true, true, "An electric-blue damselfish, bold and bright for something so small."),
+  SEA("anemone", "waving sea anemone", "uncommon", "small", 2000, 1700, true, false, false, "A sea anemone waving soft tentacles like a flower that dances. Tank only."),
+  SEA("coral", "pink coral branch", "uncommon", "small", 2600, 2200, true, false, false, "A pink coral branch that makes the whole tank look like a reef garden. Tank only."),
+  SEA("sand-dollar", "sand dollar", "common", "small", 300, 250, true, false, false, "A flat round sand dollar with a flower pattern. Pretty in the tank, not for cooking."),
+  SEA("sea-urchin", "purple sea urchin", "uncommon", "medium", 1600, 1900, true, true, false, "A purple sea urchin, spiny all over. Rich and delicious cooked, handsome in the tank."),
+  SEA("oyster", "plump oyster", "common", "small", 800, 900, true, true, false, "A plump oyster in a rough shell. Sometimes — rarely — there is a pearl inside."),
+  SEA("clam", "big clam", "common", "medium", 700, 800, true, true, false, "A big clam that opens and closes slow as a yawn. Cooks up tender in chowder."),
+  SEA("scallop", "fan-shell scallop", "uncommon", "small", 1100, 1300, true, true, false, "A scallop in a fan-shaped shell that can swim by clapping. Sweet and delicate cooked."),
+  SEA("mussel", "blue mussel", "common", "small", 500, 600, true, true, false, "A blue mussel clinging to the rocks. Steam them open with garlic and butter."),
+  SEA("abalone", "rainbow abalone", "rare", "medium", 6800, 7500, true, true, false, "An abalone with a rainbow mother-of-pearl shell. Rare, and worth a lot at the Sea Shop."),
+  SEA("conch", "queen conch", "rare", "medium", 5400, 6000, true, true, false, "A queen conch in a big pink-lipped shell. Hold it to your ear and hear the ocean."),
+  SEA("crab", "blue crab", "common", "medium", 1400, 1600, true, true, false, "A blue crab with strong claws and sweet meat. Watch your fingers."),
+  SEA("lobster", "red lobster", "uncommon", "medium", 3200, 3800, true, true, false, "A red lobster with crusher claws. Fancy in the tank, fancier on a plate."),
+  SEA("squid", "pale squid", "common", "medium", 1200, 1400, false, true, false, "A pale squid that jets backward through the water. Too wild for a tank — cook it instead."),
+  SEA("octopus", "clever octopus", "rare", "medium", 8900, 9800, false, true, false, "A clever octopus that can open jars and squeeze through anything. Can't put in tank — it would escape by morning. Cook it, or sell it dear."),
+  SEA("jellyfish", "moon jellyfish", "rare", "medium", 7600, 7200, true, false, false, "A moon jellyfish drifting like a slow bell. Tank only, with gentle water — never for cooking."),
+  SEA("pufferfish", "round pufferfish", "rare", "small", 6200, 5800, true, false, false, "A round pufferfish that puffs up when startled. Tank only — pufferfish are poisonous to eat."),
+  SEA("lionfish", "striped lionfish", "rare", "medium", 8400, 8000, false, false, false, "A striped lionfish with venomous spines and flowing fins. Can't put in tank and can't cook it — sell it to the Sea Shop, who know how to handle it."),
+  SEA("eel", "green moray eel", "uncommon", "large", 4600, 5200, false, true, false, "A green moray eel, long and strong. Too big and wild for a home tank — cook it instead."),
+  SEA("stingray", "spotted stingray", "rare", "large", 12500, 14000, false, true, false, "A spotted stingray that flies through the water on wide wings. Can't put in tank — it needs the whole ocean. Rare catches sell for a lot."),
+  SEA("shark-pup", "baby shark", "very rare", "large", 24000, 28000, false, false, false, "A baby shark, sleek and strong. Can't put in tank and nobody cooks a shark — the Sea Shop pays a fortune and releases it safe."),
+  SEA("tuna", "big silver tuna", "uncommon", "large", 5800, 6600, false, true, false, "A big silver tuna, built for speed. Can't put in tank — cook it, and feed the whole table."),
+  SEA("swordfish", "massive swordfish", "rare", "massive", 16800, 19500, false, true, false, "A massive swordfish with a long sword bill. Only a large net could catch this. Can't put in tank — cook it or sell it for a lot."),
+  SEA("king-crab", "massive king crab", "rare", "massive", 15200, 17800, false, true, false, "A massive king crab with legs like walking sticks. Can't put in tank — the legs alone fill a table."),
+  SEA("sea-bass", "sea bass", "common", "medium", 1900, 2200, true, true, false, "A sea bass with silvery scales. Fine in a big tank, finer roasted with lemon."),
+  SEA("snapper", "red snapper", "common", "medium", 1700, 2000, true, true, false, "A red snapper, rosy and firm. A classic cooking fish."),
+  SEA("mackerel", "striped mackerel", "common", "medium", 900, 1100, false, true, false, "A striped mackerel, oily and rich. Too fast and wild for a tank — cook it."),
+  SEA("sardine", "little sardine", "common", "small", 300, 350, true, true, true, "A little sardine that loves company. Breeds in the tank and grills up beautifully."),
+  SEA("anchovy", "tiny anchovy", "common", "small", 250, 300, true, true, true, "A tiny anchovy, small but full of flavor."),
+  SEA("salmon", "wild salmon", "uncommon", "large", 3400, 4000, false, true, false, "A wild salmon, strong from swimming upstream. Can't put in tank — cook it pink and flaky."),
+  SEA("golden-fish", "golden fish that glows", "very rare", "small", 32000, 38000, true, false, true, "A golden fish that glows soft as lamplight. Very rare — the Sea Shop pays a fortune, and it breeds true in the tank."),
+];
+const seaSpeciesById = (id: string) => SEA_SPECIES.find((sp) => sp.id === id) ?? null;
+
+/** Tank room: apartments get a decent-size outside aquarium; a
+ *  Marina Bay house with the massive outside aquarium holds far more. */
+function tankCapacity(p: { homeKind: string; houseHasAquarium: number; hasAquarium: number }): number {
+  if (p.homeKind === "house") return p.houseHasAquarium === 1 ? 500 : 60;
+  return p.hasAquarium === 1 ? 80 : 40;
+}
+
+/** The starter breeding pairs (Selena, Dec 2026): every home starts
+ *  with a breeding pair each of shrimp, little fish, and snails in
+ *  the outside aquarium. Granted exactly once per player. */
+async function ensureSeaStarter(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const [p] = await db.select().from(schema.player).limit(1);
+  if (!p || p.seaStarterGranted === 1) return;
+  const starterIds = ["shrimp", "shrimp", "little-fish", "little-fish", "snail", "snail"];
+  const statements: BatchItem<"sqlite">[] = starterIds.map((id) => {
+    const sp = seaSpeciesById(id)!;
+    return db.insert(schema.seaCreatures).values({
+      species: sp.id, label: sp.label, rarity: sp.rarity, size: sp.size,
+      location: "tank", source: "starter breeding pair",
+      sellPriceCents: sp.sellPriceCents,
+      canTank: sp.canTank ? 1 : 0, canCook: sp.canCook ? 1 : 0,
+      breedable: sp.breedable ? 1 : 0,
+    });
+  });
+  statements.push(db.update(schema.player).set({ seaStarterGranted: 1 }).where(eq(schema.player.id, p.id)));
+  const [first, ...rest] = statements;
+  if (first) await db.batch([first, ...rest]);
+}
+
+const SHELL_FINDS: { name: string; rarity: string; sellPriceCents: number; weight: number }[] = [
+  { name: "plain white clam shell", rarity: "plain", sellPriceCents: 50, weight: 18 },
+  { name: "smooth gray pebble shell", rarity: "plain", sellPriceCents: 50, weight: 14 },
+  { name: "striped brown shell", rarity: "plain", sellPriceCents: 75, weight: 12 },
+  { name: "tiny spiral shell", rarity: "plain", sellPriceCents: 75, weight: 12 },
+  { name: "pink scallop shell", rarity: "pretty", sellPriceCents: 200, weight: 9 },
+  { name: "orange star shell", rarity: "pretty", sellPriceCents: 200, weight: 8 },
+  { name: "purple whelk shell", rarity: "pretty", sellPriceCents: 250, weight: 7 },
+  { name: "piece of green sea glass, smooth as candy", rarity: "pretty", sellPriceCents: 300, weight: 6 },
+  { name: "sand dollar with a flower pattern", rarity: "cool", sellPriceCents: 500, weight: 5 },
+  { name: "conch shell you can hear the ocean in", rarity: "cool", sellPriceCents: 800, weight: 4 },
+  { name: "pearly abalone shell, rainbow inside", rarity: "rare", sellPriceCents: 2500, weight: 2 },
+  { name: "golden cowrie shell", rarity: "rare", sellPriceCents: 3200, weight: 2 },
+  { name: "perfect glassy junonia shell", rarity: "very rare", sellPriceCents: 12000, weight: 1 },
+];
+function pickShellFind() {
+  const total = SHELL_FINDS.reduce((sum, sh) => sum + sh.weight, 0);
+  let roll = Math.random() * total;
+  for (const sh of SHELL_FINDS) { roll -= sh.weight; if (roll <= 0) return sh; }
+  return SHELL_FINDS[0]!;
+}
+
+/** What one net catches. Bigger nets catch more, and large nets can
+ *  catch massive things. Nets catch a LOT — never one fish per
+ *  three hours. Rare pier catches can sell for a lot. */
+function catchForNet(size: "small" | "medium" | "large", soakBonus: number): SeaSpecies[] {
+  const counts = { small: 2 + Math.floor(Math.random() * 3), medium: 3 + Math.floor(Math.random() * 4), large: 4 + Math.floor(Math.random() * 5) };
+  const count = Math.min(14, counts[size] + soakBonus);
+  const pool = SEA_SPECIES.filter((sp) => {
+    if (sp.size === "massive") return size === "large";
+    if (sp.size === "large") return size !== "small";
+    return true;
+  });
+  const weighted: SeaSpecies[] = [];
+  for (const sp of pool) {
+    const w = sp.rarity === "common" ? 10 : sp.rarity === "uncommon" ? 5 : sp.rarity === "rare" ? 2 : 1;
+    for (let i = 0; i < w; i++) weighted.push(sp);
+  }
+  const caught: SeaSpecies[] = [];
+  for (let i = 0; i < count; i++) {
+    const pick = weighted[Math.floor(Math.random() * weighted.length)];
+    if (pick) caught.push(pick);
+  }
+  return caught;
+}
+
+/** The 20 Marina Bay beach houses: 10 with a massive outside
+ *  aquarium, 10 without; 1-4 bedrooms with matching bathrooms.
+ *  Houses cost around $30,000. House 19 is the nicest house —
+ *  4 bedrooms with a big aquarium — guaranteed to the creator. */
+export function houseFor(number: number) {
+  const bedrooms = number === 19 ? 4 : number === 20 ? 3 : ((number - 1) % 4) + 1;
+  const hasAquarium = number % 2 === 1;
+  const priceCents = 2600000 + bedrooms * 100000 + (hasAquarium ? 150000 : 0);
+  return { number, bedrooms, bathrooms: bedrooms, hasAquarium, priceCents };
+}
+
+// --- Pet health: minor illness + shots (hospital pet area) -----------------
+// Selena (2026-12-28): animals occasionally get a MINOR illness like
+// sneezing — nothing critical, ever — and players take sick animals
+// to the hospital pet area, where the veterinarian treats them and
+// gives shots/vaccinations. The game tells the player when shots
+// are due (at home, in the welcome, and at the hospital).
+const MINOR_ILLNESSES: Record<string, string[]> = {
+  cat: ["sneezing a little", "having itchy ears", "having a runny nose"],
+  dog: ["sneezing a little", "having itchy ears", "having an upset tummy"],
+  bunny: ["sneezing a little", "having a runny nose", "quiet and tired today"],
+  bird: ["quiet and puffed up today", "sneezing a little", "sleepy in the daytime"],
+  fish: ["swimming slowly today", "hiding in the plants today", "not very hungry today"],
+  turtle: ["quiet and tired today", "not very hungry today", "sneezing a little"],
+};
+const SHOTS_EVERY_MS = 30 * 24 * 60 * 60 * 1000;
+
+function petHealthFor(pt: {
+  id: number; kind: string; name: string;
+  illness: string | null; lastTreatedAt: Date | null;
+  nextShotsAt: Date | null; createdAt: Date;
+}): { illness: string | null; shotsDue: boolean; healthText: string } {
+  const now = Date.now();
+  const dayIndex = Math.floor(now / 86400000);
+  const treatedToday = pt.lastTreatedAt !== null
+    && Math.floor(pt.lastTreatedAt.getTime() / 86400000) === dayIndex;
+  // Occasionally — about one day in seven for a given pet — a minor
+  // illness shows up. Treating it at the hospital pet area clears
+  // it for the day; left alone it also passes by tomorrow. Nothing
+  // critical, ever.
+  let illness = pt.illness;
+  if (!illness && !treatedToday && (pt.id * 31 + dayIndex) % 7 === 0) {
+    const options = MINOR_ILLNESSES[pt.kind] ?? MINOR_ILLNESSES.cat!;
+    illness = options[(pt.id + dayIndex) % options.length] ?? "sneezing a little";
+  }
+  if (treatedToday) illness = null;
+  // Shots schedule: pets adopted before shots existed are due two
+  // weeks after adoption, so the game tells their player right away
+  // if that day has already come.
+  const dueAt = pt.nextShotsAt?.getTime() ?? pt.createdAt.getTime() + 14 * 24 * 60 * 60 * 1000;
+  const shotsDue = now >= dueAt;
+  const daysUntil = Math.ceil((dueAt - now) / 86400000);
+  const shotsText = shotsDue
+    ? `${pt.name}'s shots are due now — take ${pt.name} to the hospital pet area for vaccinations.`
+    : `${pt.name}'s next shots are due in ${daysUntil} day${daysUntil === 1 ? "" : "s"} — the game will tell you when the day comes.`;
+  const healthText = illness
+    ? `${pt.name} is ${illness} — a minor illness, nothing critical. Take ${pt.name} to the hospital pet area and the veterinarian will treat it. ${shotsText}`
+    : `${pt.name} is feeling fine today. ${shotsText}`;
+  return { illness, shotsDue, healthText };
+}
+
+async function loadState(ctx: Ctx): Promise<StateResponse> {
+  const db = ctx.db<typeof schema>();
+  await ensureSeaStarter(ctx);
+  const [p] = await db.select().from(schema.player).limit(1);
+  const seaRows = await db.select().from(schema.seaCreatures).orderBy(asc(schema.seaCreatures.id));
+  const shellRows = await db.select().from(schema.shells).orderBy(asc(schema.shells.id));
+  const netRows = await db.select().from(schema.nets).orderBy(asc(schema.nets.id));
+  const journalRows = await db.select().from(schema.breedingJournal).orderBy(asc(schema.breedingJournal.id));
+  const wardrobe = await db
+    .select()
+    .from(schema.wardrobeItems)
+    .orderBy(asc(schema.wardrobeItems.id));
+  const cart = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
+  const kids = await db.select().from(schema.children).orderBy(asc(schema.children.id));
+  const petRows = await db.select().from(schema.pets).orderBy(asc(schema.pets.id));
+  const questRows = await db.select().from(schema.completedQuests);
+  const ownedHouseRows = await db.select().from(schema.ownedHouses).orderBy(asc(schema.ownedHouses.houseNumber));
+  const factRows = await db.select().from(schema.learnedFacts).orderBy(asc(schema.learnedFacts.createdAt));
+  const recipeRows = await db.select().from(schema.discoveredRecipes).orderBy(asc(schema.discoveredRecipes.id));
+  // A laundry basket is something you BUY (grocery or furniture store);
+  // it lives in the wardrobe like everything else you own.
+  const basketRow = wardrobe.find((w) => w.name.toLowerCase().includes("laundry basket"));
+  return {
+    player: p
+      ? {
+          name: p.name,
+          bodyType: p.bodyType,
+          season: p.season,
+          moneyCents: p.moneyCents,
+          hunger: p.hunger,
+          energy: p.energy,
+          hygiene: p.hygiene,
+          temperatureF: p.temperatureF,
+          wornTop: p.wornTop,
+          wornBottom: p.wornBottom,
+          wornDress: p.wornDress,
+          wornShoes: p.wornShoes,
+          shoeSound: p.shoeSound,
+          apartmentTier: p.apartmentTier,
+          apartmentBedrooms: p.apartmentBedrooms,
+          apartmentBathrooms: p.apartmentBathrooms,
+          apartmentFloor: p.apartmentFloor,
+          apartmentSqft: p.apartmentSqft,
+          rentCents: p.rentCents,
+          firstMonthFree: p.firstMonthFree === 1,
+          petFriendly: p.petFriendly === 1,
+          hasAquarium: p.hasAquarium === 1,
+          isCreator: p.isCreator === 1,
+          apartmentDescription: p.homeKind === "house" && p.houseNumber
+            ? `Your Marina Bay beach house, House ${p.houseNumber} — ${p.name} lives here. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, a washer and dryer, and a wraparound porch where you can hear the waves all the time. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — repaint or replace anything, it is your home.${p.houseHasAquarium ? " Outside is your massive, massive aquarium tank, with a Care for all button for feeding and filters." : " This house has no massive outside aquarium — your decent-size outside tank still holds fish and small creatures."} Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
+            : apartmentDescriptionFor(p),
+          currentJob: p.currentJob,
+          currentJobLabel: jobById(p.currentJob)?.label ?? null,
+          floorDirtiness: p.floorDirtiness,
+          dirtyClothes: p.dirtyClothes,
+          petDepositPaid: p.petDepositPaid === 1,
+          roommateName: p.roommateName,
+          laundryBasket: basketRow ? basketRow.name.toLowerCase() : null,
+          mealsCooked: p.mealsCooked,
+          parkVisits: p.parkVisits,
+          lookDescription: p.lookDescription,
+          wornAccessories: p.wornAccessories,
+          beachSteps: p.beachSteps,
+          homeKind: p.homeKind,
+          houseNumber: p.houseNumber,
+          houseBedrooms: p.houseBedrooms,
+          houseHasAquarium: p.houseHasAquarium === 1,
+          hasId: p.hasId === 1,
+          hasDriversLicense: p.hasDriversLicense === 1,
+          hasDebitCard: p.hasDebitCard === 1,
+          hasCreditCard: p.hasCreditCard === 1,
+          debitBalanceCents: p.debitBalanceCents,
+          creditLimitCents: p.creditLimitCents,
+          loanBalanceCents: p.loanBalanceCents,
+          houseWallColor: p.houseWallColor,
+          houseFlooring: p.houseFlooring,
+          tankCapacity: tankCapacity(p),
+          knowledge: {
+            history: p.knowHistory,
+            cooking: p.knowCooking,
+            science: p.knowScience,
+            music: p.knowMusic,
+            gardening: p.knowGardening,
+          },
+        }
+      : null,
+    learnedFacts: factRows.map((f) => ({ id: f.id, topic: f.topic, text: f.text })),
+    discoveredRecipes: recipeRows.map((r) => ({ id: r.id, name: r.name, ingredients: r.ingredients })),
+    children: kids.map((c) => ({ id: c.id, name: c.name, age: c.age })),
+    pets: petRows.map((pt) => {
+      const health = petHealthFor(pt);
+      return { id: pt.id, kind: pt.kind, name: pt.name, illness: health.illness, shotsDue: health.shotsDue, healthText: health.healthText };
+    }),
+    completedQuestIds: questRows.map((q) => q.questId),
+    ownedHouses: ownedHouseRows.map((h) => ({
+      houseNumber: h.houseNumber, bedrooms: h.bedrooms, hasAquarium: h.hasAquarium === 1,
+      priceCents: h.priceCents, loanCents: h.loanCents,
+    })),
+    wardrobe: wardrobe.map((w) => ({
+      id: w.id, name: w.name, type: w.type, category: w.category,
+      color: w.color, priceCents: w.priceCents, equipped: w.equipped === 1, placement: w.placement,
+    })),
+    seaCreatures: seaRows
+      .filter((r) => r.location !== "sold" && r.location !== "cooked")
+      .map((r) => ({
+        id: r.id, species: r.species, label: r.label, rarity: r.rarity,
+        size: r.size, location: r.location, source: r.source,
+        sellPriceCents: r.sellPriceCents,
+        canTank: r.canTank === 1, canCook: r.canCook === 1, breedable: r.breedable === 1,
+      })),
+    shells: shellRows
+      .filter((r) => r.status !== "sold")
+      .map((r) => ({
+        id: r.id, name: r.name, rarity: r.rarity, status: r.status,
+        sellPriceCents: r.sellPriceCents, craftedInto: r.craftedInto,
+      })),
+    nets: netRows.map((r) => ({ id: r.id, size: r.size, location: r.location, equipped: r.equipped === 1 })),
+    breedingJournal: journalRows.map((r) => ({
+      id: r.id, species: r.species, label: r.label, babies: r.babies, note: r.note,
+    })),
+    seaShopStock: SEA_SPECIES.map((sp) => ({
+      id: sp.id, label: sp.label, rarity: sp.rarity, size: sp.size,
+      priceCents: sp.priceCents, sellPriceCents: sp.sellPriceCents,
+      canTank: sp.canTank, canCook: sp.canCook, breedable: sp.breedable, detail: sp.detail,
+    })),
+    cart: cart.map((c) => ({
+      id: c.id, name: c.name, type: c.type, category: c.category,
+      color: c.color, priceCents: c.priceCents, section: c.section, status: c.status, placement: c.placement,
+    })),
+  };
+}
+
+async function requirePlayer(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const [p] = await db.select().from(schema.player).limit(1);
+  if (!p) throw new Error("Create your character first.");
+  return p;
+}
+
+const clampNeed = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+/** The picked recording that matches a food, wherever it is cooked or
+ *  eaten: chips crunch, round vs flake cereal, popcorn, soda fizz,
+ *  orange juice pour, eggs frying, grilled cheese, soup, pasta water,
+ *  bacon and sausage, peeling, squeezing fruit, can opener, kettle. */
+function soundForFood(name: string): string {
+  const n = name.toLowerCase();
+  if (n.includes("chip") && !n.includes("chocolate chip")) return "chips-crunch";
+  if (n.includes("oat rings") || n.includes("pebble cereal")) return "cereal-round";
+  if (n.includes("cereal") || n.includes("raisin bran") || n.includes("corn flakes") || n.includes("frosted flakes")) return "cereal-flake";
+  if (n.includes("popcorn")) return "popcorn";
+  if (n.includes("cola") || n.includes("root beer") || n.includes("ginger ale") || n.includes("sparkling")) return "soda-fizz";
+  if (n.includes("orange juice")) return "juice-pour";
+  if (n.includes("grilled cheese")) return "grilled-cheese";
+  if (n.includes("egg")) return "egg-fry";
+  if (n.includes("bacon") || n.includes("ham")) return "bacon-fry";
+  if (n.includes("sausage")) return "grill-sausage";
+  if (n.includes("soup")) return "soup-boil";
+  if (n.includes("pasta") || n.includes("spaghetti") || n.includes("macaroni") || n.includes("noodle") || n.includes("penne")) return "pasta-boil";
+  if (n.includes("refried beans") || n.includes("hash brown")) return "egg-fry";
+  if (n.includes("potato") || n.includes("apple")) return "peeling";
+  if (n.includes("lemon") || n.includes("lime") || n.includes("orange")) return "squeeze-fruit";
+  if (n.includes("can") || n.includes("canned")) return "can-opener";
+  // Kettle whistle ONLY for tea water (Selena does not like it for
+  // pouring coffee or handing over creamer). Coffee is the espresso
+  // recording; hot chocolate is a milk pour.
+  if (n.includes("coffee") || n.includes("espresso") || n.includes("latte") || n.includes("cappuccino") || n.includes("mocha")) return "espresso";
+  if (n.includes("hot chocolate")) return "milk-pour";
+  if (n.includes("tea")) return "kettle";
+  if (n.includes("bread") || n.includes("bagel") || n.includes("muffin")) return "toaster";
+  if (n.includes("milk") || n.includes("juice")) return "milk-pour";
+  if (n.includes("flour")) return "flour-scoop";
+  return "sizzle";
+}
+
+type StarterItem = {
+  name: string; type: string;
+  category: "top" | "bottom" | "dress" | "shoes" | "outerwear" | "accessory";
+  color: string;
+};
+
+/** Put the chosen starter outfit (shirt/jeans or dress or suit,
+ *  shoes, bow or brooch — never hair pins) into the clothing closet
+ *  and wear it right away. Used for brand-new characters and for an
+ *  existing save completing the username/look prompt; existing
+ *  wardrobe items are always kept. */
+async function applyStarterOutfit(ctx: Ctx, starter: StarterItem[]) {
+  if (starter.length === 0) return;
+  const db = ctx.db<typeof schema>();
+  const worn: Partial<typeof schema.player.$inferInsert> = {};
+  const accessories: string[] = [];
+  for (const item of starter) {
+    await db.insert(schema.wardrobeItems).values({
+      name: item.name, type: item.type, category: item.category,
+      color: item.color, priceCents: 0, equipped: 1,
+    });
+    const label = `${item.color} ${item.name.toLowerCase()}`;
+    if (item.category === "dress") { worn.wornDress = label; worn.wornTop = null; worn.wornBottom = null; }
+    else if (item.category === "top" || item.category === "outerwear") { worn.wornTop = label; worn.wornDress = null; }
+    else if (item.category === "bottom") { worn.wornBottom = label; worn.wornDress = null; }
+    else if (item.category === "shoes") {
+      worn.wornShoes = label;
+      worn.shoeSound = item.type.includes("heel") ? "heels" : item.type.includes("sandal") ? "sandals" : "sneakers";
+    } else if (item.category === "accessory") accessories.push(label);
+  }
+  if (accessories.length > 0) worn.wornAccessories = accessories.join(", ");
+  if (Object.keys(worn).length > 0) {
+    await db.update(schema.player).set(worn).where(eq(schema.player.id, 1));
+  }
+}
+
+export const Actions = {
+  getState: defineAction({
+    description: "Returns the Marina Coast game state: the player, their wardrobe, and their shopping cart.",
+    request: z.object({}),
+    response: stateResponse,
+    handler: (ctx) => loadState(ctx),
+  }),
+
+  createCharacter: defineAction({
+    description: "Creates a new player's character (username, look, starter outfit with bow or brooch): every regular player starts in a basic one-bedroom apartment and the starter quest gives $50 as soon as they start; the creator starts in House 19, 4 bedrooms with a big aquarium. If a saved player already exists but never got the username/look prompt, this instead saves their chosen username, look, and starter outfit onto the existing save — progress, money, items, job, and home are all kept, never erased.",
+    request: z.object({
+      name: z.string().trim().min(1).max(40),
+      bodyType: z.enum(["slim", "average", "curvy", "plus-size", "muscular"]),
+      season: z.enum(SEASONS),
+      isCreator: z.boolean().optional(),
+      lookDescription: z.string().trim().max(200).optional(),
+      starterItems: z.array(z.object({
+        name: z.string().trim().min(1).max(120),
+        type: z.string().trim().min(1).max(60),
+        category: z.enum(["top", "bottom", "dress", "shoes", "outerwear", "accessory"]),
+        color: z.string().trim().min(1).max(80),
+      })).max(8).optional(),
+    }),
+    response: stateResponse,
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      // An existing save is NEVER erased here. A player who never got
+      // the username/look prompt (their save has no look chosen) is
+      // taken through it on next entry and their choices are saved
+      // onto the same save: progress, money, items, job, pets, and
+      // home — including the creator's House 19 — all stay exactly
+      // as they were. A save that already has a username and a look
+      // is left completely alone.
+      const [existing] = await db.select().from(schema.player).limit(1);
+      if (existing) {
+        const needsSetup = !existing.name.trim() || !existing.lookDescription.trim();
+        if (!needsSetup) {
+          throw new Error("Your character is already set up — your username and look are saved, and nothing was changed.");
+        }
+        const questRows = await db.select().from(schema.completedQuests);
+        const starterDone = questRows.some((q) => q.questId === "starter-welcome");
+        await db.update(schema.player).set({
+          name: args.name,
+          bodyType: args.bodyType,
+          season: args.season,
+          lookDescription: args.lookDescription ?? existing.lookDescription,
+          // The $50 starter quest, paid once when the character is
+          // picked — only if it was never paid before.
+          moneyCents: starterDone ? existing.moneyCents : existing.moneyCents + 5000,
+        }).where(eq(schema.player.id, existing.id));
+        if (!starterDone) {
+          await db.insert(schema.completedQuests).values({ questId: "starter-welcome" }).onConflictDoNothing();
+        }
+        await applyStarterOutfit(ctx, args.starterItems ?? []);
+        ctx.invalidateQueries();
+        return loadState(ctx);
+      }
+      const isCreator = args.isCreator === true;
+      // Selena (2026-12-28): everybody starts in a BASIC one-bedroom
+      // apartment. The creator starts in the nicest house — House 19,
+      // 4 bedrooms with a big aquarium. The starter quest pays $50
+      // as soon as the player picks their character and starts.
+      const tier: "basic" | "luxury" = isCreator ? "luxury" : "basic";
+      const bedrooms = isCreator ? 2 : 1;
+      const bathrooms = isCreator ? 2 : 1;
+      const floor = isCreator ? 4 : 1 + Math.floor(Math.random() * 2);
+      const sqft = isCreator ? 1280 : 820 + Math.floor(Math.random() * 70);
+      const rentCents = isCreator ? 120000 : 80000;
+      const petFriendly = isCreator ? 1 : Math.random() < 0.45 ? 1 : 0;
+      const hasAquarium = isCreator ? 1 : 0;
+      await db.insert(schema.player).values({
+        id: 1,
+        name: args.name,
+        bodyType: args.bodyType,
+        season: args.season,
+        // $3000 starting money + $50 starter quest reward.
+        moneyCents: 305000,
+        apartmentTier: tier,
+        apartmentBedrooms: bedrooms,
+        apartmentBathrooms: bathrooms,
+        apartmentFloor: floor,
+        apartmentSqft: sqft,
+        rentCents,
+        firstMonthFree: 1,
+        petFriendly,
+        hasAquarium,
+        isCreator: isCreator ? 1 : 0,
+        lookDescription: args.lookDescription ?? "",
+        homeKind: isCreator ? "house" : "apartment",
+        houseNumber: isCreator ? 19 : null,
+        houseBedrooms: isCreator ? 4 : 0,
+        houseHasAquarium: isCreator ? 1 : 0,
+      });
+      await db.insert(schema.completedQuests).values({ questId: "starter-welcome" }).onConflictDoNothing();
+      if (isCreator) {
+        const nicest = houseFor(19);
+        await db.insert(schema.ownedHouses).values({
+          houseNumber: 19, bedrooms: 4, hasAquarium: 1,
+          priceCents: nicest.priceCents, loanCents: 0,
+        }).onConflictDoNothing();
+      }
+      // Starter clothing and accessories chosen at character creation
+      // go into the clothing closet, and the outfit is worn right away.
+      await applyStarterOutfit(ctx, args.starterItems ?? []);
+      ctx.invalidateQueries();
+      return loadState(ctx);
+    },
+  }),
+
+  claimCreatorApartment: defineAction({
+    description: "Makes the existing saved player the creator and puts them in the nicest house: House 19, 4 bedrooms with a big aquarium. Saved progress and money are preserved (money is topped up to at least $3000, never taken away).",
+    request: z.object({}),
+    response: stateResponse,
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const nicest = houseFor(19);
+      await db
+        .update(schema.player)
+        .set({
+          isCreator: 1,
+          moneyCents: Math.max(p.moneyCents, 300000),
+          apartmentTier: "luxury",
+          apartmentBedrooms: 2,
+          apartmentBathrooms: 2,
+          apartmentFloor: 4,
+          apartmentSqft: 1280,
+          rentCents: 120000,
+          firstMonthFree: 1,
+          petFriendly: 1,
+          hasAquarium: 1,
+          homeKind: "house",
+          houseNumber: 19,
+          houseBedrooms: 4,
+          houseHasAquarium: 1,
+        })
+        .where(eq(schema.player.id, p.id));
+      await db.insert(schema.ownedHouses).values({
+        houseNumber: 19, bedrooms: 4, hasAquarium: 1,
+        priceCents: nicest.priceCents, loanCents: 0,
+      }).onConflictDoNothing();
+      ctx.invalidateQueries();
+      return loadState(ctx);
+    },
+  }),
+
+  setSeason: defineAction({
+    description: "Changes the season in Marina Coast; the clothing store restocks for the new season.",
+    request: z.object({ season: z.enum(SEASONS) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.player).set({ season: args.season }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      const lines: Record<Season, string> = {
+        winter: "Winter settles over Marina Coast. Snow crunches under your shoes and the air smells like pine and wood smoke.",
+        spring: "Spring arrives in Marina Coast. Rain taps the windows, birds are singing, and the air feels fresh and green.",
+        summer: "Summer warms Marina Coast. The sun is hot on your shoulders and you can hear kids laughing at the pool.",
+        fall: "Fall comes to Marina Coast. Leaves crunch underfoot and the air smells like cinnamon and cool rain.",
+      };
+      return { narration: lines[args.season] };
+    },
+  }),
+
+  doActivity: defineAction({
+    description: "Does an at-home activity (eat, sleep, shower with waterfall or detachable double heads, toilet, balcony, clock, doorbell, knocking, front door key, deep tub, hot tub, pool, sauna, gym, elevator, thermostat) and updates the player's needs.",
+    request: z.object({
+      activity: z.enum(["eat", "sleep", "shower", "showerheads", "toilet", "balcony", "clock", "doorbell", "knock", "keydoor", "hottub", "tub", "pool", "sauna", "gym", "elevator", "thermostat"]),
+      temperatureF: z.number().int().min(55).max(90).optional(),
+    }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      let narration = "";
+      let sound = "none";
+      switch (args.activity) {
+        case "eat":
+          updates.hunger = clampNeed(p.hunger + 40);
+          updates.energy = clampNeed(p.energy - 2);
+          narration = "You make yourself a warm meal in your kitchen and eat at the table. The plate clinks softly as you set it in the sink. You feel comfortably full.";
+          sound = "eat";
+          break;
+        case "sleep":
+          updates.energy = 100;
+          updates.hunger = clampNeed(p.hunger - 15);
+          updates.hygiene = clampNeed(p.hygiene - 5);
+          narration = "You climb into bed, pull the soft blankets up, and sleep deeply. You wake up rested and ready for the day.";
+          sound = "sleep";
+          break;
+        case "shower":
+          updates.hygiene = 100;
+          updates.energy = clampNeed(p.energy + 5);
+          // The outfit you took off goes in the laundry basket.
+          updates.dirtyClothes = p.dirtyClothes + 1;
+          narration = "You step into the shower and turn on the waterfall shower. Warm water pours down over you like gentle rain, steam fills the bathroom, and you come out clean and fresh. The clothes you took off go into the laundry basket.";
+          sound = "shower";
+          break;
+        case "showerheads":
+          updates.hygiene = 100;
+          updates.energy = clampNeed(p.energy + 5);
+          updates.dirtyClothes = p.dirtyClothes + 1;
+          narration = p.apartmentTier === "luxury"
+            ? "You take the detachable double shower heads down from their mounts in your walk-in shower — one in each hand, warm water from both sides at once, every angle covered. You clip them back, steamed and sparkling clean. The clothes you took off go into the laundry basket."
+            : "You adjust the detachable shower head and rinse off from every angle, warm water pattering like rain. You come out clean and fresh. The clothes you took off go into the laundry basket.";
+          sound = "shower";
+          break;
+        case "toilet":
+          narration = "You use the bathroom and flush the toilet. Water rushes, swirls, and then you hear the tank quietly filling back up until it stops.";
+          sound = "toilet";
+          break;
+        case "balcony":
+          updates.energy = clampNeed(p.energy + 3);
+          narration = "You slide the glass balcony door open and step outside. The town is quiet below you, and the breeze feels wonderful. You slide the glass door closed behind you when you come back in.";
+          sound = "slide";
+          break;
+        case "clock":
+          narration = "Your clock ticks steadily in the corner — tick, tack, tick, tack — a calm, real clock sound, with no chimes at all. You listen for a while and feel right at home.";
+          sound = "clock";
+          break;
+        case "doorbell":
+          narration = "Ding-dong! The doorbell rings — a visitor is at your front door. You can hear the wired chime clearly from the living room.";
+          sound = "doorbell";
+          break;
+        case "keydoor":
+          // Coming and going tracks a little of the street in on your
+          // shoes — the tile floors get dirty over time, like real ones.
+          updates.floorDirtiness = clampNeed(p.floorDirtiness + 4);
+          narration = "You try your key in the front door. You hear the key turn and the door work at the lock as you open your door and step inside, then close it behind you. Your key card is in your pocket as a backup.";
+          sound = "keydoor";
+          break;
+        case "hottub":
+          updates.energy = clampNeed(p.energy + 8);
+          updates.hygiene = clampNeed(p.hygiene + 5);
+          narration = "You slip into the hot tub in the amenities area — everyone in the complex gets access. Peaceful bubbles rise all around you, the warm water loosens every muscle, and you soak until you feel completely relaxed.";
+          sound = "hottub";
+          break;
+        case "tub":
+          updates.energy = clampNeed(p.energy + 8);
+          updates.hygiene = clampNeed(p.hygiene + 8);
+          narration = p.apartmentTier === "luxury"
+            ? "You fill your deep bathtub right up, climb in, and sink down to your chin. The water holds you, the bubbles from the tap drift around, and you sit in the tub as long as you like — this tub was made for sitting in."
+            : "You run a deep, hot bath and sit in the tub a long while, soaking until the water cools and your shoulders finally drop. Simple and perfect.";
+          sound = "hottub";
+          break;
+        case "pool":
+          updates.energy = clampNeed(p.energy - 5);
+          updates.hygiene = clampNeed(p.hygiene + 6);
+          narration = "You swim slow laps in the pool on the first floor of the complex — everyone gets access. Water whooshes past your ears, your arms pull in easy rhythm, and you climb out pleasantly tired and rinsed clean.";
+          sound = "swim";
+          break;
+        case "sauna":
+          updates.energy = clampNeed(p.energy + 6);
+          updates.hygiene = clampNeed(p.hygiene + 4);
+          narration = "You sit in the sauna on the cedar bench and let the dry heat soak into your bones. Someone ladles water over the stones — hiss — and a wave of steam rolls over you. You come out glowing.";
+          sound = "click";
+          break;
+        case "gym":
+          updates.energy = clampNeed(p.energy - 10);
+          updates.hygiene = clampNeed(p.hygiene - 6);
+          narration = "You work out in the complex gym on the first floor — everyone gets access. A good walk on the treadmill, some weights, and stretches until your muscles hum. You'll want a shower after that.";
+          sound = "click";
+          break;
+        case "elevator":
+          narration = "You ride the elevator in your building: the doors slide, the car hums softly up, and a gentle ding tells you you've arrived. The complex elevator beats the stairs with shopping bags every time — and your key card works the reader as a backup.";
+          sound = "elevator";
+          break;
+        case "knock":
+          narration = "Knock, knock, knock — someone is knocking at your front door, a friendly visitor come to say hello. In Marina Coast, people still knock as well as ring.";
+          sound = "knock";
+          break;
+        case "thermostat": {
+          const temp = args.temperatureF ?? p.temperatureF;
+          updates.temperatureF = temp;
+          narration = `You set the thermostat to ${temp} degrees. The heating hums softly as the apartment settles at your temperature.`;
+          sound = "click";
+          break;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      }
+      ctx.invalidateQueries();
+      return { narration, sound };
+    },
+  }),
+
+  buyIceCream: defineAction({
+    description: "Buys an ice cream from the ice cream truck when it has stopped: deducts the price, satisfies a little hunger, and narrates the treat.",
+    request: z.object({
+      flavor: z.enum(["vanilla cone", "chocolate cone", "strawberry sundae", "mint chip cone"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const MENU: Record<string, { priceCents: number; bite: string }> = {
+        "vanilla cone": { priceCents: 250, bite: "a vanilla cone — sweet, creamy, and cold, with the cone crunching happily as you eat down to the very tip" },
+        "chocolate cone": { priceCents: 250, bite: "a chocolate cone — rich and cocoa-dark, melting just fast enough that you have to keep up with the drips" },
+        "strawberry sundae": { priceCents: 350, bite: "a strawberry sundae — scoops under warm strawberry sauce and a cloud of whipped cream, eaten with the little wooden spoon" },
+        "mint chip cone": { priceCents: 300, bite: "a mint chip cone — cool mint with dark chocolate flecks in every bite, the cone crisp underneath" },
+      };
+      const item = MENU[args.flavor];
+      if (!item) throw new Error("The truck doesn't have that flavor today.");
+      if (p.moneyCents < item.priceCents) {
+        throw new Error(`That costs $${(item.priceCents / 100).toFixed(2)}, and you don't have quite enough on you right now.`);
+      }
+      await db
+        .update(schema.player)
+        .set({
+          moneyCents: p.moneyCents - item.priceCents,
+          hunger: clampNeed(p.hunger + 12),
+        })
+        .where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `The truck driver hands you ${item.bite}. You pay $${(item.priceCents / 100).toFixed(2)}. Best part of the day so far — and the truck rolls on its way, its music fading down the street.`,
+      };
+    },
+  }),
+
+  getStock: defineAction({
+    description: "Returns the clothing currently on the racks in one store section; stock rotates every three minutes.",
+    request: z.object({ section: z.enum(["women", "men", "kids"]) }),
+    response: z.object({
+      rotation: z.number(),
+      secondsLeft: z.number(),
+      items: z.array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          type: z.string(),
+          category: z.enum(CATEGORIES),
+          priceCents: z.number(),
+          colors: z.array(z.string()),
+          detail: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const rotation = rotationNow();
+      return {
+        rotation,
+        secondsLeft: 180 - (Math.floor(Date.now() / 1000) % 180),
+        items: stockFor(args.section, p.season, rotation),
+      };
+    },
+  }),
+
+  getMusicStock: defineAction({
+    description: "Returns the instruments and music items currently in the music shop; stock rotates every three minutes.",
+    request: z.object({}),
+    response: z.object({
+      rotation: z.number(),
+      secondsLeft: z.number(),
+      items: z.array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          type: z.string(),
+          category: z.enum(CATEGORIES),
+          priceCents: z.number(),
+          colors: z.array(z.string()),
+          detail: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx) {
+      await requirePlayer(ctx);
+      const rotation = rotationNow();
+      return {
+        rotation,
+        secondsLeft: 180 - (Math.floor(Date.now() / 1000) % 180),
+        items: musicStockFor(rotation),
+      };
+    },
+  }),
+
+  getPlaceStock: defineAction({
+    description: "Returns the items for sale at one of the other Marina Coast places (mall, cafe, restaurant, bakery, grocery, furniture, bookstore, car shop, antique, thrift, phone, daycare, library, bank, DMV, hospital gift shop, park kiosk, the pet shop for pet food and supplies, and Bulk Supplies — bulk supplies store for massive bakery and café supplies).",
+    request: z.object({ place: z.enum(PLACE_KEYS) }),
+    response: z.object({
+      items: z.array(
+        z.object({
+          key: z.string(),
+          name: z.string(),
+          type: z.string(),
+          category: z.enum(CATEGORIES),
+          priceCents: z.number(),
+          colors: z.array(z.string()),
+          detail: z.string(),
+        }),
+      ),
+    }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      return { items: placeStockFor(args.place) };
+    },
+  }),
+
+  placeService: defineAction({
+    description: "Uses a service at a Marina Coast place (library reading/borrowing, bank applications, DMV licenses, hospital job applications, daycare tour, park activities). Charges the fee if the service has one and returns a narration.",
+    request: z.object({
+      place: z.enum(PLACE_KEYS),
+      service: z.string().min(1).max(80),
+      narration: z.string().min(1).max(600),
+      feeCents: z.number().int().min(0).max(100000),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (args.feeCents > p.moneyCents) {
+        throw new Error(`That costs $${(args.feeCents / 100).toFixed(2)} but you only have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      const balance = p.moneyCents - args.feeCents;
+      if (args.feeCents > 0) {
+        await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
+      }
+      ctx.invalidateQueries();
+      return { narration: args.narration, balanceCents: balance };
+    },
+  }),
+
+  drive: defineAction({
+    description: "Drives around Marina Coast in the car, hearing the inside-the-car driving and acceleration sound Selena chose (Car 7, Nissan Altima pedal sound), with an Auto Drive option.",
+    request: z.object({ mode: z.enum(["self", "auto"]) }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.player).set({ energy: clampNeed(p.energy - 2) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration:
+          args.mode === "auto"
+            ? "Auto Drive: you get into the car, press the pedal, and the car drives you around Marina Coast on its own. From inside, you hear the engine rise as you press the pedal and accelerate — smooth, real, and calm — past the snowy pines, the clothing store, and the music shop, then back home."
+            : "You get into the car, turn the key, and press the pedal yourself. From inside, you hear the engine rise as you accelerate — that real inside-the-car sound — as you drive around Marina Coast, past the park and the shops, and back home again.",
+        sound: "car",
+      };
+    },
+  }),
+
+  addToCart: defineAction({
+    description: "Puts one item, in the chosen color, into the player's shopping cart. Groceries have no color — pass an empty string for them. For furniture, placement says which room and spot in the player's own home it will be delivered to automatically at checkout; no house number is typed.",
+    request: z.object({
+      name: z.string().min(1).max(200),
+      type: z.string().min(1).max(80),
+      category: z.enum(CATEGORIES),
+      color: z.string().max(60),
+      priceCents: z.number().int().min(0).max(3000000),
+      section: z.enum(SECTIONS),
+      placement: z.enum(FURNITURE_PLACEMENTS).optional(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const placement = args.category === "furniture" ? (args.placement ?? "living room, against the wall") : null;
+      await db.insert(schema.cartItems).values({
+        name: args.name,
+        type: args.type,
+        category: args.category,
+        color: args.color,
+        priceCents: args.priceCents,
+        section: args.section,
+        status: "cart",
+        placement,
+      });
+      ctx.invalidateQueries();
+      return {
+        narration: placement
+          ? `You put the ${args.color ? `${args.color} ${args.name.toLowerCase()}` : args.name.toLowerCase()} in your shopping cart, marked for the ${placement} in ${homeLabelFor(p)}. When you finish checkout it will be delivered there automatically — the game already knows which home is yours, so you never type a house number.`
+          : `You put the ${args.color ? `${args.color} ${args.name.toLowerCase()}` : args.name.toLowerCase()} in your shopping cart. The cart rolls quietly beside you as you keep shopping.`,
+      };
+    },
+  }),
+
+  removeFromCart: defineAction({
+    description: "Takes one item out of the shopping cart and puts it back on the rack.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cartItems).where(eq(schema.cartItems.id, args.id));
+      if (!row) throw new Error("That item is not in your cart anymore.");
+      if (row.status !== "cart") throw new Error("That item is already at checkout, so it can't be put back now.");
+      await db.delete(schema.cartItems).where(eq(schema.cartItems.id, args.id));
+      ctx.invalidateQueries();
+      return { narration: `You put the ${row.color ? `${row.color} ${row.name.toLowerCase()}` : row.name.toLowerCase()} back on the rack.` };
+    },
+  }),
+
+  moveToCounter: defineAction({
+    description: "Moves everything in the shopping cart onto the checkout counter.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), count: z.number() }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.cartItems).where(eq(schema.cartItems.status, "cart"));
+      if (rows.length === 0) throw new Error("Your shopping cart is empty.");
+      await db
+        .update(schema.cartItems)
+        .set({ status: "counter" })
+        .where(eq(schema.cartItems.status, "cart"));
+      ctx.invalidateQueries();
+      return {
+        narration: `You roll your shopping cart up to the checkout counter and lift everything out onto the counter: ${rows.length} item${rows.length === 1 ? "" : "s"}. The cashier smiles and asks how you'd like to scan them.`,
+        count: rows.length,
+      };
+    },
+  }),
+
+  scanItem: defineAction({
+    description: "Scans one item on the checkout counter and returns it with the running total of scanned items.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({
+      name: z.string(),
+      color: z.string(),
+      priceCents: z.number(),
+      runningTotalCents: z.number(),
+      remaining: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cartItems).where(eq(schema.cartItems.id, args.id));
+      if (!row) throw new Error("That item is not on the counter.");
+      if (row.status !== "counter") throw new Error("That item has already been scanned.");
+      await db.update(schema.cartItems).set({ status: "scanned" }).where(eq(schema.cartItems.id, args.id));
+      const scanned = await db.select().from(schema.cartItems).where(eq(schema.cartItems.status, "scanned"));
+      const counter = await db.select().from(schema.cartItems).where(eq(schema.cartItems.status, "counter"));
+      ctx.invalidateQueries();
+      return {
+        name: row.name,
+        color: row.color,
+        priceCents: row.priceCents,
+        runningTotalCents: scanned.reduce((sum, r) => sum + r.priceCents, 0),
+        remaining: counter.length,
+      };
+    },
+  }),
+
+  scanAll: defineAction({
+    description: "Scans every item on the checkout counter at once (automatic scanning) and returns the items in scan order with the total.",
+    request: z.object({}),
+    response: z.object({
+      items: z.array(z.object({ name: z.string(), color: z.string(), priceCents: z.number() })),
+      totalCents: z.number(),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.cartItems)
+        .where(eq(schema.cartItems.status, "counter"))
+        .orderBy(asc(schema.cartItems.id));
+      if (rows.length === 0) throw new Error("There is nothing on the counter to scan.");
+      await db
+        .update(schema.cartItems)
+        .set({ status: "scanned" })
+        .where(eq(schema.cartItems.status, "counter"));
+      ctx.invalidateQueries();
+      return {
+        items: rows.map((r) => ({ name: r.name, color: r.color, priceCents: r.priceCents })),
+        totalCents: rows.reduce((sum, r) => sum + r.priceCents, 0),
+      };
+    },
+  }),
+
+  pay: defineAction({
+    description: "Pays for all scanned items and returns the total paid and the player's new balance.",
+    request: z.object({}),
+    response: z.object({ totalCents: z.number(), balanceCents: z.number(), narration: z.string() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const scanned = await db.select().from(schema.cartItems).where(eq(schema.cartItems.status, "scanned"));
+      if (scanned.length === 0) throw new Error("Scan your items before paying.");
+      const total = scanned.reduce((sum, r) => sum + r.priceCents, 0);
+      if (total > p.moneyCents) {
+        throw new Error(
+          `Your total is $${(total / 100).toFixed(2)} but you only have $${(p.moneyCents / 100).toFixed(2)}.`,
+        );
+      }
+      const balance = p.moneyCents - total;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.update(schema.cartItems).set({ status: "paid" }).where(eq(schema.cartItems.status, "scanned")),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        totalCents: total,
+        balanceCents: balance,
+        narration: `You tap your card on the card machine. It beeps happily: payment approved. You paid $${(total / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. Now, who is bagging these up?`,
+      };
+    },
+  }),
+
+  bagItem: defineAction({
+    description: "Bags one paid item and returns how many are left to bag.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ name: z.string(), color: z.string(), remaining: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.cartItems).where(eq(schema.cartItems.id, args.id));
+      if (!row) throw new Error("That item is not waiting to be bagged.");
+      if (row.status !== "paid") throw new Error("That item has already been bagged.");
+      await db.update(schema.cartItems).set({ status: "bagged" }).where(eq(schema.cartItems.id, args.id));
+      const paid = await db.select().from(schema.cartItems).where(eq(schema.cartItems.status, "paid"));
+      ctx.invalidateQueries();
+      return { name: row.name, color: row.color, remaining: paid.length };
+    },
+  }),
+
+  bagAll: defineAction({
+    description: "Bags every paid item at once (someone else bagging for the player) and returns the items in bagging order.",
+    request: z.object({}),
+    response: z.object({
+      items: z.array(z.object({ name: z.string(), color: z.string() })),
+    }),
+    async handler(ctx) {
+      const db = ctx.db<typeof schema>();
+      const rows = await db
+        .select()
+        .from(schema.cartItems)
+        .where(eq(schema.cartItems.status, "paid"))
+        .orderBy(asc(schema.cartItems.id));
+      if (rows.length === 0) throw new Error("There is nothing waiting to be bagged.");
+      await db
+        .update(schema.cartItems)
+        .set({ status: "bagged" })
+        .where(eq(schema.cartItems.status, "paid"));
+      ctx.invalidateQueries();
+      return { items: rows.map((r) => ({ name: r.name, color: r.color })) };
+    },
+  }),
+
+  finishCheckout: defineAction({
+    description: "Finishes checkout: bagged items move into the player's things at home, furniture is delivered automatically to the room and spot the player chose in their own apartment or beach house (no house number typed), Bulk Supplies purchases are delivered straight to the bakery back room, and the cart empties.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), count: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const bagged = await db
+        .select()
+        .from(schema.cartItems)
+        .where(eq(schema.cartItems.status, "bagged"))
+        .orderBy(asc(schema.cartItems.id));
+      if (bagged.length === 0) throw new Error("Nothing is bagged yet.");
+      // Bulk Supplies purchases never go home: they are delivered
+      // straight to the bakery's back room and restock its supplies.
+      const bulkItems = bagged.filter((r) => r.section === "bulk");
+      const homeItems = bagged.filter((r) => r.section !== "bulk");
+      if (bulkItems.length > 0) {
+        await ensureBakerySupplies(ctx);
+        const current = await db.select().from(schema.bakerySupplies);
+        const unitsByKey = new Map(current.map((r) => [r.key, r.units]));
+        for (const r of bulkItems) {
+          const key = supplyKeyForBulkName(r.name);
+          unitsByKey.set(key, (unitsByKey.get(key) ?? 0) + (key.startsWith("sprinkles") ? 15 : 25));
+        }
+        const supplyStatements: BatchItem<"sqlite">[] = [...unitsByKey.entries()].map(([key, units]) =>
+          db.update(schema.bakerySupplies).set({ units }).where(eq(schema.bakerySupplies.key, key)),
+        );
+        const [sFirst, ...sRest] = supplyStatements;
+        if (sFirst) await db.batch([sFirst, ...sRest]);
+      }
+      const statements: BatchItem<"sqlite">[] = homeItems.map((r) =>
+        db.insert(schema.wardrobeItems).values({
+          name: r.name,
+          type: r.type,
+          category: r.category,
+          color: r.color,
+          priceCents: r.priceCents,
+          placement: r.category === "furniture" ? (r.placement ?? "living room, against the wall") : null,
+          equipped: r.category === "furniture" ? 1 : 0,
+        }),
+      );
+      statements.push(db.delete(schema.cartItems).where(eq(schema.cartItems.status, "bagged")));
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      const furnitureItems = homeItems.filter((r) => r.category === "furniture");
+      const furnitureNote = furnitureItems.length > 0
+        ? ` Your furniture was delivered automatically to ${homeLabelFor(p)} — no house number needed, the game knows which home is yours — and put exactly where you chose: ${furnitureItems.map((r) => `the ${r.color ? `${r.color} ` : ""}${r.name.toLowerCase()} in the ${r.placement ?? "living room, against the wall"}`).join("; ")}. You can move it any time from your living room at home.`
+        : "";
+      const bulkNote = bulkItems.length > 0
+        ? ` Your ${bulkItems.length} bulk ${bulkItems.length === 1 ? "supply was" : "supplies were"} delivered straight to the bakery's back room — the shelves there are stocked up again.`
+        : "";
+      return {
+        narration: homeItems.length > 0
+          ? `You pick up your shopping bags — nice and rustly — and head home. ${homeItems.length} new item${homeItems.length === 1 ? "" : "s"} went into your wardrobe, music collection, and things at home — pet food and supplies included.${furnitureNote}${bulkNote}`
+          : `Checkout finished.${bulkNote}`,
+        count: bagged.length,
+      };
+    },
+  }),
+
+  wearItem: defineAction({
+    description: "Puts on one item from the wardrobe; shoes change the player's walking sound.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({
+      narration: z.string(),
+      shoeSound: z.string(),
+      outfit: z.object({
+        wornTop: z.string().nullable(),
+        wornBottom: z.string().nullable(),
+        wornDress: z.string().nullable(),
+        wornShoes: z.string(),
+        wornAccessories: z.string(),
+      }),
+    }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db
+        .select()
+        .from(schema.wardrobeItems)
+        .where(eq(schema.wardrobeItems.id, args.id));
+      if (!item) throw new Error("That item is not in your wardrobe.");
+      if (item.category === "instrument") throw new Error("That is an instrument — play it from the music shop's Your music collection list instead of wearing it.");
+      if (!["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(item.category)) throw new Error("That isn't something you wear — equip it from your materials closet instead.");
+      const label = `${item.color} ${item.name.toLowerCase()}`;
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      // Changing clothes: the outfit you took off goes in the laundry
+      // basket — that's the signal it's time to change.
+      if (p.wornDress || p.wornTop || p.wornBottom) {
+        updates.dirtyClothes = p.dirtyClothes + 1;
+      }
+      let shoeSound = p.shoeSound;
+      if (item.category === "dress") {
+        updates.wornDress = label;
+        updates.wornTop = null;
+        updates.wornBottom = null;
+      } else if (item.category === "top" || item.category === "outerwear") {
+        updates.wornTop = label;
+        updates.wornDress = null;
+      } else if (item.category === "bottom") {
+        updates.wornBottom = label;
+        updates.wornDress = null;
+      } else if (item.category === "accessory") {
+        const current = p.wornAccessories ? p.wornAccessories.split(", ").filter(Boolean) : [];
+        if (!current.includes(label)) current.push(label);
+        updates.wornAccessories = current.join(", ");
+        updates.dirtyClothes = p.dirtyClothes;
+      } else if (item.category === "shoes") {
+        updates.wornShoes = label;
+        if (item.type.includes("sandal") || item.type.includes("flip-flop")) shoeSound = "sandals";
+        else if (item.type.includes("heel")) shoeSound = "heels";
+        else shoeSound = "sneakers";
+        updates.shoeSound = shoeSound;
+      }
+      await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You put on the ${label}. It fits perfectly — everything in Marina Coast fits everyone, no sizes to worry about.`,
+        shoeSound,
+        outfit: {
+          wornTop: updates.wornTop !== undefined ? updates.wornTop : p.wornTop,
+          wornBottom: updates.wornBottom !== undefined ? updates.wornBottom : p.wornBottom,
+          wornDress: updates.wornDress !== undefined ? updates.wornDress : p.wornDress,
+          wornShoes: updates.wornShoes ?? p.wornShoes,
+          wornAccessories: updates.wornAccessories ?? p.wornAccessories,
+        },
+      };
+    },
+  }),
+
+  placeFurniture: defineAction({
+    description: "Moves one owned piece of furniture to a chosen room and spot in the player's own home (living room, bedroom, materials closet, or kitchen).",
+    request: z.object({
+      id: z.number().int().positive(),
+      placement: z.enum(FURNITURE_PLACEMENTS),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db
+        .select()
+        .from(schema.wardrobeItems)
+        .where(eq(schema.wardrobeItems.id, args.id));
+      if (!item) throw new Error("That furniture is not in your home.");
+      if (item.category !== "furniture") throw new Error("Only furniture gets placed in a room — other things live in your closets.");
+      await db
+        .update(schema.wardrobeItems)
+        .set({ placement: args.placement, equipped: 1 })
+        .where(eq(schema.wardrobeItems.id, args.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Done — the ${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()} now sits in the ${args.placement} in ${homeLabelFor(p)}, exactly where you put it.`,
+      };
+    },
+  }),
+
+  recordVisit: defineAction({
+    description: "Records that the player went into a place (used for quest progress, e.g. visiting the park).",
+    request: z.object({ place: z.enum(["park"]) }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (args.place === "park") {
+        await db.update(schema.player).set({ parkVisits: p.parkVisits + 1 }).where(eq(schema.player.id, p.id));
+      }
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+
+  completeQuest: defineAction({
+    description: "Claims a starter quest once its real in-game condition is met (bank card owned, job held, meal cooked, ID obtained, park visited). Pays the quest's cash reward once and saves the completion.",
+    request: z.object({ questId: z.enum(["starter-welcome", "bank-card", "first-job", "cook-a-meal", "dmv-id", "visit-park"]) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const quest = QUESTS.find((q) => q.id === args.questId);
+      if (!quest) throw new Error("That quest doesn't exist.");
+      const done = await db.select().from(schema.completedQuests);
+      if (done.some((d) => d.questId === args.questId)) {
+        throw new Error("You've already completed that quest — each quest pays out once.");
+      }
+      const wardrobe = await db.select().from(schema.wardrobeItems);
+      const owns = (frag: string) => wardrobe.some((w) => w.name.toLowerCase().includes(frag));
+      let ready = false;
+      let hint = "";
+      switch (args.questId) {
+        case "starter-welcome":
+          ready = true;
+          hint = "Pick your character and start — the starter quest pays $50 right away.";
+          break;
+        case "bank-card":
+          ready = p.hasDebitCard === 1 || owns("bank account") || owns("debit card");
+          hint = "Go to Harbor Bank — bank first and tap Get my debit card — it is free, and then this quest pays the $200 welcome bonus.";
+          break;
+        case "first-job":
+          ready = p.currentJob !== null;
+          hint = "Apply for a job first — there's a Jobs list at home, and the hospital and daycare take applications too.";
+          break;
+        case "cook-a-meal":
+          ready = p.mealsCooked >= 1;
+          hint = "Buy groceries, bring them home, and cook a meal from your groceries in your kitchen first.";
+          break;
+        case "dmv-id":
+          ready = p.hasId === 1 || owns("id card");
+          hint = "Get your ID card at Job Center — job center first. You can get your driver's license there too.";
+          break;
+        case "visit-park":
+          ready = p.parkVisits >= 1;
+          hint = "Go outside, tap Map, tap Auto Walk to the park, and go in first.";
+          break;
+      }
+      if (!ready) throw new Error(`Not yet: ${hint}`);
+      const balance = p.moneyCents + quest.rewardCents;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.completedQuests).values({ questId: args.questId }),
+      ]);
+      ctx.invalidateQueries();
+      const special =
+        args.questId === "bank-card"
+          ? " The teller hands you your shiny new debit card — it's active, it's in your things at home, and the bank has added the $200 welcome bonus to your account. Quick cash while you get a job established, exactly as planned."
+          : "";
+      return {
+        narration: `Quest complete: ${quest.title}! You earned $${(quest.rewardCents / 100).toFixed(0)}.${special} Your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  getJobCenterDocument: defineAction({
+    description: "Gets the player's ID card or driver's license at Job Center — job center. Each costs $25 once and is saved; getting one you already have is free and just shows it.",
+    request: z.object({ kind: z.enum(["id", "license"]) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const isId = args.kind === "id";
+      const already = isId ? p.hasId === 1 : p.hasDriversLicense === 1;
+      const label = isId ? "ID card" : "driver's license";
+      if (already) {
+        return { narration: `The Job Center clerk smiles: "You already have your ${label}, ${p.name} — it's right here in your things, valid and ready." No fee. Your balance is $${(p.moneyCents / 100).toFixed(2)}.`, balanceCents: p.moneyCents };
+      }
+      const feeCents = 2500;
+      if (p.moneyCents < feeCents) throw new Error(`Your ${label} costs $25.00 at the Job Center, and you have $${(p.moneyCents / 100).toFixed(2)}. Work a shift or claim a quest first.`);
+      const balance = p.moneyCents - feeCents;
+      await db.batch([
+        db.update(schema.player).set(isId ? { hasId: 1, moneyCents: balance } : { hasDriversLicense: 1, moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.wardrobeItems).values({
+          name: isId ? "state ID card from the Job Center" : "driver's license from the Job Center",
+          type: isId ? "id card" : "driver's license", category: "other", color: "standard", priceCents: feeCents,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: isId
+          ? `At Job Center — job center, the clerk takes your photo, checks your details with you out loud, and hands you your ID card. It's yours, saved in your things. The $25.00 fee is paid; your new balance is $${(balance / 100).toFixed(2)}.`
+          : `At Job Center — job center, you take the written test, pass your road test around Marina Coast, and the clerk hands you your driver's license with a grin. It's yours, saved in your things. The $25.00 fee is paid; your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  getDebitCard: defineAction({
+    description: "Gets a free Harbor Bank debit card (and checking account). Money can then be transferred onto the card and withdrawn as cash at the ATM next to Harbor Bank.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), debitBalanceCents: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.hasDebitCard === 1) {
+        return { narration: `You already have your Harbor Bank debit card. Cash in hand: $${(p.moneyCents / 100).toFixed(2)}. On your debit card: $${(p.debitBalanceCents / 100).toFixed(2)}. Use the ATM next to Harbor Bank to transfer money onto the card or withdraw cash.`, balanceCents: p.moneyCents, debitBalanceCents: p.debitBalanceCents };
+      }
+      await db.batch([
+        db.update(schema.player).set({ hasDebitCard: 1 }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.wardrobeItems).values({
+          name: "Harbor Bank account starter kit — debit card", type: "account", category: "service", color: "checking", priceCents: 0,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `Harbor Bank opens your free checking account and hands you your debit card — active right away, saved in your things. Cash in hand: $${(p.moneyCents / 100).toFixed(2)}. On your debit card: $${(p.debitBalanceCents / 100).toFixed(2)}. The ATM right next to Harbor Bank can transfer money onto your card or let you withdraw cash.`, balanceCents: p.moneyCents, debitBalanceCents: p.debitBalanceCents };
+    },
+  }),
+
+  applyCreditCard: defineAction({
+    description: "Applies for a Harbor Bank credit card. Approved in game with a $1,000 credit limit, saved to the player's things.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), creditLimitCents: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.hasCreditCard === 1) {
+        return { narration: `You already have your Harbor Bank credit card, with a $${(p.creditLimitCents / 100).toFixed(2)} credit limit. The teller confirms it is active and in good standing.`, creditLimitCents: p.creditLimitCents };
+      }
+      const creditLimitCents = 100000;
+      await db.batch([
+        db.update(schema.player).set({ hasCreditCard: 1, creditLimitCents }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.wardrobeItems).values({
+          name: "Harbor Bank credit card", type: "credit card", category: "service", color: "sea-glass blue", priceCents: 0,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `You apply for a Harbor Bank credit card. The teller reads every term aloud — no fine-print surprises — and you are approved on the spot: a $${(creditLimitCents / 100).toFixed(2)} credit limit. Your shiny new credit card is active and saved in your things.`, creditLimitCents };
+    },
+  }),
+
+  atmTransfer: defineAction({
+    description: "Uses the ATM next to Harbor Bank: transfer cash onto the debit card, or withdraw cash from the debit card. Amount is in whole dollars.",
+    request: z.object({
+      direction: z.enum(["toCard", "withdraw"]),
+      amountDollars: z.number().int().min(1).max(100000),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), debitBalanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.hasDebitCard !== 1) throw new Error("You need a Harbor Bank debit card first — get one free inside Harbor Bank, right next to this ATM.");
+      const amountCents = args.amountDollars * 100;
+      if (args.direction === "toCard") {
+        if (amountCents > p.moneyCents) throw new Error(`You have $${(p.moneyCents / 100).toFixed(2)} in cash, so the ATM cannot transfer $${args.amountDollars}.00 onto your debit card. Try a smaller amount.`);
+        const balance = p.moneyCents - amountCents;
+        const debit = p.debitBalanceCents + amountCents;
+        await db.update(schema.player).set({ moneyCents: balance, debitBalanceCents: debit }).where(eq(schema.player.id, p.id));
+        ctx.invalidateQueries();
+        return { narration: `The ATM beeps happily and transfers $${args.amountDollars}.00 onto your Harbor Bank debit card. Cash in hand: $${(balance / 100).toFixed(2)}. On your debit card: $${(debit / 100).toFixed(2)}.`, balanceCents: balance, debitBalanceCents: debit };
+      }
+      if (amountCents > p.debitBalanceCents) throw new Error(`Your debit card has $${(p.debitBalanceCents / 100).toFixed(2)} on it, so the ATM cannot withdraw $${args.amountDollars}.00 in cash. Transfer money onto the card first, or withdraw less.`);
+      const balance = p.moneyCents + amountCents;
+      const debit = p.debitBalanceCents - amountCents;
+      await db.update(schema.player).set({ moneyCents: balance, debitBalanceCents: debit }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration: `The ATM counts out $${args.amountDollars}.00 in cash from your Harbor Bank debit card — whirr, click, and the bills are yours. Cash in hand: $${(balance / 100).toFixed(2)}. Left on your debit card: $${(debit / 100).toFixed(2)}.`, balanceCents: balance, debitBalanceCents: debit };
+    },
+  }),
+
+  repayHouseLoan: defineAction({
+    description: "Repays part of the player's Harbor Bank house loan from cash on hand. Amount is in whole dollars.",
+    request: z.object({ amountDollars: z.number().int().min(1).max(100000) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), loanBalanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.loanBalanceCents <= 0) throw new Error("You have no Harbor Bank house loan to repay — you own your houses free and clear.");
+      const amountCents = Math.min(args.amountDollars * 100, p.loanBalanceCents);
+      if (amountCents > p.moneyCents) throw new Error(`Repaying $${(amountCents / 100).toFixed(2)} needs that much cash in hand, and you have $${(p.moneyCents / 100).toFixed(2)}. Withdraw cash at the ATM next to Harbor Bank, or repay a smaller amount.`);
+      const balance = p.moneyCents - amountCents;
+      const loan = p.loanBalanceCents - amountCents;
+      await db.update(schema.player).set({ moneyCents: balance, loanBalanceCents: loan }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration: `Harbor Bank takes your $${(amountCents / 100).toFixed(2)} house-loan repayment and stamps your receipt. ${loan === 0 ? "Your house loan is paid off completely — free and clear!" : `Loan still owed: $${(loan / 100).toFixed(2)}.`} Cash in hand: $${(balance / 100).toFixed(2)}.`, balanceCents: balance, loanBalanceCents: loan };
+    },
+  }),
+
+  applyForJob: defineAction({
+    description: "Applies for one of Marina Coast' jobs from the Job Center job board (cashier, shop assistant, truck driver, delivery driver, doctor, veterinarian for the hospital pet area, nurse, cleaner, daycare teacher, restaurant server, and more) and, on success, the player holds that job.",
+    request: z.object({ jobId: z.enum(["cashier", "shop-assistant", "truck-driver", "delivery-driver", "doctor", "veterinarian", "nurse", "cleaner", "daycare-teacher", "server", "janitor", "barista", "baker", "librarian", "bank-teller", "food-court-worker", "music-assistant", "city-hall-clerk", "pet-shop-worker", "beach-cleaner"]) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const job = jobById(args.jobId);
+      if (!job) throw new Error("That job doesn't exist.");
+      await db.update(schema.player).set({ currentJob: job.id }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You apply for the ${job.label} job at ${job.where} — and you got it! The application was read through with you, every question answered, and your first shift is whenever you're ready. You now work as a ${job.label}, ${job.id === "pet-shop-worker" ? "earning $12.00 for every area you clean" : job.id === "beach-cleaner" ? "earning $25.00 for every 10 minutes you clean the beach" : job.id === "baker" ? "earning $20.00 for every two counter customers you serve" : `earning $${(job.payCents / 100).toFixed(0)} per shift`}.${job.id === "server" || job.id === "pet-shop-worker" || job.id === "beach-cleaner" ? "" : ' Use "Work a shift" at home to earn.'}${job.id === "server" ? " Server shifts are hands-on: work them inside the restaurant or the café, serving real customers step by step." : ""}${job.id === "truck-driver" ? " When you work a shift, you can drive the truck to the destination yourself, or automatically be there." : ""}${job.id === "pet-shop-worker" ? " Pet shop shifts are hands-on: work them inside the pet shop, cleaning each animal area and the fish tanks step by step, filter included. You earn $12.00 for every area you finish." : ""}${job.id === "baker" ? " Bakery counter shifts pay $20.00 for every two customers you serve." : ""}${job.id === "beach-cleaner" ? " Beach cleaning is hands-on: go to the beach at Harbor Bay and tap Clean the beach for 10 minutes — earn $25.00." : ""}`,
+      };
+    },
+  }),
+
+  workShift: defineAction({
+    description: "Works one 4-hour shift at the player's current job and pays the shift wage. Truck drivers choose to drive themselves or automatically arrive. Server shifts are worked hands-on in the restaurant/café instead.",
+    request: z.object({ mode: z.enum(["self", "auto"]).optional() }),
+    response: z.object({ narration: z.string(), sound: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const job = jobById(p.currentJob);
+      if (!job) throw new Error("You don't have a job yet — apply for one from the Jobs list at home first.");
+      if (job.id === "server") {
+        throw new Error("Server shifts are hands-on: go to the restaurant, the café, or the bakery and use the \"Work a serving shift\" panel there — you'll seat customers, take orders, cook, serve, and run the card machine yourself.");
+      }
+      if (job.id === "beach-cleaner") {
+        throw new Error("Beach cleaning is hands-on: go to the beach at Harbor Bay and tap Clean the beach for 10 minutes — earn $25.00, $25 every 10 minutes.");
+      }
+      if (job.id === "pet-shop-worker") {
+        throw new Error("Pet shop shifts are hands-on: go to the pet shop and use the \"Work at the pet shop\" panel there — clean each animal area and the fish tanks step by step, filter included, and earn $12.00 for every area you finish.");
+      }
+      const balance = p.moneyCents + job.payCents;
+      await db
+        .update(schema.player)
+        .set({
+          moneyCents: balance,
+          energy: clampNeed(p.energy - 25),
+          hunger: clampNeed(p.hunger - 15),
+          floorDirtiness: clampNeed(p.floorDirtiness + 4),
+        })
+        .where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      let narration = "";
+      let sound = "none";
+      switch (job.id) {
+        case "cashier":
+          narration = "You work a cashier shift: the register beeps happily all shift, cards tap on the card machine, bags rustle, and customers leave smiling. A good, steady shift.";
+          sound = "beep";
+          break;
+        case "shop-assistant":
+          narration = "You work a shop assistant shift at the clothing store: helping shoppers find their sizes-that-aren't-sizes, fetching the colors the talking mirror suggests, and folding everything soft and neat.";
+          sound = "rustle";
+          break;
+        case "truck-driver":
+          sound = "car";
+          narration = args.mode === "auto"
+            ? "Auto: the diesel truck is loaded, the route is set, and you arrive at the delivery destination automatically — the driving happens for you, smooth and safe, and the load is signed for at the other end."
+            : "You climb up into the diesel truck's tall cab, turn the key — that deep diesel rumble — and drive the delivery route yourself, town to town, backing up to the dock like a pro. Delivered and signed for.";
+          break;
+        case "delivery-driver":
+          narration = "You work a delivery shift: load the van, follow the route, and bring packages to door after door — a knock here, a doorbell there, and a lot of happy 'it's here!' from inside houses.";
+          sound = "car";
+          break;
+        case "doctor":
+          narration = "You work a doctor shift at the hospital: listening carefully to every patient, checking hearts and lungs, and sending people home reassured. Tiring, and worth it.";
+          break;
+        case "veterinarian":
+          narration = "You work a veterinarian shift in the hospital pet area: a sneezing cat gets gentle medicine, a dog gets its shots while its person holds its paw, a bunny's ears are checked, and you tell every player plainly when their pet's next shots are due. Nothing critical today — just small animals feeling better.";
+          break;
+        case "nurse":
+          narration = "You work a nurse shift: ward rounds, warm blankets, blood pressures, and calm voices at every bedside. Your patients rest easier because you were there.";
+          break;
+        case "cleaner":
+          narration = "You work a cleaner shift at the hospital: every room scrubbed, every surface shining, everything safe. The whole hospital runs better because of this shift.";
+          break;
+        case "daycare-teacher":
+          narration = "You work a daycare shift: stories with all the voices, songs at cleanup time, warm lunches, and a nap room full of small, even breathing. The little ones adore you.";
+          break;
+        case "janitor":
+          narration = "You work a janitor shift at the hospital: halls mopped to a shine, waiting rooms tidied, every floor safe underfoot. The night staff leave you a thank-you note.";
+          break;
+        case "barista":
+          narration = "You work a barista shift at the café: milk steaming, mochas swirling, and regulars lighting up when you remember their usual. The tips jar rings all shift.";
+          sound = "rustle";
+          break;
+        case "baker":
+          narration = "You work a baker shift: dough rising in the warm dark, croissants folding, and the first trays coming out golden just as the town wakes up. You smell wonderful all day.";
+          break;
+        case "librarian":
+          narration = "You work a librarian shift: checking books in and out, shelving returns, and pressing the perfect recommendation into three different readers' hands. A quiet, satisfying shift.";
+          break;
+        case "bank-teller":
+          narration = "You work a bank teller shift: accounts opened, cards issued, every number read aloud twice so nothing is ever a surprise. Customers leave trusting the bank — and you.";
+          sound = "beep";
+          break;
+        case "food-court-worker":
+          narration = "You work a food court shift at the mall: pretzels twisting, hot chocolate foaming, pizza sliding out of the oven to a lunchtime line. Fast, warm, and friendly.";
+          break;
+        case "music-assistant":
+          narration = "You work a music shop assistant shift: polishing brass until it glows, restringing a guitar, and helping a nervous beginner pick her very first violin.";
+          break;
+        case "city-hall-clerk":
+          narration = "You work a Job Center clerk shift: job postings pinned up, ID cards and driver's licenses issued, records filed, and every resident who came to the desk leaving with exactly what they needed.";
+          break;
+        default:
+          narration = "You work your shift and do it well.";
+      }
+      return {
+        narration: `${narration} Shift over — you earned $${(job.payCents / 100).toFixed(0)}. Your new balance is $${(balance / 100).toFixed(2)}. You're tired and hungry after that; food and rest will fix you up.`,
+        sound,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  finishRestaurantShift: defineAction({
+    description: "Pays out a hands-on restaurant/café serving shift after the player has seated customers, taken orders, cooked, served, and run the card machine in the client sequence.",
+    request: z.object({ ordersServed: z.number().int().min(1).max(12) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const job = jobById(p.currentJob);
+      if (!job || job.id !== "server") {
+        throw new Error("Apply for the Restaurant server job first (Jobs list at home) — then these hands-on shifts are yours.");
+      }
+      const pay = 4000 + args.ordersServed * 500;
+      const balance = p.moneyCents + pay;
+      await db
+        .update(schema.player)
+        .set({ moneyCents: balance, energy: clampNeed(p.energy - 20), hunger: clampNeed(p.hunger - 10) })
+        .where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Serving shift complete! You served ${args.ordersServed} order${args.ordersServed === 1 ? "" : "s"}, the card machine approved every payment, and your tips were generous. You earned $${(pay / 100).toFixed(2)} — wages plus tips. Your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  adoptChild: defineAction({
+    description: "Welcomes a child into the player's family (family is integrated into the city game: daycare, park playdates, and home life).",
+    request: z.object({ name: z.string().trim().min(1).max(30), age: z.number().int().min(0).max(12) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.insert(schema.children).values({ name: args.name, age: args.age });
+      ctx.invalidateQueries();
+      return {
+        narration: `Welcome to the family, ${args.name}! ${args.name} is ${args.age} year${args.age === 1 ? "" : "s"} old and is officially yours — papers signed, hugs exchanged, and a brand-new toothbrush in the bathroom. Little Snowflakes Daycare is on the map for daycare days, and the park is perfect for playdates with friends.`,
+      };
+    },
+  }),
+
+  adoptPet: defineAction({
+    description: "Adopts a pet (cat, dog, bunny, bird, fish, or turtle). Pet-friendly apartments only; the first pet pays the $200 pet deposit, and each pet adds $50 pet rent, charged for the first month at adoption.",
+    request: z.object({
+      kind: z.enum(["cat", "dog", "bird", "fish", "turtle", "bunny"]),
+      name: z.string().trim().min(1).max(30),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.petFriendly !== 1) {
+        throw new Error("Your apartment isn't one of the pet-friendly ones. Use \"View apartments\" at home to find a pet-friendly apartment — some even have a built-in aquarium — and move there first.");
+      }
+      const deposit = p.petDepositPaid === 1 ? 0 : 20000;
+      const firstMonthRent = 5000;
+      const cost = deposit + firstMonthRent;
+      if (cost > p.moneyCents) {
+        throw new Error(`Adopting costs $${(cost / 100).toFixed(2)}${deposit ? " — the $200 pet deposit plus" : " —"} the first month's $50 pet rent — but you only have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      const balance = p.moneyCents - cost;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance, petDepositPaid: 1 }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.pets).values({ kind: args.kind, name: args.name, lastShotsAt: new Date(), nextShotsAt: new Date(Date.now() + SHOTS_EVERY_MS) }),
+      ]);
+      ctx.invalidateQueries();
+      const kindLines: Record<string, string> = {
+        cat: `${args.name} the cat inspects every room, chooses the sunniest spot, and is asleep in it within the hour. Home is officially shared now.`,
+        dog: `${args.name} the dog does three joyful laps of the apartment, tail going like a metronome, then flops at your feet. Walks at the park just got much better.`,
+        bird: `${args.name} the bird whistles a little tune from the new perch, and the apartment sounds more alive already.`,
+        fish: "",
+        turtle: `${args.name} the turtle takes one slow look around the new tank, blinks, and settles in like royalty. In no hurry, ever.`,
+        bunny: `${args.name} the bunny explores the apartment in happy hops — boing, boing — finds the softest corner, and flops down with those long ears spread out. Home is officially shared now.`,
+      };
+      const fishLine = p.hasAquarium === 1
+        ? `${args.name} the fish glides into your big built-in aquarium like it was always home — through the plants, around the little castle, pure grace.`
+        : `${args.name} the fish circles the new tank twice, approves of the plants, and settles in to watch the room from behind the glass.`;
+      const line = args.kind === "fish" ? fishLine : (kindLines[args.kind] ?? "");
+      return {
+        narration: `${line} ${deposit ? "You paid the $200 pet deposit and " : "You paid "}the first month's $50 pet rent — pet rent is $50 a month after that. Your new balance is $${(balance / 100).toFixed(2)}. ${args.name}'s shots are up to date; the next shots are due in 30 days, and the game will tell you when the day comes. If ${args.name} ever gets a minor illness like sneezing, take them to the hospital pet area — the veterinarian there treats sick animals.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  adoptPetFromCuddly: defineAction({
+    description: "Adopts one of the pets waiting at the pet shop (cat, dog, bunny, bird, fish, or turtle) under the name the player chooses. Pet-friendly apartments only; charges the pet's adoption price plus, for the first pet, the $200 pet deposit, and the first month's $50 pet rent. The pet joins the same saved pets list as home adoption.",
+    request: z.object({
+      petId: z.enum(["tabby-kitten", "calm-adult-cat", "maine-coon-cat", "siamese-cat", "persian-cat", "ragdoll-cat", "happy-puppy", "gentle-adult-dog", "labrador-puppy", "golden-retriever", "french-bulldog", "dachshund", "cheerful-budgie", "sweet-cockatiel", "canary", "lovebird", "zebra-finch", "goldfish", "angelfish", "betta-fish", "guppy", "neon-tetra", "cory-catfish", "baby-turtle", "wise-turtle", "floppy-bunny", "tiny-bunny"]),
+      name: z.string().trim().min(1).max(30),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const pet = CUDDLY_PETS.find((c) => c.id === args.petId);
+      if (!pet) throw new Error("That pet isn't at the pet shop right now.");
+      if (p.petFriendly !== 1) {
+        throw new Error("Your apartment isn't one of the pet-friendly ones, so the pet shop can't send a pet home with you yet. Visit the Aurora Heights — leasing office to view pet-friendly apartments — some even have a built-in aquarium — and move first. The pets will wait for you.");
+      }
+      const deposit = p.petDepositPaid === 1 ? 0 : 20000;
+      const firstMonthRent = 5000;
+      const cost = pet.priceCents + deposit + firstMonthRent;
+      if (cost > p.moneyCents) {
+        throw new Error(`Adopting the ${pet.label} costs $${(cost / 100).toFixed(2)} in all — the $${(pet.priceCents / 100).toFixed(2)} adoption price${deposit ? ", the $200 pet deposit," : ""} and the first month's $50 pet rent — but you only have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      const balance = p.moneyCents - cost;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance, petDepositPaid: 1 }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.pets).values({ kind: pet.kind, name: args.name, lastShotsAt: new Date(), nextShotsAt: new Date(Date.now() + SHOTS_EVERY_MS) }),
+      ]);
+      ctx.invalidateQueries();
+      const homeLines: Record<string, string> = {
+        cat: `${args.name} the cat rides home in the carrier, inspects every room, chooses the sunniest spot, and is asleep in it within the hour.`,
+        dog: `${args.name} the dog trots home beside you, tail going like a metronome, does three joyful laps of the apartment, then flops at your feet. Walks at the park just got much better.`,
+        bird: `${args.name} the bird settles onto the perch at home and whistles a little tune. The apartment sounds more alive already.`,
+        fish: p.hasAquarium === 1
+          ? `${args.name} the fish glides into your big built-in aquarium like it was always home — through the plants, around the little castle, pure grace.`
+          : `${args.name} the fish circles the tank twice, approves of the plants, and settles in to watch the room from behind the glass.`,
+        turtle: `${args.name} the turtle takes one slow look around the new habitat, blinks, and settles onto the basking rock like royalty. In no hurry, ever.`,
+        bunny: `${args.name} the bunny rides home, then explores in happy hops — boing, boing — around every room before flopping down in the softest spot, ears spread out like a little rug.`,
+      };
+      const line = homeLines[pet.kind] ?? "";
+      return {
+        narration: `You adopted the ${pet.label} from the pet shop, and named them ${args.name}. ${line} You paid $${(cost / 100).toFixed(2)} in all: the $${(pet.priceCents / 100).toFixed(2)} adoption price${deposit ? ", the $200 pet deposit," : ""} and the first month's $50 pet rent. Pet rent is $50 a month after that. Your new balance is $${(balance / 100).toFixed(2)}. ${args.name} is in your pets list at home now — and the pet shop has the food, beds, bowls, and toys ${args.name} needs, in the shelves below.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  hospitalPetCare: defineAction({
+    description: "Takes one of the player's pets to the hospital pet area: the veterinarian treats a minor illness like sneezing (never anything critical) for $25, or gives shots/vaccinations for $20 when they are due and sets the next due day 30 days out. The game tells the player when shots are due.",
+    request: z.object({
+      petId: z.number().int().positive(),
+      care: z.enum(["treatment", "shots"]),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [pet] = await db.select().from(schema.pets).where(eq(schema.pets.id, args.petId));
+      if (!pet) throw new Error("That pet isn't with you right now.");
+      const health = petHealthFor(pet);
+      if (args.care === "shots" && !health.shotsDue) {
+        return {
+          narration: `The veterinarian in the hospital pet area checks ${pet.name} over and smiles: "${pet.name}'s shots are not due yet. ${health.healthText} No charge today — we'll tell you when the day comes."`,
+          balanceCents: p.moneyCents,
+        };
+      }
+      const feeCents = args.care === "shots" ? 2000 : 2500;
+      if (feeCents > p.moneyCents) {
+        throw new Error(`That costs $${(feeCents / 100).toFixed(2)} at the hospital pet area, but you only have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      const balance = p.moneyCents - feeCents;
+      if (args.care === "shots") {
+        await db.batch([
+          db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+          db.update(schema.pets).set({
+            lastShotsAt: new Date(),
+            nextShotsAt: new Date(Date.now() + SHOTS_EVERY_MS),
+          }).where(eq(schema.pets.id, pet.id)),
+        ]);
+        ctx.invalidateQueries();
+        return {
+          narration: `In the hospital pet area, the veterinarian gives ${pet.name} the ${pet.kind} their shots — quick, gentle, and over before ${pet.name} even decides to mind. Vaccinations done. The next shots are due in 30 days, and the game will tell you when the day comes. You paid $${(feeCents / 100).toFixed(2)}; your new balance is $${(balance / 100).toFixed(2)}.`,
+          balanceCents: balance,
+        };
+      }
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.update(schema.pets).set({ illness: null, lastTreatedAt: new Date() }).where(eq(schema.pets.id, pet.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: health.illness
+          ? `In the hospital pet area, the veterinarian listens to ${pet.name} the ${pet.kind}, who is ${health.illness}. "A minor illness — nothing critical," the veterinarian says, and gives gentle medicine and a warm blanket to rest in. ${pet.name} is already feeling better. You paid $${(feeCents / 100).toFixed(2)}; your new balance is $${(balance / 100).toFixed(2)}. ${health.shotsDue ? `And since you're here: ${pet.name}'s shots are due now — the Get shots button right here will do them.` : ""}`
+          : `In the hospital pet area, the veterinarian gives ${pet.name} the ${pet.kind} a full checkup: ears, heart, tummy, all good. "${pet.name} is healthy today — nothing to treat," the veterinarian says. You paid $${(feeCents / 100).toFixed(2)} for the checkup; your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  viewApartments: defineAction({
+    description: "Lists apartments currently available in the one Marina Coast complex, with full descriptions (tier, floor, size, rent, pet-friendly, built-in aquarium) so players can view before renting.",
+    request: z.object({}),
+    response: z.object({
+      units: z.array(z.object({
+        key: z.string(), tier: z.enum(["basic", "luxury"]), bedrooms: z.number(), bathrooms: z.number(),
+        floor: z.number(), sqft: z.number(), rentCents: z.number(), petFriendly: z.boolean(),
+        hasAquarium: z.boolean(), description: z.string(),
+      })),
+    }),
+    async handler(ctx) {
+      await requirePlayer(ctx);
+      const raw = [
+        { key: "b1", tier: "basic" as const, bedrooms: 1, bathrooms: 1, floor: 1, sqft: 840, petFriendly: false, hasAquarium: false },
+        { key: "b2", tier: "basic" as const, bedrooms: 2, bathrooms: 2, floor: 2, sqft: 960, petFriendly: true, hasAquarium: false },
+        { key: "b3", tier: "basic" as const, bedrooms: 3, bathrooms: 2, floor: 2, sqft: 1080, petFriendly: true, hasAquarium: true },
+        { key: "l1", tier: "luxury" as const, bedrooms: 1, bathrooms: 1, floor: 3, sqft: 1050, petFriendly: false, hasAquarium: false },
+        { key: "l2", tier: "luxury" as const, bedrooms: 2, bathrooms: 2, floor: 4, sqft: 1290, petFriendly: true, hasAquarium: true },
+        { key: "l3", tier: "luxury" as const, bedrooms: 3, bathrooms: 2, floor: 3, sqft: 1440, petFriendly: true, hasAquarium: false },
+      ];
+      return {
+        units: raw.map((u) => ({
+          ...u,
+          rentCents: u.tier === "basic" ? 80000 + (u.bedrooms - 1) * 10000 : 110000 + (u.bedrooms - 1) * 10000,
+          description: apartmentDescriptionFor({
+            apartmentTier: u.tier, apartmentBedrooms: u.bedrooms, apartmentBathrooms: u.bathrooms,
+            apartmentFloor: u.floor, apartmentSqft: u.sqft,
+            rentCents: u.tier === "basic" ? 80000 + (u.bedrooms - 1) * 10000 : 110000 + (u.bedrooms - 1) * 10000,
+            firstMonthFree: 0, petFriendly: u.petFriendly ? 1 : 0, hasAquarium: u.hasAquarium ? 1 : 0,
+          }),
+        })),
+      };
+    },
+  }),
+
+  switchApartment: defineAction({
+    description: "Moves the player into one of the viewed available apartments in the complex, putting down a simple deposit equal to one month's rent.",
+    request: z.object({ unitKey: z.enum(["b1", "b2", "b3", "l1", "l2", "l3"]) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const units: Record<string, { tier: "basic" | "luxury"; bedrooms: number; bathrooms: number; floor: number; sqft: number; petFriendly: number; hasAquarium: number }> = {
+        b1: { tier: "basic", bedrooms: 1, bathrooms: 1, floor: 1, sqft: 840, petFriendly: 0, hasAquarium: 0 },
+        b2: { tier: "basic", bedrooms: 2, bathrooms: 2, floor: 2, sqft: 960, petFriendly: 1, hasAquarium: 0 },
+        b3: { tier: "basic", bedrooms: 3, bathrooms: 2, floor: 2, sqft: 1080, petFriendly: 1, hasAquarium: 1 },
+        l1: { tier: "luxury", bedrooms: 1, bathrooms: 1, floor: 3, sqft: 1050, petFriendly: 0, hasAquarium: 0 },
+        l2: { tier: "luxury", bedrooms: 2, bathrooms: 2, floor: 4, sqft: 1290, petFriendly: 1, hasAquarium: 1 },
+        l3: { tier: "luxury", bedrooms: 3, bathrooms: 2, floor: 3, sqft: 1440, petFriendly: 1, hasAquarium: 0 },
+      };
+      const u = units[args.unitKey];
+      if (!u) throw new Error("That apartment isn't available.");
+      const rentCents = u.tier === "basic" ? 80000 + (u.bedrooms - 1) * 10000 : 110000 + (u.bedrooms - 1) * 10000;
+      // Simple and fun, never complicated: the deposit is exactly one
+      // month's rent, one tap, done.
+      const deposit = rentCents;
+      if (deposit > p.moneyCents) {
+        throw new Error(`Moving in takes a $${(deposit / 100).toFixed(0)} deposit — one month's rent — and you have $${(p.moneyCents / 100).toFixed(2)}. The leasing office is happy to hold the apartment while you earn a little.`);
+      }
+      const balance = p.moneyCents - deposit;
+      await db.update(schema.player).set({
+        apartmentTier: u.tier, apartmentBedrooms: u.bedrooms, apartmentBathrooms: u.bathrooms,
+        apartmentFloor: u.floor, apartmentSqft: u.sqft, rentCents, moneyCents: balance,
+        petFriendly: u.petFriendly, hasAquarium: u.hasAquarium,
+      }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You've moved! You put down the $${(deposit / 100).toFixed(0)} deposit — one month's rent, simple as that — and the leasing office hands you a fresh set of keys plus a key card backup for your new ${u.tier} apartment on floor ${u.floor} — ${u.bedrooms} bedroom${u.bedrooms === 1 ? "" : "s"}, ${u.sqft} square feet, $${(rentCents / 100).toFixed(0)} a month.${u.hasAquarium ? " And yes — the big built-in aquarium is really there, glowing softly in the living room." : ""} Everything you own came with you. Your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  payRent: defineAction({
+    description: "Pays one month of rent at the leasing office (plus $50 pet rent per pet). The first month is free: paying then simply starts the free month and charges nothing.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.firstMonthFree === 1) {
+        await db.update(schema.player).set({ firstMonthFree: 0 }).where(eq(schema.player.id, p.id));
+        ctx.invalidateQueries();
+        return {
+          narration: `Good news from the leasing office: your first month is FREE — that's the house rule for everyone who moves in. This visit just starts your free month; you paid $0. Next month, rent is $${(p.rentCents / 100).toFixed(0)}. Enjoy settling in!`,
+          balanceCents: p.moneyCents,
+        };
+      }
+      const petRows = await db.select().from(schema.pets);
+      const petRent = petRows.length * 5000;
+      const total = p.rentCents + petRent;
+      if (total > p.moneyCents) {
+        throw new Error(`Rent is $${(total / 100).toFixed(2)} this month${petRent ? ` — $${(p.rentCents / 100).toFixed(0)} rent plus $${(petRent / 100).toFixed(0)} pet rent` : ""} — and you have $${(p.moneyCents / 100).toFixed(2)}. The leasing office says: no panic, no penalties in Marina Coast — earn a little and come back.`);
+      }
+      const balance = p.moneyCents - total;
+      await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Rent paid — $${(total / 100).toFixed(2)}${petRent ? `, including $${(petRent / 100).toFixed(0)} pet rent for your ${petRows.length} pet${petRows.length === 1 ? "" : "s"}` : ""}. The leasing office stamps your receipt with a little snowflake. Your new balance is $${(balance / 100).toFixed(2)}. Home sweet home, all square for another month.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  cookMeal: defineAction({
+    description: "Cooks a meal at home from a food item the player bought (groceries in their things at home). The food is used up, hunger is restored, and the meal counts toward the cook-a-meal quest.",
+    request: z.object({ foodItemId: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.foodItemId));
+      if (!item) throw new Error("That food isn't in your things at home anymore.");
+      if (item.category !== "food") throw new Error("That's not food — pick something from your groceries to cook.");
+      await db.batch([
+        db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, item.id)),
+        db.update(schema.player).set({
+          hunger: clampNeed(p.hunger + 50),
+          mealsCooked: p.mealsCooked + 1,
+          knowCooking: p.knowCooking + 1,
+          floorDirtiness: clampNeed(p.floorDirtiness + 3),
+        }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You cook a meal with the ${item.name.toLowerCase()} ${p.apartmentTier === "luxury" ? "in your big kitchen with the marble counters" : "in your kitchen"}: things sizzle, steam curls up smelling wonderful, and you sit down to a real home-cooked meal. You feel properly fed. That's meal number ${p.mealsCooked + 1} you've cooked at home.`,
+        sound: soundForFood(item.name),
+      };
+    },
+  }),
+
+  readBook: defineAction({
+    description: "Reads a book on a topic (history, cooking, science, music, or gardening): teaches the next real fact from that subject the player hasn't learned yet, saves it, and raises that knowledge by one.",
+    request: z.object({
+      topic: z.enum(["history", "cooking", "science", "music", "gardening"]),
+    }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const BOOKS: Record<string, { title: string; authorNote: string; facts: string[] }> = {
+        history: {
+          title: "Turning Points: A History of the World in Small Moments",
+          authorNote: "a sturdy hardcover with maps you can feel out in raised lines",
+          facts: [
+            "In 1969, Apollo 11 landed on the Moon, and Neil Armstrong and Buzz Aldrin walked on its surface while Michael Collins orbited above.",
+            "The Great Wall of China was built and rebuilt over many centuries to guard China's northern border; all its branches together stretch over 13,000 miles.",
+            "In 1440s Germany, Johannes Gutenberg's printing press with movable type made books cheap enough for ordinary people to own for the first time.",
+            "The ancient Olympic Games began in Greece in 776 BC and were held for nearly 12 centuries before being revived in Athens in 1896.",
+            "In 1928, Alexander Fleming noticed a mold killing bacteria in his lab — the accident that led to penicillin, the first widely used antibiotic.",
+          ],
+        },
+        cooking: {
+          title: "The Patient Cook: Technique Before Recipes",
+          authorNote: "a hardcover cookbook with flour still dusted on its spine",
+          facts: [
+            "A hot pan matters: food starts to brown through the Maillard reaction around 285 degrees Fahrenheit, and that browning is where much of a dish's deep flavor comes from.",
+            "Salting pasta water doesn't stop the pasta sticking — stirring in the first minute does. The salt is there to season the pasta from the inside.",
+            "Carryover cooking is real: a roast keeps rising about 5 to 10 degrees after it leaves the oven, which is why resting meat stays juicier.",
+            "Baking powder and baking soda are not twins: soda needs an acid like buttermilk or lemon to rise, while powder carries its own acid and only needs liquid and heat.",
+          ],
+        },
+        science: {
+          title: "The Curious Universe: Science for Wonderers",
+          authorNote: "a hardcover with a raised star chart on the cover",
+          facts: [
+            "Honey never truly spoils: archaeologists have tasted honey from ancient Egyptian tombs over 3,000 years old and found it still edible, because honey holds almost no water for microbes to live in.",
+            "Octopuses have three hearts and blue blood — two hearts pump blood to the gills, and the third pumps it to the body.",
+            "A day on Venus is longer than a year on Venus: Venus rotates so slowly that it spins once in about 243 Earth days but orbits the Sun in about 225.",
+            "Hot water can sometimes freeze faster than cold water — a puzzle called the Mpemba effect, first described in modern times by a Tanzanian schoolboy in 1963.",
+          ],
+        },
+        music: {
+          title: "Listening Deeply: How Music Works",
+          authorNote: "a hardcover with a staff of raised notes across the cover",
+          facts: [
+            "A piano has 88 keys — 52 white and 36 black — and over 200 strings, which together hold tension like a small car hanging from the frame.",
+            "The saxophone is made of brass but belongs to the woodwind family, because its sound comes from a single wooden reed, not the metal.",
+            "Beethoven composed some of his most famous music, including the Ninth Symphony, after he had lost almost all of his hearing.",
+            "In an orchestra, everyone tunes to the oboe's A — its tone is steady and carries clearly through the whole hall.",
+          ],
+        },
+        gardening: {
+          title: "The Year-Round Garden: A Practical Companion",
+          authorNote: "a hardcover that smells faintly of rain and soil",
+          facts: [
+            "Tomatoes and basil are true companions: planted together, basil is said to improve the tomatoes' flavor and help turn away some pests — and they end up together in the kitchen anyway.",
+            "Most vegetables want at least an inch of water a week, and watering deeply in the morning beats a daily sprinkle: deep roots follow deep water.",
+            "Garlic is planted in the fall, not the spring — each clove needs weeks of cold underground before it will split into a full new bulb by summer.",
+            "Earthworms are a gardener's livestock: a single worm can eat its own weight in soil and leaves each day, leaving behind castings that feed plants.",
+          ],
+        },
+      };
+      const book = BOOKS[args.topic];
+      if (!book) throw new Error("That shelf is empty right now.");
+      const learned = await db.select().from(schema.learnedFacts).where(eq(schema.learnedFacts.topic, args.topic));
+      const learnedIds = new Set(learned.map((f) => f.id));
+      const nextIndex = book.facts.findIndex((_, i) => !learnedIds.has(`${args.topic}-${i}`));
+      const col = { history: "knowHistory", cooking: "knowCooking", science: "knowScience", music: "knowMusic", gardening: "knowGardening" }[args.topic] as "knowHistory" | "knowCooking" | "knowScience" | "knowMusic" | "knowGardening";
+      const current = p[col];
+      if (nextIndex === -1) {
+        await db.update(schema.player).set({ [col]: current + 1 }).where(eq(schema.player.id, p.id));
+        ctx.invalidateQueries();
+        return {
+          narration: `You reread your favorite parts of "${book.title}" — ${book.authorNote}. You know every fact in this one already, and rereading still sharpens you: your ${args.topic} knowledge rises to ${current + 1}.`,
+          sound: "book",
+        };
+      }
+      const fact = book.facts[nextIndex] ?? "";
+      await db.batch([
+        db.insert(schema.learnedFacts).values({ id: `${args.topic}-${nextIndex}`, topic: args.topic, text: fact }),
+        db.update(schema.player).set({ [col]: current + 1 }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You settle in with "${book.title}" — ${book.authorNote}. Here's something you learn: ${fact} Your ${args.topic} knowledge rises to ${current + 1}, and the fact is saved in Your life, under Your knowledge.`,
+        sound: "book",
+      };
+    },
+  }),
+
+  experimentCook: defineAction({
+    description: "Cooking freedom: mixes 2 to 4 owned grocery ingredients freely. Known combinations discover brand-new dishes (saved forever, cooking knowledge up); unknown ones produce a fun experiment. The ingredients are used up either way.",
+    request: z.object({ ingredientIds: z.array(z.number().int().positive()).min(2).max(4) }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const ids = [...new Set(args.ingredientIds)];
+      if (ids.length < 2) throw new Error("Pick at least two ingredients to experiment with.");
+      const items: (typeof schema.wardrobeItems.$inferSelect)[] = [];
+      for (const id of ids) {
+        const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, id));
+        if (!item) throw new Error("One of those ingredients isn't in your kitchen anymore.");
+        if (item.category !== "food") throw new Error("Only food can go in the experiment pan.");
+        items.push(item);
+      }
+      const names = items.map((i) => i.name.toLowerCase());
+      const has = (...words: string[]) => words.some((w) => names.some((n) => n.includes(w)));
+      const DISCOVERIES: { dish: string; needs: string[][]; praise: string }[] = [
+        { dish: "Fluffy cheese omelette", needs: [["egg"], ["cheese", "cheddar"]], praise: "the eggs puff up golden around melting cheese" },
+        { dish: "Grilled cheese sandwich", needs: [["bread"], ["cheese", "cheddar"]], praise: "the bread toasts buttery-gold and the cheese pulls in long strings" },
+        { dish: "Cheesy quesadilla", needs: [["tortilla"], ["cheese", "cheddar"]], praise: "the tortilla crisps at the edges around a molten cheese middle" },
+        { dish: "Bacon and egg breakfast plate", needs: [["bacon"], ["egg"]], praise: "crisp bacon beside eggs with just-set yolks — a diner classic, made by you" },
+        { dish: "Banana oat smoothie bowl", needs: [["banana"], ["yogurt", "milk"]], praise: "thick, cold, and creamy, with banana sweetness all through it" },
+        { dish: "Garden salad with lemon", needs: [["lettuce", "tomato"], ["lemon"]], praise: "crunchy, bright, and fresh — the lemon wakes everything up" },
+        { dish: "Buttered corn and carrot medley", needs: [["corn"], ["carrot"], ["butter"]], praise: "sweet corn and carrots glossed in butter, simple and perfect" },
+        { dish: "Chicken stir-fry", needs: [["chicken"], ["pepper", "broccoli", "beans"]], praise: "the chicken sears, the vegetables stay bright and crisp, and the pan sauce glistens" },
+        { dish: "Hearty beef and potato skillet", needs: [["beef"], ["potato"]], praise: "browned beef and crispy-edged potatoes — pure comfort in one pan" },
+        { dish: "Strawberry yogurt parfait", needs: [["strawberr"], ["yogurt"]], praise: "layers of tangy yogurt and sweet strawberries, prettier than it has any right to be" },
+        { dish: "Avocado toast with egg", needs: [["avocado"], ["bread"], ["egg"]], praise: "creamy avocado on toast with a jammy egg on top — café food, from your own stove" },
+        { dish: "Salmon with lemon and broccoli", needs: [["salmon"], ["lemon"], ["broccoli"]], praise: "the salmon flakes at a touch, the lemon cuts the richness, and the broccoli stays green and proud" },
+        { dish: "Torta de frijoles refritos — refried bean torta", needs: [["bolillo", "telera", "bread"], ["refried beans"]], praise: "the bolillo toasts crisp, the refried beans fry and spread thick and savory — a proper torta, made by you" },
+        { dish: "Torta de jamón — ham torta", needs: [["bolillo", "telera", "bread"], ["ham"]], praise: "warm bread, salty ham, and everything a torta should be" },
+        { dish: "Huevos a la mexicana", needs: [["egg"], ["tomato", "onion", "jalapeño"]], praise: "the eggs scramble soft with tomato, onion, and a little kick — breakfast that smells like home" },
+        { dish: "Cheesy pasta bake", needs: [["pasta", "penne", "macaroni", "spaghetti"], ["cheese", "cheddar", "mozzarella"]], praise: "the pasta water bubbles, the cheese melts over everything, and dinner is suddenly a celebration" },
+        { dish: "Fruit cocktail jello cup", needs: [["jello", "gelatin"], ["fruit cocktail"]], praise: "cut-up jello, fruit cocktail, chopped nuts if you have them, and condensed milk over the top — sweet, wobbly, perfect" },
+        { dish: "Hot chocolate with marshmallows", needs: [["hot chocolate", "cocoa"], ["marshmallow", "milk"]], praise: "rich cocoa with marshmallows melting on top — a hug in a mug" },
+        { dish: "Banana bread", needs: [["banana"], ["flour"]], praise: "the batter whisks together and the loaf bakes up sweet and golden" },
+        { dish: "Cinnamon sugar churro bites", needs: [["flour"], ["cinnamon", "sugar"]], praise: "crisp little bites rolled in cinnamon sugar, warm from the pan" },
+      ];
+      const found = DISCOVERIES.find((d) => d.needs.every((group) => has(...group)));
+      const ingredientList = items.map((i) => i.name.toLowerCase()).join(", ");
+      const statements: BatchItem<"sqlite">[] = items.map((i) => db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, i.id)));
+      if (found) {
+        const [already] = await db.select().from(schema.discoveredRecipes).where(eq(schema.discoveredRecipes.name, found.dish));
+        statements.push(db.update(schema.player).set({
+          hunger: clampNeed(p.hunger + 55),
+          mealsCooked: p.mealsCooked + 1,
+          knowCooking: p.knowCooking + (already ? 1 : 2),
+          floorDirtiness: clampNeed(p.floorDirtiness + 3),
+        }).where(eq(schema.player.id, p.id)));
+        if (!already) {
+          statements.push(db.insert(schema.discoveredRecipes).values({ name: found.dish, ingredients: ingredientList }));
+        }
+        const [first, ...rest] = statements;
+        if (first) await db.batch([first, ...rest]);
+        ctx.invalidateQueries();
+        return {
+          narration: already
+            ? `You make your discovered dish again — ${found.dish}: ${found.praise}. Your cooking knowledge rises to ${p.knowCooking + 1}.`
+            : `NEW DISH DISCOVERED! You mixed ${ingredientList} — and invented ${found.dish}: ${found.praise}. The recipe is saved in Your life, under Your knowledge, forever. Your cooking knowledge rises to ${p.knowCooking + 2}. Now eat up — you earned it.`,
+          sound: soundForFood(found.dish + " " + ingredientList),
+        };
+      }
+      statements.push(db.update(schema.player).set({
+        hunger: clampNeed(p.hunger + 30),
+        mealsCooked: p.mealsCooked + 1,
+        knowCooking: p.knowCooking + 1,
+        floorDirtiness: clampNeed(p.floorDirtiness + 3),
+      }).where(eq(schema.player.id, p.id)));
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      const flops = [
+        "an honest experiment: edible, surprising, and absolutely never to be spoken of again",
+        "something the cookbook authors never imagined — possibly for good reason, but you eat it proudly anyway",
+        "a brave new flavor combination that future generations may or may not thank you for",
+      ];
+      const flop = flops[(names.join("").length + p.mealsCooked) % flops.length] ?? flops[0];
+      return {
+        narration: `You mix ${ingredientList} with a free hand and produce ${flop}. No new dish this time — but every experiment teaches a cook something, and your cooking knowledge rises to ${p.knowCooking + 1}. Try another combination: eggs and cheese, bread and cheese, chicken and vegetables… the stove is yours.`,
+        sound: "sizzle",
+      };
+    },
+  }),
+
+  cleanHome: defineAction({
+    description: "Cleans part of the apartment (tile floors, shower, or bathroom) using cleaning supplies bought at the grocery store. Floors go back to spotless, with the sweeping recording.",
+    request: z.object({ area: z.enum(["floors", "shower", "bathroom"]) }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const wardrobe = await db.select().from(schema.wardrobeItems);
+      const supply = wardrobe.find((w) => w.category === "supply" && /clean|soap|detergent|spray/i.test(w.name));
+      if (!supply) {
+        throw new Error("You need cleaning supplies first — the grocery store sells floor cleaner, shower cleaner, bathroom cleaner, and dish soap on the cleaning aisle.");
+      }
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      let narration = "";
+      if (args.area === "floors") {
+        updates.floorDirtiness = 0;
+        narration = `You mop the tile floors with the ${supply.name.toLowerCase()} until they shine — no carpet anywhere, just clean, cool tile from the front door to the balcony door. Spotless.`;
+      } else if (args.area === "shower") {
+        updates.floorDirtiness = clampNeed(p.floorDirtiness - 10);
+        narration = `You scrub the shower with the ${supply.name.toLowerCase()}: the waterfall head sparkles, the glass gleams, and the whole bathroom smells fresh.`;
+      } else {
+        updates.floorDirtiness = clampNeed(p.floorDirtiness - 10);
+        updates.hygiene = clampNeed(p.hygiene + 3);
+        narration = `You clean the bathroom with the ${supply.name.toLowerCase()}: both of the double sinks gleam, the mirror is streak-free, and everything smells like clean.`;
+      }
+      await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration, sound: args.area === "floors" ? "sweeping" : "sink-rinse" };
+    },
+  }),
+
+  doLaundry: defineAction({
+    description: "Washes the dirty clothes waiting in the laundry basket. Needs a bought laundry basket; luxury apartments wash free in-unit, basic apartments use the shared laundromat at $10 a load.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      void args;
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.dirtyClothes <= 0) throw new Error("Your laundry basket is empty — nothing to wash. Clothes land in the basket when you shower or change outfits.");
+      const wardrobe = await db.select().from(schema.wardrobeItems);
+      const basket = wardrobe.find((w) => w.name.toLowerCase().includes("laundry basket"));
+      if (!basket) {
+        throw new Error("You need a laundry basket first — the grocery store and the furniture store sell rolling baskets and carry baskets. Your dirty clothes need somewhere to live.");
+      }
+      const luxury = p.apartmentTier === "luxury";
+      const fee = luxury ? 0 : 1000;
+      if (fee > p.moneyCents) throw new Error("The shared laundromat is $10 a load and you're short — earn a little first, then wash.");
+      const balance = p.moneyCents - fee;
+      await db.update(schema.player).set({ dirtyClothes: 0, moneyCents: balance }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: luxury
+          ? `You load your ${basket.name.toLowerCase()} into your in-unit washer — one of the luxury perks — add detergent, and let it hum and slosh through a full wash. Everything comes out warm, clean, and folded. Basket empty, wardrobe happy.`
+          : `You roll your ${basket.name.toLowerCase()} down to the shared laundromat in the complex, feed in $10, and wash the whole load — hum, slosh, spin. Everything comes out warm and clean. Basket empty, wardrobe happy.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  hostVisitor: defineAction({
+    description: "Hosts a visitor at home in real time: invite them over (doorbell), serve them food the player has at home, or just hang out. A roommate joins in when one lives there.",
+    request: z.object({
+      mode: z.enum(["invite", "serve", "hangout"]),
+      foodItemId: z.number().int().positive().optional(),
+    }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const roommateBit = p.roommateName ? ` ${p.roommateName}, your roommate, joins you both.` : "";
+      if (args.mode === "invite") {
+        return { narration: `Knock, knock, knock! Your friend Maya is at the door — you invited her over and here she is, stamping snow off her boots and hugging you hello.${roommateBit} She's in, the door is closed against the cold, and the apartment is full of company.`, sound: "knocking" };
+      }
+      if (args.mode === "hangout") {
+        return { narration: `You and Maya hang out at your place: music low, hot drinks in hand, talking about everything and nothing while the clock ticks in the corner.${roommateBit} Real company, in real time, right at home.`, sound: "none" };
+      }
+      if (!args.foodItemId) throw new Error("Pick a food from your things at home to serve.");
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.foodItemId));
+      if (!item || item.category !== "food") throw new Error("That food isn't in your things at home anymore.");
+      await db.batch([
+        db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, item.id)),
+        db.update(schema.player).set({ hunger: clampNeed(p.hunger + 15) }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You serve Maya the ${item.name.toLowerCase()} you had at home, on your good plates, and you share it at the table.${roommateBit} She pronounces it delicious and asks for your secret, which is: a home that always has something good in it.`,
+        sound: soundForFood(item.name),
+      };
+    },
+  }),
+
+  inviteRoommate: defineAction({
+    description: "Invites a roommate to move into the player's apartment and live there with them.",
+    request: z.object({ name: z.string().trim().min(1).max(30) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.player).set({ roommateName: args.name }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `${args.name} has moved in as your roommate! Their boxes are stacked by the door, their mug is in the cupboard, and the apartment has that good lived-with feeling. Rent conversations are between you two — the game won't meddle.`,
+      };
+    },
+  }),
+  getBakeryState: defineAction({
+    description: "Returns the bakery back-room supply stock (big starting stock, low and out flags), the special-order book (pending, ready, and delivered orders), and the Prep batches boxed for the display case or the back room.",
+    request: z.object({}),
+    response: z.object({
+      supplies: z.array(z.object({ key: z.string(), label: z.string(), units: z.number(), low: z.boolean(), out: z.boolean() })),
+      orders: z.array(z.object({ id: z.number(), customerName: z.string(), description: z.string(), priceCents: z.number(), status: z.enum(["pending", "ready", "delivered"]) })),
+      prepBatches: z.array(z.object({ id: z.number(), itemName: z.string(), amount: z.number(), decoration: z.string(), destination: z.enum(["display", "back"]) })),
+    }),
+    async handler(ctx) {
+      await requirePlayer(ctx);
+      const supplies = await ensureBakerySupplies(ctx);
+      const db = ctx.db<typeof schema>();
+      const orders = await db.select().from(schema.bakeryOrders).orderBy(asc(schema.bakeryOrders.id));
+      const prepBatches = await db.select().from(schema.bakeryPrepBatches).orderBy(asc(schema.bakeryPrepBatches.id));
+      return {
+        supplies,
+        orders: orders.map((o) => ({ id: o.id, customerName: o.customerName, description: o.description, priceCents: o.priceCents, status: o.status })),
+        prepBatches: prepBatches.map((b) => ({ id: b.id, itemName: b.itemName, amount: b.amount, decoration: b.decoration, destination: b.destination })),
+      };
+    },
+  }),
+
+  useBakerySupplies: defineAction({
+    description: "Uses bakery back-room supplies for prepping or baking (manual or automatic). Fails with the out-of-stock sign wording if a supply is out; warns when stock runs low.",
+    request: z.object({ keys: z.array(z.string().min(1).max(40)).min(1).max(12) }),
+    response: z.object({ narration: z.string(), supplies: z.array(z.object({ key: z.string(), label: z.string(), units: z.number(), low: z.boolean(), out: z.boolean() })) }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const before = await ensureBakerySupplies(ctx);
+      const byKey = new Map(before.map((s) => [s.key, s]));
+      for (const key of args.keys) {
+        const s = byKey.get(key);
+        if (!s) throw new Error(`The bakery does not stock ${key}.`);
+        if (s.units <= 0) throw new Error(`We are out of ${s.label}. You should probably go buy more at Bulk Supplies — bulk supplies store.`);
+      }
+      const statements: BatchItem<"sqlite">[] = args.keys.map((key) => {
+        const s = byKey.get(key);
+        return db.update(schema.bakerySupplies).set({ units: Math.max(0, (s?.units ?? 0) - 1) }).where(eq(schema.bakerySupplies.key, key));
+      });
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      const supplies = await ensureBakerySupplies(ctx);
+      const warnings = supplies
+        .filter((s) => args.keys.includes(s.key) && (s.low || s.out))
+        .map((s) => s.out ? `We are out of ${s.label}.` : `${s.label} is running low — you should probably go buy more at Bulk Supplies — bulk supplies store.`);
+      return {
+        narration: warnings.length > 0 ? warnings.join(" ") : "Supplies used from the bakery back room. The shelves are still well stocked.",
+        supplies,
+      };
+    },
+  }),
+
+  placeBakeryOrder: defineAction({
+    description: "Writes a special order in the bakery order book (anything: a dozen cupcakes, ten pies, a wedding cake with design, frosting, sprinkles, and message). Ready the next day after prep in the back.",
+    request: z.object({
+      customerName: z.string().trim().min(1).max(40),
+      description: z.string().trim().min(1).max(300),
+      priceCents: z.number().int().min(0).max(1000000),
+    }),
+    response: z.object({ narration: z.string(), orderId: z.number() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.insert(schema.bakeryOrders).values({
+        customerName: args.customerName,
+        description: args.description,
+        priceCents: args.priceCents,
+        status: "pending",
+      }).returning({ id: schema.bakeryOrders.id });
+      ctx.invalidateQueries();
+      return {
+        narration: `Written in the order book: ${args.customerName} ordered ${args.description}, $${(args.priceCents / 100).toFixed(2)}. Prep it in the back at the end of the day and it will be ready the next day, when ${args.customerName} comes in for it.`,
+        orderId: row?.id ?? 0,
+      };
+    },
+  }),
+
+  prepareBakeryOrder: defineAction({
+    description: "Preps a special order in the bakery back room, using supplies, so it is ready for the customer the next day.",
+    request: z.object({ orderId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [order] = await db.select().from(schema.bakeryOrders).where(eq(schema.bakeryOrders.id, args.orderId));
+      if (!order) throw new Error("That order is not in the order book.");
+      if (order.status !== "pending") throw new Error(`${order.customerName}'s order is already ${order.status}.`);
+      const supplies = await ensureBakerySupplies(ctx);
+      const needed = ["flour", "sugar", "butter", "eggs", "cake-boxes"];
+      for (const key of needed) {
+        const s = supplies.find((x) => x.key === key);
+        if (!s || s.units <= 0) throw new Error(`We are out of ${s?.label ?? key}. You should probably go buy more at Bulk Supplies — bulk supplies store, then prep this order.`);
+      }
+      const statements: BatchItem<"sqlite">[] = needed.map((key) => {
+        const s = supplies.find((x) => x.key === key);
+        return db.update(schema.bakerySupplies).set({ units: Math.max(0, (s?.units ?? 0) - 1) }).where(eq(schema.bakerySupplies.key, key));
+      });
+      statements.push(db.update(schema.bakeryOrders).set({ status: "ready" }).where(eq(schema.bakeryOrders.id, order.id)));
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You prep ${order.customerName}'s order in the back — ${order.description} — measure, mix, bake, frost, and pack it carefully in a cardboard box. It is ready and waiting for ${order.customerName} the next day.`,
+      };
+    },
+  }),
+
+  deliverBakeryOrder: defineAction({
+    description: "Hands a ready special order to the customer who came in for it and takes their payment; the player earns a tip on top of shift pay.",
+    request: z.object({ orderId: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [order] = await db.select().from(schema.bakeryOrders).where(eq(schema.bakeryOrders.id, args.orderId));
+      if (!order) throw new Error("That order is not in the order book.");
+      if (order.status === "pending") throw new Error(`${order.customerName}'s order still needs prepping in the back before it can be handed over.`);
+      if (order.status === "delivered") throw new Error(`${order.customerName} already picked that order up.`);
+      const tip = Math.round(order.priceCents * 0.15);
+      const balance = p.moneyCents + tip;
+      await db.batch([
+        db.update(schema.bakeryOrders).set({ status: "delivered" }).where(eq(schema.bakeryOrders.id, order.id)),
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You get ${order.customerName}'s order from the back and hand it over — ${order.description}. ${order.customerName} pays $${(order.priceCents / 100).toFixed(2)} and leaves you a $${(tip / 100).toFixed(2)} tip. Your balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  saveBakeryPrepBatch: defineAction({
+    description: "Saves a finished bakery Prep batch — what was made, how many, how it was decorated — boxed either for the display case or in the back room for a next-day order.",
+    request: z.object({
+      itemName: z.string().trim().min(1).max(60),
+      amount: z.number().int().min(1).max(200),
+      decoration: z.string().trim().min(1).max(80),
+      destination: z.enum(["display", "back"]),
+    }),
+    response: z.object({ narration: z.string(), batchId: z.number() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.insert(schema.bakeryPrepBatches).values({
+        itemName: args.itemName,
+        amount: args.amount,
+        decoration: args.decoration,
+        destination: args.destination,
+      }).returning({ id: schema.bakeryPrepBatches.id });
+      ctx.invalidateQueries();
+      return {
+        narration: args.destination === "display"
+          ? `Boxed up and on display: ${args.amount} ${args.itemName}, ${args.decoration}, in the display case where customers can see them.`
+          : `Boxed up and put in the back: ${args.amount} ${args.itemName}, ${args.decoration}, safe in the back room for tomorrow's order.`,
+        batchId: row?.id ?? 0,
+      };
+    },
+  }),
+
+  finishPetShopShift: defineAction({
+    description: "Pays out a hands-on shift at the pet shop: $12.00 for every animal area cleaned step by step (cat, dog, bunny, bird, and turtle areas, and the fish tanks and aquarium with the filter).",
+    request: z.object({ areasCleaned: z.number().int().min(1).max(6) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), payCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const job = jobById(p.currentJob);
+      if (!job || job.id !== "pet-shop-worker") {
+        throw new Error("Apply for the Pet shop worker job first — at the pet shop, the Jobs list at home, or the Job Center job board — then these hands-on shifts are yours.");
+      }
+      const pay = args.areasCleaned * 1200;
+      const balance = p.moneyCents + pay;
+      await db.update(schema.player).set({ moneyCents: balance, energy: clampNeed(p.energy - 15), hunger: clampNeed(p.hunger - 10) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Pet shop shift complete! You cleaned ${args.areasCleaned} area${args.areasCleaned === 1 ? "" : "s"} at the pet shop, step by step. the pet shop pays $12.00 for every area you finish, so you earned $${(pay / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. The animals are clean, comfortable, and very pleased with you.`,
+        balanceCents: balance,
+        payCents: pay,
+      };
+    },
+  }),
+
+  completeBakerySale: defineAction({
+    description: "Completes one bakery counter customer: the server adds up every bagged tray item plus the drink itself, so the rung-up total is always the real sum, then takes cash or card with automatic money and change and pays the player a tip.",
+    request: z.object({
+      customerName: z.string().trim().min(1).max(40),
+      items: z.array(z.object({ name: z.string().trim().min(1).max(80), priceCents: z.number().int().min(0).max(100000) })).min(1).max(12),
+      drinkName: z.string().trim().min(1).max(160),
+      drinkPriceCents: z.number().int().min(0).max(100000),
+      payMethod: z.enum(["cash", "card"]),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), tipCents: z.number(), totalCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      // The total is computed HERE from the item list — every bagged
+      // pastry plus the drink — never trusted from a single number, so
+      // a multi-item tray can never ring up as just the drink.
+      const totalCents = args.items.reduce((sum, item) => sum + item.priceCents, 0) + args.drinkPriceCents;
+      const tip = Math.max(50, Math.round(totalCents * 0.15));
+      const balance = p.moneyCents + totalCents + tip;
+      await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      const itemList = args.items.map((item) => `the ${item.name}, $${(item.priceCents / 100).toFixed(2)}`).join("; ");
+      return {
+        narration: `${args.customerName} pays $${(totalCents / 100).toFixed(2)} by ${args.payMethod} — ${itemList}; and the ${args.drinkName}, $${(args.drinkPriceCents / 100).toFixed(2)}. That is every bagged item plus the drink, added up exact. The money and change are counted automatically, exact to the penny, and ${args.customerName} leaves you a $${(tip / 100).toFixed(2)} tip. Your balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+        tipCents: tip,
+        totalCents,
+      };
+    },
+  }),
+
+  finishBakeryShift: defineAction({
+    description: "Pays out a hands-on bakery shift at $20.00 for every two customers served ($10.00 a customer), for a baker or server.",
+    request: z.object({ customersServed: z.number().int().min(1).max(20) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), payCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const job = jobById(p.currentJob);
+      if (!job || (job.id !== "baker" && job.id !== "server")) {
+        throw new Error("Apply for the Baker job (or Restaurant server) first — then bakery counter shifts are yours.");
+      }
+      // Bakery counter pay (Selena, Dec 2026): $20.00 for every two
+      // customers served — $10.00 a customer, counted per customer so
+      // a part-group still pays its share (2 customers = $20.00).
+      const pay = args.customersServed * 1000;
+      const balance = p.moneyCents + pay;
+      await db.update(schema.player).set({ moneyCents: balance, energy: clampNeed(p.energy - 15), hunger: clampNeed(p.hunger - 10) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Bakery shift complete! You served ${args.customersServed} customer${args.customersServed === 1 ? "" : "s"} at the counter — trays bagged, drinks poured, cake orders taken, the shop bell ringing all shift. The bakery pays $20.00 for every two customers, so you earned $${(pay / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+        payCents: pay,
+      };
+    },
+  }),
+
+  equipItem: defineAction({
+    description: "Equips or unequips one owned item from the clothing closet or materials closet. More than one item can be equipped at the same time.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), equipped: z.boolean() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.id));
+      if (!item) throw new Error("That item is not in your closets.");
+      const next = item.equipped === 1 ? 0 : 1;
+      await db.update(schema.wardrobeItems).set({ equipped: next }).where(eq(schema.wardrobeItems.id, item.id));
+      const label = item.color ? `${item.color} ${item.name.toLowerCase()}` : item.name.toLowerCase();
+      ctx.invalidateQueries();
+      return {
+        narration: next === 1
+          ? `Equipped: the ${label}. You can equip more than one thing at a time — keep going through your closet and equip whatever you need.`
+          : `Unequipped: the ${label} goes back in the closet.`,
+        equipped: next === 1,
+      };
+    },
+  }),
+
+  buySeaCreature: defineAction({
+    description: "Buys one sea creature at the Sea Shop, either to put in the home tank or to take to the kitchen to cook. Creatures that cannot go in a tank say so plainly.",
+    request: z.object({
+      speciesId: z.string().trim().min(1).max(60),
+      destination: z.enum(["tank", "cook"]),
+    }),
+    response: z.object({ narration: z.string(), ok: z.boolean() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const sp = seaSpeciesById(args.speciesId);
+      if (!sp) throw new Error("The Sea Shop doesn't have that creature.");
+      if (args.destination === "tank" && !sp.canTank) {
+        return {
+          ok: false,
+          narration: `Can't put in tank: the ${sp.label} can't go in your tank. ${sp.detail} You can buy it to cook instead${sp.canCook ? " — use the Buy to cook button" : ", or leave it here at the Sea Shop"}.`,
+        };
+      }
+      if (args.destination === "cook" && !sp.canCook) {
+        return {
+          ok: false,
+          narration: `You can't cook the ${sp.label} — that one is for the tank, not the kitchen. Use the Buy for my tank button instead.`,
+        };
+      }
+      if (args.destination === "tank") {
+        const inTank = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.location, "tank"));
+        if (inTank.length >= tankCapacity(p)) {
+          return {
+            ok: false,
+            narration: `Can't put in tank: your tank is full — ${inTank.length} creatures is all it holds. You can buy the ${sp.label} to cook instead, or make room first by selling or cooking something.`,
+          };
+        }
+      }
+      if (p.moneyCents < sp.priceCents) {
+        throw new Error(`The ${sp.label} costs $${(sp.priceCents / 100).toFixed(2)}, and you have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: p.moneyCents - sp.priceCents }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.seaCreatures).values({
+          species: sp.id, label: sp.label, rarity: sp.rarity, size: sp.size,
+          location: args.destination === "tank" ? "tank" : "kitchen",
+          source: "bought at the Sea Shop",
+          sellPriceCents: sp.sellPriceCents,
+          canTank: sp.canTank ? 1 : 0, canCook: sp.canCook ? 1 : 0,
+          breedable: sp.breedable ? 1 : 0,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        ok: true,
+        narration: args.destination === "tank"
+          ? `You buy the ${sp.label} for $${(sp.priceCents / 100).toFixed(2)} and it goes straight into your home aquarium, exploring its new water. ${sp.breedable ? "It can breed if it has a partner of the same kind in the tank." : ""}`
+          : `You buy the ${sp.label} for $${(sp.priceCents / 100).toFixed(2)} to cook. It waits in your kitchen — cook it from your aquarium and kitchen list at home whenever you're ready.`,
+      };
+    },
+  }),
+
+  sellSeaCreature: defineAction({
+    description: "Sells one sea creature to the Sea Shop for its sell price. Rare catches sell for a lot.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.id, args.id));
+      if (!row || row.location === "sold" || row.location === "cooked") throw new Error("That creature is not yours to sell anymore.");
+      const balance = p.moneyCents + row.sellPriceCents;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.update(schema.seaCreatures).set({ location: "sold" }).where(eq(schema.seaCreatures.id, row.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `The Sea Shop buys your ${row.label} (${row.rarity}) for $${(row.sellPriceCents / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  moveSeaCreature: defineAction({
+    description: "Moves one sea creature between the catch basket, the home tank, and the kitchen. Says plainly when a creature can't put in tank.",
+    request: z.object({
+      id: z.number().int().positive(),
+      destination: z.enum(["tank", "kitchen"]),
+    }),
+    response: z.object({ narration: z.string(), ok: z.boolean() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.id, args.id));
+      if (!row || row.location === "sold" || row.location === "cooked") throw new Error("That creature is not here anymore.");
+      if (args.destination === "tank") {
+        if (row.canTank !== 1) {
+          return { ok: false, narration: `Can't put in tank: the ${row.label} can't go in your tank. You can take it to the kitchen to cook instead${row.canCook === 1 ? "" : ", or sell it at the Sea Shop"}.` };
+        }
+        const inTank = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.location, "tank"));
+        if (row.location !== "tank" && inTank.length >= tankCapacity(p)) {
+          return { ok: false, narration: `Can't put in tank: your tank is full at ${inTank.length} creatures. Cook or sell something first, or work toward a Marina Bay house with the massive outside aquarium.` };
+        }
+      }
+      if (args.destination === "kitchen" && row.canCook !== 1) {
+        return { ok: false, narration: `You can't cook the ${row.label} — that one belongs in the tank or back at the Sea Shop.` };
+      }
+      await db.update(schema.seaCreatures).set({ location: args.destination }).where(eq(schema.seaCreatures.id, row.id));
+      ctx.invalidateQueries();
+      return {
+        ok: true,
+        narration: args.destination === "tank"
+          ? `The ${row.label} goes into your home aquarium and settles into the water.`
+          : `You take the ${row.label} out to the kitchen, ready to cook.`,
+      };
+    },
+  }),
+
+  cookSeaCreature: defineAction({
+    description: "Cooks one sea creature waiting in the kitchen and eats it, satisfying hunger.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.id, args.id));
+      if (!row || row.location !== "kitchen") throw new Error("That creature is not waiting in your kitchen. Take it out to cook first.");
+      if (row.canCook !== 1) throw new Error(`You can't cook the ${row.label}.`);
+      await db.batch([
+        db.update(schema.seaCreatures).set({ location: "cooked" }).where(eq(schema.seaCreatures.id, row.id)),
+        db.update(schema.player).set({
+          hunger: clampNeed(p.hunger + 30),
+          mealsCooked: p.mealsCooked + 1,
+          knowCooking: p.knowCooking + 1,
+        }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You cook the ${row.label} in your kitchen — sizzling in the pan with butter and a squeeze of lemon — and eat it hot and fresh. Delicious, and your cooking knowledge grows.`,
+        sound: "sizzle",
+      };
+    },
+  }),
+
+  breedAllSeaCreatures: defineAction({
+    description: "Breeds every eligible pair in the home aquarium at once. Babies are added to the tank and every pairing is written in the breeding journal.",
+    request: z.object({}),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const inTank = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.location, "tank"));
+      const bySpecies = new Map<string, typeof inTank>();
+      for (const row of inTank) {
+        if (row.breedable !== 1) continue;
+        const list = bySpecies.get(row.species) ?? [];
+        list.push(row);
+        bySpecies.set(row.species, list);
+      }
+      const capacity = tankCapacity(p);
+      const room = Math.max(0, capacity - inTank.length);
+      if (room === 0) {
+        return { narration: `Your tank is full at ${inTank.length} creatures, so there is no room for babies right now. Sell or cook a few, or work toward the massive house aquarium.` };
+      }
+      const statements: BatchItem<"sqlite">[] = [];
+      const lines: string[] = [];
+      let babiesTotal = 0;
+      for (const [species, rows] of bySpecies.entries()) {
+        const pairs = Math.floor(rows.length / 2);
+        if (pairs === 0) continue;
+        const sp = seaSpeciesById(species);
+        if (!sp) continue;
+        let babies = 0;
+        for (let i = 0; i < pairs; i++) {
+          babies += species === "shrimp" ? 4 + Math.floor(Math.random() * 7)
+            : species === "snail" ? 3 + Math.floor(Math.random() * 6)
+            : 3 + Math.floor(Math.random() * 5);
+        }
+        babies = Math.min(babies, room - babiesTotal);
+        if (babies <= 0) break;
+        babiesTotal += babies;
+        for (let i = 0; i < babies; i++) {
+          statements.push(db.insert(schema.seaCreatures).values({
+            species: sp.id, label: `baby ${sp.label}`, rarity: sp.rarity, size: sp.size,
+            location: "tank", source: "bred in your aquarium",
+            sellPriceCents: Math.max(100, Math.round(sp.sellPriceCents * 0.7)),
+            canTank: sp.canTank ? 1 : 0, canCook: sp.canCook ? 1 : 0,
+            breedable: sp.breedable ? 1 : 0,
+          }));
+        }
+        const note = `${pairs} pair${pairs === 1 ? "" : "s"} of ${sp.label} made ${babies} babies.`;
+        statements.push(db.insert(schema.breedingJournal).values({
+          species: sp.id, label: sp.label, babies, note,
+        }));
+        lines.push(note);
+      }
+      if (babiesTotal === 0) {
+        return { narration: "No eligible pairs in the tank yet. Breeding needs two of the same kind that can breed — shrimp, little fish, snails, clownfish, seahorses, and a few more. Your starter pairs are already in the tank." };
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      return {
+        narration: `Breed all! ${lines.join(" ")} That is ${babiesTotal} new babies in your aquarium, all written down in your breeding journal. Keep them, cook some when they grow, or sell them at the Sea Shop.`,
+      };
+    },
+  }),
+
+  careForAquarium: defineAction({
+    description: "Care for all: feeds every creature in the home aquarium and fixes what the tank needs — filters, water, and cleaning.",
+    request: z.object({}),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const inTank = await db.select().from(schema.seaCreatures).where(eq(schema.seaCreatures.location, "tank"));
+      await db.update(schema.player).set({ energy: clampNeed(p.energy - 3) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      const where = p.homeKind === "house" && p.houseHasAquarium === 1
+        ? "your massive outside aquarium"
+        : "your outside aquarium";
+      return {
+        narration: `Care for all at ${where}: you feed all ${inTank.length} creatures, check the filter and get it humming clean, top up the water at just the right temperature, wipe the glass, and tidy the gravel. Everyone is fed, the water is clear, and the whole tank looks happy.`,
+      };
+    },
+  }),
+
+  buyNet: defineAction({
+    description: "Buys one casting net at Fresh and Go — grocery store: small, medium, or large. The net is automatically equipped to the player when bought, ready for the pier or Casting Dock with no closet step. Nets never tear.",
+    request: z.object({ size: z.enum(["small", "medium", "large"]) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const prices = { small: 1500, medium: 3000, large: 6000 } as const;
+      const price = prices[args.size];
+      if (p.moneyCents < price) {
+        throw new Error(`A ${args.size} net costs $${(price / 100).toFixed(2)}, and you have $${(p.moneyCents / 100).toFixed(2)}.`);
+      }
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: p.moneyCents - price }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.nets).values({ size: args.size, location: "owned", equipped: 1 }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You buy a ${args.size} casting net for $${(price / 100).toFixed(2)} at Fresh and Go — grocery store, and it is automatically equipped to you — no closet, no extra steps, it is with you and ready. ${args.size === "large" ? "A large net can catch massive things. " : ""}Nets never tear or rip. Set it out at the pier or leave it at the Casting Dock — up to 12 nets at once, any mix you want.`,
+      };
+    },
+  }),
+
+  setNet: defineAction({
+    description: "Sets one owned net out at the pier or leaves it at the Casting Dock. Up to 12 nets set out at once, any mix.",
+    request: z.object({
+      id: z.number().int().positive(),
+      location: z.enum(["pier", "dock"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [net] = await db.select().from(schema.nets).where(eq(schema.nets.id, args.id));
+      if (!net) throw new Error("That net is not yours.");
+      if (net.location !== "owned") throw new Error(`That ${net.size} net is already set out. Retrieve it first.`);
+      const all = await db.select().from(schema.nets);
+      const setOut = all.filter((n) => n.location !== "owned").length;
+      if (setOut >= 12) {
+        throw new Error("You already have 12 nets set out — that is the most at once, any mix. Retrieve some nets first.");
+      }
+      await db.update(schema.nets).set({ location: args.location, setAt: new Date() }).where(eq(schema.nets.id, net.id));
+      ctx.invalidateQueries();
+      return {
+        narration: args.location === "pier"
+          ? `You throw your ${net.size} net down from the pier into the water. That is ${setOut + 1} of 12 nets set out. Leave it as long as you like, then Retrieve nets to hear everything you caught.`
+          : `You leave your ${net.size} net at the Casting Dock. That is ${setOut + 1} of 12 nets set out. Leave it there as long as you want — it catches a lot — then Retrieve nets to hear everything you caught.`,
+      };
+    },
+  }),
+
+  retrieveNets: defineAction({
+    description: "Retrieves every net set out at the pier or the Casting Dock and reports everything caught. Catches wait in your catch basket for tank, cook, or sell choices.",
+    request: z.object({ location: z.enum(["pier", "dock"]) }),
+    response: z.object({ narration: z.string(), caughtCount: z.number() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const setOut = await db.select().from(schema.nets).where(eq(schema.nets.location, args.location));
+      if (setOut.length === 0) {
+        throw new Error(args.location === "pier"
+          ? "No nets are set out at the pier. Throw a net down first."
+          : "No nets are left at the Casting Dock. Leave a net there first.");
+      }
+      const now = Date.now();
+      const statements: BatchItem<"sqlite">[] = [];
+      const caughtLabels: string[] = [];
+      let totalSell = 0;
+      for (const net of setOut) {
+        const soakMinutes = net.setAt ? Math.max(0, (now - net.setAt.getTime()) / 60000) : 0;
+        const soakBonus = args.location === "dock"
+          ? Math.min(6, Math.floor(soakMinutes / 5) + 2)
+          : Math.min(3, Math.floor(soakMinutes / 10));
+        for (const sp of catchForNet(net.size, soakBonus)) {
+          caughtLabels.push(`${sp.label} (${sp.rarity}${sp.size === "massive" ? ", massive" : ""})`);
+          totalSell += sp.sellPriceCents;
+          statements.push(db.insert(schema.seaCreatures).values({
+            species: sp.id, label: sp.label, rarity: sp.rarity, size: sp.size,
+            location: "catch",
+            source: args.location === "pier" ? "caught at the pier" : "caught at the Casting Dock",
+            sellPriceCents: sp.sellPriceCents,
+            canTank: sp.canTank ? 1 : 0, canCook: sp.canCook ? 1 : 0,
+            breedable: sp.breedable ? 1 : 0,
+          }));
+        }
+        statements.push(db.update(schema.nets).set({ location: "owned", setAt: null }).where(eq(schema.nets.id, net.id)));
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      const where = args.location === "pier" ? "the pier" : "the Casting Dock";
+      return {
+        narration: `Retrieve nets at ${where}: you haul in ${setOut.length} net${setOut.length === 1 ? "" : "s"} — none of them torn, nets never tear — and here is everything you caught, ${caughtLabels.length} in all: ${caughtLabels.join("; ")}. Together they would sell for about $${(totalSell / 100).toFixed(2)} at the Sea Shop. They are waiting in your catch basket below: put each one in your tank, take it to cook, or sell it at the Sea Shop. Anything that can't put in tank will tell you so.`,
+        caughtCount: caughtLabels.length,
+      };
+    },
+  }),
+
+  walkBeach: defineAction({
+    description: "Walks one stretch of the endless Harbor Bay beach, collecting shells in the basket someone gave you. Each shell shows its rarity with its own sell-or-keep choice.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), beachSteps: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const steps = p.beachSteps + 1;
+      const finds: string[] = [];
+      const statements: BatchItem<"sqlite">[] = [
+        db.update(schema.player).set({ beachSteps: steps, energy: clampNeed(p.energy - 1) }).where(eq(schema.player.id, p.id)),
+      ];
+      const findCount = Math.random() < 0.35 ? 2 : 1;
+      for (let i = 0; i < findCount; i++) {
+        const find = pickShellFind();
+        finds.push(`${find.name} — ${find.rarity}, sells for $${(find.sellPriceCents / 100).toFixed(2)}`);
+        statements.push(db.insert(schema.shells).values({
+          name: find.name, rarity: find.rarity, status: "basket",
+          sellPriceCents: find.sellPriceCents,
+        }));
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You walk stretch ${steps} of the endless beach, waves rolling in soft beside you, your basket swinging. In the wet sand you find: ${finds.join("; and ")}. Each shell is in your basket below with its own sell or keep choice. Keep walking as long as you like — the beach never ends — or go back to the beginning, or Auto Walk anywhere from where you stop.`,
+        beachSteps: steps,
+      };
+    },
+  }),
+
+  beachBackToBeginning: defineAction({
+    description: "Walks back to the beginning of the Harbor Bay beach.",
+    request: z.object({}),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.player).set({ beachSteps: 0 }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration: "You turn around and walk back to the beginning of the beach, right where the path comes down from Harbor Bay. The waves keep rolling in, soft and steady." };
+    },
+  }),
+
+  shellChoice: defineAction({
+    description: "Makes the sell-or-keep choice for one shell, or takes a kept shell to be crafted into something cool.",
+    request: z.object({
+      id: z.number().int().positive(),
+      choice: z.enum(["sell", "keep", "craft"]),
+      craftInto: z.enum(["seashell brooch", "shell necklace", "shell bracelet", "shell keychain", "shell wind chime"]).optional(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [shell] = await db.select().from(schema.shells).where(eq(schema.shells.id, args.id));
+      if (!shell || shell.status === "sold" || shell.status === "crafted") throw new Error("That shell is not in your basket anymore.");
+      if (args.choice === "sell") {
+        const balance = p.moneyCents + shell.sellPriceCents;
+        await db.batch([
+          db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+          db.update(schema.shells).set({ status: "sold" }).where(eq(schema.shells.id, shell.id)),
+        ]);
+        ctx.invalidateQueries();
+        return { narration: `You sell the ${shell.name} (${shell.rarity}) for $${(shell.sellPriceCents / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}.` };
+      }
+      if (args.choice === "keep") {
+        await db.update(schema.shells).set({ status: "kept" }).where(eq(schema.shells.id, shell.id));
+        ctx.invalidateQueries();
+        return { narration: `You keep the ${shell.name} (${shell.rarity}). It goes in your kept shells at home — or take it to be made into something cool, like a seashell brooch.` };
+      }
+      const made = args.craftInto ?? "seashell brooch";
+      await db.batch([
+        db.update(schema.shells).set({ status: "crafted", craftedInto: made }).where(eq(schema.shells.id, shell.id)),
+        db.insert(schema.wardrobeItems).values({
+          name: `${made} made from a ${shell.name}`,
+          type: made,
+          category: made === "seashell brooch" || made === "shell necklace" || made === "shell bracelet" ? "accessory" : "other",
+          color: shell.rarity,
+          priceCents: shell.sellPriceCents * 2,
+          equipped: 0,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `You take the ${shell.name} to the shell crafter, who turns it into a ${made} while you listen to the little tools tap and polish. It is yours now, in your clothing closet${made === "seashell brooch" ? " — wear it like your other brooches" : ""}.` };
+    },
+  }),
+
+  cleanBeachShift: defineAction({
+    description: "Works 10 minutes as the Harbor Bay beach cleaner and earns $25. Requires the Beach cleaner job.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.currentJob !== "beach-cleaner") {
+        throw new Error("Apply for the Beach cleaner job first — Jobs list at home or the Job Center job board — then clean the beach here for $25 every 10 minutes.");
+      }
+      const balance = p.moneyCents + 2500;
+      await db.update(schema.player).set({
+        moneyCents: balance,
+        energy: clampNeed(p.energy - 8),
+        hunger: clampNeed(p.hunger - 5),
+      }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You clean the beach for 10 minutes: litter into the bag, sand raked smooth, the shore left beautiful with the waves rolling in beside you. Beach cleaner pay is $25.00 every 10 minutes — your new balance is $${(balance / 100).toFixed(2)}.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  buyHouse: defineAction({
+    description: "Buys one numbered Marina Bay beach house (around $30,000) outright or with a Harbor Bank house loan (10% down, the rest on loan). Players can own as many houses as they can afford or get loans for. moveIn chooses whether this becomes the home they live in.",
+    request: z.object({
+      houseNumber: z.number().int().min(1).max(20),
+      useLoan: z.boolean().optional(),
+      moveIn: z.boolean().optional(),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), loanBalanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const house = houseFor(args.houseNumber);
+      const owned = await db.select().from(schema.ownedHouses);
+      const already = owned.some((h) => h.houseNumber === args.houseNumber)
+        || (p.homeKind === "house" && p.houseNumber === args.houseNumber);
+      const moveIn = args.moveIn !== false;
+      if (already) {
+        if (moveIn && !(p.homeKind === "house" && p.houseNumber === args.houseNumber)) {
+          await db.update(schema.player).set({
+            homeKind: "house", houseNumber: house.number,
+            houseBedrooms: house.bedrooms, houseHasAquarium: house.hasAquarium ? 1 : 0,
+            petFriendly: 1, hasAquarium: 1,
+          }).where(eq(schema.player.id, p.id));
+          ctx.invalidateQueries();
+          return { narration: `You move into House ${house.number} in Marina Bay — one of your own houses, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"}${house.hasAquarium ? " with a massive outside aquarium" : ""}, waves audible all the time. ${p.name} lives here now.`, balanceCents: p.moneyCents, loanBalanceCents: p.loanBalanceCents };
+        }
+        throw new Error(`House ${args.houseNumber} is already one of your houses. You can buy as many other houses as you can afford or get a Harbor Bank loan for.`);
+      }
+      const useLoan = args.useLoan === true;
+      const downCents = useLoan ? Math.round(house.priceCents * 0.1) : house.priceCents;
+      const loanCents = useLoan ? house.priceCents - downCents : 0;
+      if (p.moneyCents < downCents) {
+        throw new Error(useLoan
+          ? `A Harbor Bank house loan for House ${house.number} needs a 10% down payment of $${(downCents / 100).toFixed(2)} (the house costs $${(house.priceCents / 100).toFixed(2)}), and you have $${(p.moneyCents / 100).toFixed(2)} in cash. Jobs, quests, rare catches, and shell selling all add up — or withdraw cash at the ATM next to Harbor Bank.`
+          : `House ${house.number} costs $${(house.priceCents / 100).toFixed(2)}, and you have $${(p.moneyCents / 100).toFixed(2)} in cash. You can buy it with a Harbor Bank house loan instead: 10% down ($${(Math.round(house.priceCents * 0.1) / 100).toFixed(2)}), and the bank loans the rest.`);
+      }
+      const balance = p.moneyCents - downCents;
+      const loanBalance = p.loanBalanceCents + loanCents;
+      const updates: Partial<typeof schema.player.$inferInsert> = {
+        moneyCents: balance, loanBalanceCents: loanBalance,
+      };
+      if (moveIn) {
+        updates.homeKind = "house";
+        updates.houseNumber = house.number;
+        updates.houseBedrooms = house.bedrooms;
+        updates.houseHasAquarium = house.hasAquarium ? 1 : 0;
+        updates.petFriendly = 1;
+        updates.hasAquarium = 1;
+      }
+      await db.batch([
+        db.update(schema.player).set(updates).where(eq(schema.player.id, p.id)),
+        db.insert(schema.ownedHouses).values({
+          houseNumber: house.number, bedrooms: house.bedrooms,
+          hasAquarium: house.hasAquarium ? 1 : 0,
+          priceCents: house.priceCents, loanCents,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      const loanText = useLoan
+        ? ` Harbor Bank approved your house loan: you paid the 10% down payment of $${(downCents / 100).toFixed(2)} and the bank loaned $${(loanCents / 100).toFixed(2)}. Total house loan owed: $${(loanBalance / 100).toFixed(2)} — repay it any time at Harbor Bank.`
+        : ` You paid $${(house.priceCents / 100).toFixed(2)} outright, no loan.`;
+      return {
+        narration: `House ${house.number} in Marina Bay is yours${moveIn ? ` — ${p.name} lives here now, and your username shows next to the house number` : " — added to your houses; move in whenever you like"}. ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, a washer and dryer, and a wraparound porch where you hear the waves all the time.${house.hasAquarium ? " Outside is a massive, massive aquarium tank with a Care for all button." : " This house has no massive outside aquarium — your decent-size outside tank still holds fish and small creatures."}${loanText} Cash in hand: $${(balance / 100).toFixed(2)}. You can buy as many houses as you can afford or get loans for.`,
+        balanceCents: balance, loanBalanceCents: loanBalance,
+      };
+    },
+  }),
+
+  visitHouse: defineAction({
+    description: "Walks over to visit a numbered Marina Bay beach house.",
+    request: z.object({ houseNumber: z.number().int().min(1).max(20) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const house = houseFor(args.houseNumber);
+      const ownedRows = await ctx.db<typeof schema>().select().from(schema.ownedHouses);
+      const yours = (p.homeKind === "house" && p.houseNumber === args.houseNumber)
+        || ownedRows.some((h) => h.houseNumber === args.houseNumber);
+      return {
+        narration: yours
+          ? `You walk over to House ${args.houseNumber} — one of your own beach houses, ${p.name} next to the number. Up the wraparound porch steps, waves rolling in behind you. Home.`
+          : `You walk over to House ${args.houseNumber} in Marina Bay: a big beach house, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, wraparound porch, ${house.hasAquarium ? "a massive outside aquarium bubbling beside it" : "no massive outside aquarium"}, and the waves audible the whole way. ${house.priceCents <= p.moneyCents ? `It costs $${(house.priceCents / 100).toFixed(2)} — you could buy it.` : `It costs $${(house.priceCents / 100).toFixed(2)} — a goal to work toward.`} You knock, say hello, and enjoy the porch a while.`,
+      };
+    },
+  }),
+
+  redecorateHouse: defineAction({
+    description: "Repaints the Marina Bay beach house or replaces its flooring.",
+    request: z.object({
+      wallColor: z.string().trim().min(1).max(60).optional(),
+      flooring: z.string().trim().min(1).max(60).optional(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.homeKind !== "house") throw new Error("Buy a Marina Bay beach house first — then repaint and refloor it however you like.");
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      if (args.wallColor) updates.houseWallColor = args.wallColor;
+      if (args.flooring) updates.houseFlooring = args.flooring;
+      if (Object.keys(updates).length === 0) throw new Error("Pick a wall color or a flooring first.");
+      await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Done — House ${p.houseNumber} now has ${args.wallColor ? `${args.wallColor} walls` : `${p.houseWallColor} walls`} and ${args.flooring ? `${args.flooring} floors` : `${p.houseFlooring} floors`}. It is your home; replace anything you like.`,
+      };
+    },
+  }),
+
+  sendGiftBasket: defineAction({
+    description: "Fills a basket you own and gives it to a visiting friend, or sends it to a friend by typing their house number.",
+    request: z.object({
+      itemId: z.number().int().positive(),
+      houseNumber: z.number().int().min(1).max(20).optional(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.itemId));
+      if (!item) throw new Error("That basket is not in your materials closet.");
+      if (!item.name.toLowerCase().includes("basket")) throw new Error("That is not a basket. Gift baskets and shell baskets live in the basket aisle at Fresh and Go — grocery store.");
+      const note = args.houseNumber
+        ? `Sent to House ${args.houseNumber} in Marina Bay.`
+        : "Given to a visiting friend at home.";
+      await db.batch([
+        db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, item.id)),
+        db.insert(schema.giftBasketSends).values({
+          basketName: item.name,
+          houseNumber: args.houseNumber ?? null,
+          note,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: args.houseNumber
+          ? `You fill the ${item.name.toLowerCase()} with good things, tie it with ribbon, and send it to your friend at House ${args.houseNumber} in Marina Bay. It arrives with a knock and a smile.`
+          : `You fill the ${item.name.toLowerCase()} with good things and give it to your visiting friend, who hugs it like treasure.`,
+      };
+    },
+  }),
+
+} satisfies ActionsModule;

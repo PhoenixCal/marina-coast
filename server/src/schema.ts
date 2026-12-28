@@ -1,0 +1,339 @@
+// Marina Coast game state.
+//
+// One singleton player row (id = 1), the player's wardrobe of owned clothing,
+// and the clothing store's shopping-cart rows. Cart rows carry a checkout
+// status: cart -> counter -> scanned -> paid -> bagged. When checkout
+// finishes, bagged rows move into the wardrobe and the cart rows are deleted.
+//
+// On move-in the player is randomly assigned a basic or luxury apartment
+// (basic on floors 1-2, luxury on floors 3-4) and the first month is free.
+
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const player = sqliteTable("player", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  bodyType: text("body_type").notNull(),
+  season: text("season", { enum: ["winter", "spring", "summer", "fall"] })
+    .notNull()
+    .default("winter"),
+  // Every player starts with $3000 (300000 cents).
+  moneyCents: integer("money_cents").notNull().default(300000),
+  hunger: integer("hunger").notNull().default(80),
+  energy: integer("energy").notNull().default(90),
+  hygiene: integer("hygiene").notNull().default(85),
+  temperatureF: integer("temperature_f").notNull().default(70),
+  // What the player is wearing, stored as friendly descriptions.
+  wornTop: text("worn_top"),
+  wornBottom: text("worn_bottom"),
+  wornDress: text("worn_dress"),
+  wornShoes: text("worn_shoes").notNull().default("white comfy flats"),
+  // Walking-sound family derived from the worn shoes: sneakers | heels | sandals.
+  shoeSound: text("shoe_sound").notNull().default("sneakers"),
+  // Apartment assigned randomly on move-in.
+  apartmentTier: text("apartment_tier", { enum: ["basic", "luxury"] })
+    .notNull()
+    .default("basic"),
+  apartmentBedrooms: integer("apartment_bedrooms").notNull().default(1),
+  apartmentBathrooms: integer("apartment_bathrooms").notNull().default(1),
+  apartmentFloor: integer("apartment_floor").notNull().default(1),
+  apartmentSqft: integer("apartment_sqft").notNull().default(850),
+  rentCents: integer("rent_cents").notNull().default(80000),
+  // 1 = first month free is still active for this player.
+  firstMonthFree: integer("first_month_free").notNull().default(1),
+  petFriendly: integer("pet_friendly").notNull().default(0),
+  hasAquarium: integer("has_aquarium").notNull().default(0),
+  // 1 = this player is the game's creator (Selena). The creator is
+  // guaranteed the nicest house: House 19, 4 bedrooms, big aquarium.
+  isCreator: integer("is_creator").notNull().default(0),
+  // Life systems (Selena's original plan): the job the player currently
+  // holds (a job id like "cashier"), how dirty the tile floors have
+  // gotten from coming and going (0 = spotless, 100 = filthy), how
+  // many outfits are waiting in the laundry basket, whether the $200
+  // pet deposit has been paid, and a roommate's name when one moves in.
+  currentJob: text("current_job"),
+  floorDirtiness: integer("floor_dirtiness").notNull().default(30),
+  dirtyClothes: integer("dirty_clothes").notNull().default(0),
+  petDepositPaid: integer("pet_deposit_paid").notNull().default(0),
+  roommateName: text("roommate_name"),
+  // Quest progress counters: meals cooked at home, park visits.
+  mealsCooked: integer("meals_cooked").notNull().default(0),
+  parkVisits: integer("park_visits").notNull().default(0),
+  // Knowledge, raised by reading books (and by cooking): one level
+  // counter per subject. Facts actually learned live in learned_facts;
+  // dishes invented at the stove live in discovered_recipes.
+  knowHistory: integer("know_history").notNull().default(0),
+  knowCooking: integer("know_cooking").notNull().default(0),
+  knowScience: integer("know_science").notNull().default(0),
+  knowMusic: integer("know_music").notNull().default(0),
+  knowGardening: integer("know_gardening").notNull().default(0),
+  // Marina Coast / Harbor Bay update: how the character looks, worn
+  // bows and brooches, the starter aquarium breeding pairs grant,
+  // beach-walking distance, and the Marina Bay beach house goal.
+  lookDescription: text("look_description").notNull().default(""),
+  wornAccessories: text("worn_accessories").notNull().default(""),
+  seaStarterGranted: integer("sea_starter_granted").notNull().default(0),
+  beachSteps: integer("beach_steps").notNull().default(0),
+  homeKind: text("home_kind", { enum: ["apartment", "house"] }).notNull().default("apartment"),
+  houseNumber: integer("house_number"),
+  houseBedrooms: integer("house_bedrooms").notNull().default(0),
+  houseHasAquarium: integer("house_has_aquarium").notNull().default(0),
+  // Job Center documents and Harbor Bank accounts/cards/loans.
+  hasId: integer("has_id").notNull().default(0),
+  hasDriversLicense: integer("has_drivers_license").notNull().default(0),
+  hasDebitCard: integer("has_debit_card").notNull().default(0),
+  hasCreditCard: integer("has_credit_card").notNull().default(0),
+  debitBalanceCents: integer("debit_balance_cents").notNull().default(0),
+  creditLimitCents: integer("credit_limit_cents").notNull().default(0),
+  loanBalanceCents: integer("loan_balance_cents").notNull().default(0),
+  houseWallColor: text("house_wall_color").notNull().default("soft sandy cream"),
+  houseFlooring: text("house_flooring").notNull().default("warm pale wood"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const wardrobeItems = sqliteTable("wardrobe_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  category: text("category", {
+    enum: ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"],
+  }).notNull(),
+  color: text("color").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  // 1 = equipped from the clothing or materials closet. More than one
+  // item can be equipped at the same time.
+  equipped: integer("equipped").notNull().default(0),
+  // Furniture placement chosen by the player, e.g. "living room, by
+  // the window". Null for non-furniture and for furniture bought
+  // before placements existed (the player can place it at home).
+  placement: text("placement"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Family, integrated into the same city game (not a separate app):
+// children the player has or adopts, who go to daycare and have
+// playdates at the park.
+export const children = sqliteTable("children", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  age: integer("age").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Pets: cats, dogs, birds, fish, and turtles, allowed in pet-friendly
+// apartments with a $200 deposit and $50 a month pet rent.
+export const pets = sqliteTable("pets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ["cat", "dog", "bird", "fish", "turtle", "bunny"] }).notNull(),
+  name: text("name").notNull(),
+  // Hospital pet area (Selena, 2026-12-28): a minor illness being
+  // treated (sneezing and the like — never anything critical), when
+  // the pet was last treated, and its shots schedule. The game tells
+  // the player when shots are due; the veterinarian at the hospital
+  // pet area gives them and treats minor illnesses.
+  illness: text("illness"),
+  lastTreatedAt: integer("last_treated_at", { mode: "timestamp_ms" }),
+  lastShotsAt: integer("last_shots_at", { mode: "timestamp_ms" }),
+  nextShotsAt: integer("next_shots_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Quests: each starter quest can be completed once; completions are
+// saved here so progress survives updates.
+export const completedQuests = sqliteTable("completed_quests", {
+  questId: text("quest_id").primaryKey(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Facts learned from reading books, one row per fact, so the game
+// never teaches the same fact twice and Your life can list them.
+export const learnedFacts = sqliteTable("learned_facts", {
+  id: text("id").primaryKey(),
+  topic: text("topic", { enum: ["history", "cooking", "science", "music", "gardening"] }).notNull(),
+  text: text("text").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Dishes discovered by mixing ingredients freely at the stove.
+export const discoveredRecipes = sqliteTable("discovered_recipes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(),
+  ingredients: text("ingredients").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+export const cartItems = sqliteTable("cart_items", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  category: text("category", {
+    enum: ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"],
+  }).notNull(),
+  color: text("color").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] }).notNull(),
+  status: text("status", {
+    enum: ["cart", "counter", "scanned", "paid", "bagged"],
+  })
+    .notNull()
+    .default("cart"),
+  // For furniture: where in the player's own home it should be
+  // delivered and put. The game knows which home is theirs, so no
+  // house number is ever typed for delivery.
+  placement: text("placement"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Bakery back-room supplies (flour, sugar, sprinkles, café supplies...).
+// The bakery starts with a big stock of every supply; buying at
+// Bulk Supplies — bulk supplies store restocks these rows automatically
+// at checkout, and baking/prepping special orders uses them up.
+export const bakerySupplies = sqliteTable("bakery_supplies", {
+  key: text("key").primaryKey(),
+  label: text("label").notNull(),
+  units: integer("units").notNull().default(0),
+});
+
+// Special orders taken at the bakery (a dozen cupcakes, ten pies, a
+// wedding cake with a design and a message...). They sit in the order
+// book as pending, get prepped in the back (ready), and are handed over
+// when the customer arrives (delivered).
+export const bakeryOrders = sqliteTable("bakery_orders", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  customerName: text("customer_name").notNull(),
+  description: text("description").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  status: text("status", { enum: ["pending", "ready", "delivered"] })
+    .notNull()
+    .default("pending"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Batches made with the bakery Prep popup: the player picks what to
+// make (donuts, cookies...), types how many, follows the numbered
+// steps, decorates, boxes them up, and chooses the display case or
+// the back room for a next-day order. Saved so the display/back list
+// survives updates.
+export const bakeryPrepBatches = sqliteTable("bakery_prep_batches", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  itemName: text("item_name").notNull(),
+  amount: integer("amount").notNull(),
+  decoration: text("decoration").notNull(),
+  destination: text("destination", { enum: ["display", "back"] }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Harbor Bay sea life: creatures caught in nets, bought at the Sea
+// Shop, or bred in the home aquarium. Location says where each one
+// is: the tank, the kitchen ready to cook, or the catch basket
+// waiting for the player to choose tank, cook, or sell.
+export const seaCreatures = sqliteTable("sea_creatures", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  species: text("species").notNull(),
+  label: text("label").notNull(),
+  rarity: text("rarity").notNull().default("common"),
+  size: text("size").notNull().default("small"),
+  location: text("location", { enum: ["tank", "kitchen", "catch", "sold", "cooked"] })
+    .notNull()
+    .default("catch"),
+  source: text("source").notNull().default("caught"),
+  sellPriceCents: integer("sell_price_cents").notNull().default(500),
+  canTank: integer("can_tank").notNull().default(1),
+  canCook: integer("can_cook").notNull().default(1),
+  breedable: integer("breedable").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Shells and cool beach finds collected while walking the beach.
+// Each has its own rarity and its own sell-or-keep choice; kept
+// shells can be crafted into brooches, necklaces, and more.
+export const shells = sqliteTable("shells", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  rarity: text("rarity").notNull().default("plain"),
+  status: text("status", { enum: ["basket", "kept", "sold", "crafted"] })
+    .notNull()
+    .default("basket"),
+  sellPriceCents: integer("sell_price_cents").notNull().default(100),
+  craftedInto: text("crafted_into"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Casting nets: small, medium, and large. Up to 12 can be set out at
+// once in any mix, at the pier or left at the Casting Dock. Nets
+// never tear.
+export const nets = sqliteTable("nets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  size: text("size", { enum: ["small", "medium", "large"] }).notNull(),
+  location: text("location", { enum: ["owned", "pier", "dock"] })
+    .notNull()
+    .default("owned"),
+  // 1 = equipped to the player. Buying a net equips it automatically,
+  // so there is no closet step before using it at the pier or dock.
+  equipped: integer("equipped").notNull().default(0),
+  setAt: integer("set_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// The breeding journal: which pairs made which babies, kept forever.
+export const breedingJournal = sqliteTable("breeding_journal", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  species: text("species").notNull(),
+  label: text("label").notNull(),
+  babies: integer("babies").notNull(),
+  note: text("note").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Gift baskets filled for guests or sent to a friend by house number.
+export const giftBasketSends = sqliteTable("gift_basket_sends", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  basketName: text("basket_name").notNull(),
+  houseNumber: integer("house_number"),
+  note: text("note").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Every Marina Bay house the player owns. Players can buy as many
+// houses as they can afford outright or with a Harbor Bank loan;
+// player.houseNumber is simply the one they currently live in.
+export const ownedHouses = sqliteTable("owned_houses", {
+  houseNumber: integer("house_number").primaryKey(),
+  bedrooms: integer("bedrooms").notNull(),
+  hasAquarium: integer("has_aquarium").notNull().default(0),
+  priceCents: integer("price_cents").notNull(),
+  loanCents: integer("loan_cents").notNull().default(0),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});

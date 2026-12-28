@@ -1,0 +1,223 @@
+// Per-player game database.
+//
+// Marina Coast was built as a single-player save: one `player` row (id 1)
+// plus wardrobe/cart/pets/etc. tables, driven by the exact action handlers
+// in actions.ts through drizzle-orm. For standalone hosting each account
+// gets its OWN copy of that exact SQLite database:
+//
+//   - On every action call, the player's serialized SQLite database is
+//     loaded from Postgres (one bytea column on their account row),
+//     deserialized in memory with Node's built-in node:sqlite, and the
+//     unchanged handler runs against it via drizzle's sqlite-proxy driver.
+//   - After the handler succeeds, the database is serialized again and
+//     saved back to Postgres inside the same transaction (the account row
+//     is locked with SELECT ... FOR UPDATE, so two taps can never race).
+//   - If the handler throws, nothing is saved — the save is untouched.
+//
+// This keeps every catalog, price, job, quest, and rule in actions.ts
+// byte-for-byte identical to the Muse version while giving every player a
+// separate, private save. No gameplay code was rewritten for hosting.
+
+import { DatabaseSync } from "node:sqlite";
+import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import * as schema from "./schema";
+
+// Final table shapes, consolidated from the original drizzle migrations
+// (kept for reference in docs/original-migrations/). Column names, types,
+// and defaults match server/src/schema.ts exactly.
+const DDL = `
+CREATE TABLE IF NOT EXISTS player (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  body_type TEXT NOT NULL,
+  season TEXT NOT NULL DEFAULT 'winter',
+  money_cents INTEGER NOT NULL DEFAULT 300000,
+  hunger INTEGER NOT NULL DEFAULT 80,
+  energy INTEGER NOT NULL DEFAULT 90,
+  hygiene INTEGER NOT NULL DEFAULT 85,
+  temperature_f INTEGER NOT NULL DEFAULT 70,
+  worn_top TEXT,
+  worn_bottom TEXT,
+  worn_dress TEXT,
+  worn_shoes TEXT NOT NULL DEFAULT 'white comfy flats',
+  shoe_sound TEXT NOT NULL DEFAULT 'sneakers',
+  apartment_tier TEXT NOT NULL DEFAULT 'basic',
+  apartment_bedrooms INTEGER NOT NULL DEFAULT 1,
+  apartment_bathrooms INTEGER NOT NULL DEFAULT 1,
+  apartment_floor INTEGER NOT NULL DEFAULT 1,
+  apartment_sqft INTEGER NOT NULL DEFAULT 850,
+  rent_cents INTEGER NOT NULL DEFAULT 80000,
+  first_month_free INTEGER NOT NULL DEFAULT 1,
+  pet_friendly INTEGER NOT NULL DEFAULT 0,
+  has_aquarium INTEGER NOT NULL DEFAULT 0,
+  is_creator INTEGER NOT NULL DEFAULT 0,
+  current_job TEXT,
+  floor_dirtiness INTEGER NOT NULL DEFAULT 30,
+  dirty_clothes INTEGER NOT NULL DEFAULT 0,
+  pet_deposit_paid INTEGER NOT NULL DEFAULT 0,
+  roommate_name TEXT,
+  meals_cooked INTEGER NOT NULL DEFAULT 0,
+  park_visits INTEGER NOT NULL DEFAULT 0,
+  know_history INTEGER NOT NULL DEFAULT 0,
+  know_cooking INTEGER NOT NULL DEFAULT 0,
+  know_science INTEGER NOT NULL DEFAULT 0,
+  know_music INTEGER NOT NULL DEFAULT 0,
+  know_gardening INTEGER NOT NULL DEFAULT 0,
+  look_description TEXT NOT NULL DEFAULT '',
+  worn_accessories TEXT NOT NULL DEFAULT '',
+  sea_starter_granted INTEGER NOT NULL DEFAULT 0,
+  beach_steps INTEGER NOT NULL DEFAULT 0,
+  home_kind TEXT NOT NULL DEFAULT 'apartment',
+  house_number INTEGER,
+  house_bedrooms INTEGER NOT NULL DEFAULT 0,
+  house_has_aquarium INTEGER NOT NULL DEFAULT 0,
+  has_id INTEGER NOT NULL DEFAULT 0,
+  has_drivers_license INTEGER NOT NULL DEFAULT 0,
+  has_debit_card INTEGER NOT NULL DEFAULT 0,
+  has_credit_card INTEGER NOT NULL DEFAULT 0,
+  debit_balance_cents INTEGER NOT NULL DEFAULT 0,
+  credit_limit_cents INTEGER NOT NULL DEFAULT 0,
+  loan_balance_cents INTEGER NOT NULL DEFAULT 0,
+  house_wall_color TEXT NOT NULL DEFAULT 'soft sandy cream',
+  house_flooring TEXT NOT NULL DEFAULT 'warm pale wood',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wardrobe_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, type TEXT NOT NULL, category TEXT NOT NULL,
+  color TEXT NOT NULL, price_cents INTEGER NOT NULL,
+  equipped INTEGER NOT NULL DEFAULT 0, placement TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS children (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, age INTEGER NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL, name TEXT NOT NULL,
+  illness TEXT, last_treated_at INTEGER,
+  last_shots_at INTEGER, next_shots_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS completed_quests (
+  quest_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS learned_facts (
+  id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS discovered_recipes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE, ingredients TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cart_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, type TEXT NOT NULL, category TEXT NOT NULL,
+  color TEXT NOT NULL, price_cents INTEGER NOT NULL,
+  section TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'cart',
+  placement TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bakery_supplies (
+  key TEXT PRIMARY KEY, label TEXT NOT NULL, units INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS bakery_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_name TEXT NOT NULL, description TEXT NOT NULL,
+  price_cents INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bakery_prep_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_name TEXT NOT NULL, amount INTEGER NOT NULL,
+  decoration TEXT NOT NULL, destination TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sea_creatures (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  species TEXT NOT NULL, label TEXT NOT NULL,
+  rarity TEXT NOT NULL DEFAULT 'common', size TEXT NOT NULL DEFAULT 'small',
+  location TEXT NOT NULL DEFAULT 'catch', source TEXT NOT NULL DEFAULT 'caught',
+  sell_price_cents INTEGER NOT NULL DEFAULT 500,
+  can_tank INTEGER NOT NULL DEFAULT 1, can_cook INTEGER NOT NULL DEFAULT 1,
+  breedable INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS shells (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL, rarity TEXT NOT NULL DEFAULT 'plain',
+  status TEXT NOT NULL DEFAULT 'basket',
+  sell_price_cents INTEGER NOT NULL DEFAULT 100, crafted_into TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS nets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  size TEXT NOT NULL, location TEXT NOT NULL DEFAULT 'owned',
+  equipped INTEGER NOT NULL DEFAULT 0, set_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS breeding_journal (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  species TEXT NOT NULL, label TEXT NOT NULL, babies INTEGER NOT NULL,
+  note TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS gift_basket_sends (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  basket_name TEXT NOT NULL, house_number INTEGER, note TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS owned_houses (
+  house_number INTEGER PRIMARY KEY, bedrooms INTEGER NOT NULL,
+  has_aquarium INTEGER NOT NULL DEFAULT 0, price_cents INTEGER NOT NULL,
+  loan_cents INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+`;
+
+export interface PlayerGameDb {
+  db: SqliteRemoteDatabase<typeof schema>;
+  /** Serialize the (possibly updated) save for storage. */
+  serialize(): Buffer;
+  close(): void;
+}
+
+/** Open a player's save (or a brand-new empty town for a new account). */
+export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
+  const sqlite = new DatabaseSync(":memory:");
+  if (saved && saved.length > 0) {
+    sqlite.deserialize(new Uint8Array(saved));
+  }
+  // Idempotent: creates tables for a new player, no-op for an existing save.
+  sqlite.exec(DDL);
+
+  const runOne = (sql: string, params: unknown[], method: string) => {
+    const stmt = sqlite.prepare(sql);
+    // node:sqlite returns rows as objects; drizzle's proxy driver wants
+    // value arrays in column order.
+    stmt.setReturnArrays(true);
+    const bound = params.map((p) =>
+      p instanceof Date ? p.getTime() : (p as string | number | bigint | null),
+    );
+    if (method === "run") {
+      stmt.run(...bound);
+      return { rows: [] as unknown[] };
+    }
+    if (method === "get") {
+      const row = stmt.get(...bound) as unknown[] | undefined;
+      return { rows: row ?? [] };
+    }
+    // "all" and "values"
+    return { rows: stmt.all(...bound) as unknown as unknown[][] };
+  };
+
+  const db = drizzle(
+    async (sql, params, method) => runOne(sql, params, method),
+    async (batch) => batch.map((q) => runOne(q.sql, q.params, q.method)),
+    { schema },
+  );
+
+  return {
+    db,
+    serialize: () => Buffer.from(sqlite.serialize()),
+    close: () => sqlite.close(),
+  };
+}

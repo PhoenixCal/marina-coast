@@ -1,0 +1,84 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --text-5xl: 48px;
+  --text-5xl--line-height: 52px;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #eef4f4;
+  --surface: #ffffff;
+  --text: #16232b;
+  --dim: #51606a;
+  --border: #c9d8d8;
+  --accent: #0e5a52;
+  --accent-soft: #dcebee;
+  --on-accent: #ffffff;
+  --danger: #b3343c;
+  --radius: 12px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1a1c;
+    --surface: #16262a;
+    --text: #eef6f6;
+    --dim: #a7bcc0;
+    --border: #2c454a;
+    --accent: #3fa08f;
+    --accent-soft: #1d3a3e;
+    --on-accent: #06231f;
+    --danger: #f0929a;
+  }
+}
+
+.font-display {
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+}
+
+/* Phone tap targets: at least 32px tall. */
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
+
+/* Vertical loudness sliders (Music / Weather in Settings), asked for
+   by name: slide a finger up for louder, down for quieter. Native
+   range inputs are adjustable controls for VoiceOver (swipe up/down
+   on the focused slider). writing-mode + rtl puts the maximum at
+   the TOP in browsers that support vertical ranges; where that is
+   unsupported the slider simply renders horizontal and stays fully
+   usable. Big thumb track area for a fingertip. */
+.loudness-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 3rem;
+  height: 8.5rem;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
