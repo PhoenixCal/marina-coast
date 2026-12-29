@@ -353,7 +353,10 @@ export function PhoneSystem({
         if (conversationRef.current === text.fromId) {
           void loadThread(text.fromId);
         }
-        sayRef.current(`New text from ${text.fromUsername}: ${text.body}`);
+        // Live notification chime first, then the announcement.
+        void playChime().catch(() => undefined).then(() => {
+          sayRef.current(`New text from ${text.fromUsername}: ${text.body}`);
+        });
       }
     }
     // Public Chat: everyone is automatically in. New messages from
@@ -367,9 +370,12 @@ export function PhoneSystem({
       const fresh = data.publicChat.filter((m) => m.id > lastChatIdRef.current! && !m.mine);
       lastChatIdRef.current = latestChatId;
       if (chatNotifyRef.current) {
-        for (const m of fresh) {
-          sayRef.current(`Public Chat, ${m.username}${m.isCreator ? " · Creator badge" : ""}: ${m.body}`);
-        }
+        // One chime for the batch, then each message announced.
+        void playChime().catch(() => undefined).then(() => {
+          for (const m of fresh) {
+            sayRef.current(`Public Chat, ${m.username}${m.isCreator ? " · Creator badge" : ""}: ${m.body}`);
+          }
+        });
       }
     }
     for (const person of data.people) {
@@ -626,7 +632,7 @@ export function PhoneSystem({
   };
 
   // Call ducking (v37): while a call is ringing or connected, or the
-  // voice-chat microphone is on, the music, beach waves, and clock
+  // voice-chat microphone is on, the music and beach waves
   // duck to a whisper so real voices are clear. Ending the call or
   // turning the mic off brings everything back to its chosen level.
   const duckBackground = micOn || Boolean(sync?.activeCall) || Boolean(sync?.incomingCall);
@@ -647,7 +653,7 @@ export function PhoneSystem({
       <h3 className="font-display text-xl font-semibold">Voice chat — talk with your real voice</h3>
       <p className="mt-1 text-base text-[var(--dim)]">
         Turn your microphone on and pick Everyone or Friends only. When another player also has their
-        microphone on, your phones connect and you hear each other for real. While you talk — voice chat or a phone call — the music, waves, and clock duck down quiet so voices are clear, then come back when you finish.
+        microphone on, your phones connect and you hear each other for real. While you talk — voice chat or a phone call — the music and waves duck down quiet so voices are clear, then come back when you finish.
       </p>
       <label className="mt-3 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-xl font-semibold">
         <input

@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS player (
   loan_balance_cents INTEGER NOT NULL DEFAULT 0,
   house_wall_color TEXT NOT NULL DEFAULT 'soft sandy cream',
   house_flooring TEXT NOT NULL DEFAULT 'warm pale wood',
+  house_countertop TEXT NOT NULL DEFAULT 'warm butcher block',
+  room_customizations TEXT NOT NULL DEFAULT '{}',
+  starter_cookware_granted INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wardrobe_items (
@@ -88,6 +91,7 @@ CREATE TABLE IF NOT EXISTS wardrobe_items (
   name TEXT NOT NULL, type TEXT NOT NULL, category TEXT NOT NULL,
   color TEXT NOT NULL, price_cents INTEGER NOT NULL,
   equipped INTEGER NOT NULL DEFAULT 0, placement TEXT,
+  home_place TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS children (
@@ -289,6 +293,11 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("children", "allowance_balance_cents", "allowance_balance_cents INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("children", "whereabouts", "whereabouts TEXT NOT NULL DEFAULT 'at home'");
   addColumnIfMissing("children", "with_whom", "with_whom TEXT NOT NULL DEFAULT ''");
+  // Big home batch: additive only, existing saves keep everything.
+  addColumnIfMissing("player", "house_countertop", "house_countertop TEXT NOT NULL DEFAULT 'warm butcher block'");
+  addColumnIfMissing("player", "room_customizations", "room_customizations TEXT NOT NULL DEFAULT '{}'");
+  addColumnIfMissing("player", "starter_cookware_granted", "starter_cookware_granted INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("wardrobe_items", "home_place", "home_place TEXT NOT NULL DEFAULT ''");
 
   const runOne = (sql: string, params: unknown[], method: string) => {
     const stmt = sqlite.prepare(sql);

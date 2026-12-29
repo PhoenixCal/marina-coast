@@ -799,6 +799,11 @@ export const FURNITURE_PLACEMENTS = [
   "kids' room, by the window",
   "dining area, by the table",
   "entryway, beside the front door",
+  "garage, along the wall",
+  "garage, in the corner",
+  "balcony storage unit, on the shelf",
+  "kitchen cabinets, on the shelf",
+  "pantry, on the shelf",
 ] as const;
 
 /** Plain name for the player's own home, for delivery narration. */
@@ -859,6 +864,8 @@ const playerShape = z.object({
   loanBalanceCents: z.number(),
   houseWallColor: z.string(),
   houseFlooring: z.string(),
+  houseCountertop: z.string(),
+  roomCustomizations: z.record(z.string(), z.object({ name: z.string(), kind: z.string() })),
   tankCapacity: z.number(),
   knowledge: z.object({
     history: z.number(),
@@ -905,6 +912,7 @@ const wardrobeShape = z.object({
   priceCents: z.number(),
   equipped: z.boolean(),
   placement: z.string().nullable(),
+  homePlace: z.string(),
 });
 
 const cartShape = z.object({
@@ -1176,7 +1184,7 @@ function apartmentDescriptionFor(p: {
     ? " This one is pet-friendly — cats, dogs, bunnies, birds, fish, and turtles are welcome with a $200 pet deposit and $50 a month pet rent."
     : "";
   const aquariumNote = p.hasAquarium ? " It even has a big, luxurious built-in aquarium." : "";
-  const layoutNote = " Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the materials closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
+  const layoutNote = " Every home has a pantry, kitchen cabinets, and a fridge for groceries, plus starter cookware in the cabinets — two pots, two pans, spoons, whisks, a strainer, and baking dishes — so you can cook right away. Apartments have a storage unit out on the balcony; beach houses have a garage. Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the materials closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
   return `Your ${tierLabel} apartment: ${p.apartmentBedrooms} bedroom${p.apartmentBedrooms === 1 ? "" : "s"}, ${p.apartmentBathrooms} bathroom${p.apartmentBathrooms === 1 ? "" : "s"}, ${p.apartmentSqft} square feet, on floor ${p.apartmentFloor}. Rent is ${rent} after the free month. ${freeNote}${balconyNote}${luxuryExtras}${petNote}${aquariumNote}${layoutNote} The complex has an elevator, and you got a set of keys plus a key card as backup.`;
 }
 
@@ -1565,9 +1573,51 @@ function petHealthFor(pt: {
   return { illness, shotsDue, healthText };
 }
 
+/** Starter cookware for EVERY home (Selena, 2026-12-28): nobody
+ *  starts cooking from scratch. Two pots, two pans, stirring and
+ *  mixing spoons, whisks, a strainer, baking dishes and the basics,
+ *  granted once per player and kept in the kitchen cabinets. Buying
+ *  more cookware at the shops still works as always. */
+const STARTER_COOKWARE = [
+  "large cooking pot with a lid", "small saucepan pot with a lid",
+  "large frying pan", "small skillet pan",
+  "wooden stirring spoon", "big mixing spoon", "wire whisk", "small whisk",
+  "mesh strainer", "colander for draining pasta",
+  "glass baking dish", "cookie sheet pan", "muffin tin",
+  "big mixing bowl", "spatula for flipping", "ladle for soup",
+  "measuring cups set", "measuring spoons set", "cutting board", "kitchen knife",
+  "oven mitts", "rolling pin",
+] as const;
+async function ensureStarterCookware(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const [p] = await db.select().from(schema.player).limit(1);
+  if (!p || p.starterCookwareGranted === 1) return;
+  const statements: BatchItem<"sqlite">[] = STARTER_COOKWARE.map((name) =>
+    db.insert(schema.wardrobeItems).values({
+      name, type: "starter cookware", category: "supply", color: "",
+      priceCents: 0, equipped: 0, homePlace: "cabinets",
+    }),
+  );
+  statements.push(db.update(schema.player).set({ starterCookwareGranted: 1 }).where(eq(schema.player.id, p.id)));
+  const [first, ...rest] = statements;
+  if (first) await db.batch([first, ...rest]);
+}
+
+function parseRoomCustomizations(raw: string): Record<string, { name: string; kind: string }> {
+  try {
+    const parsed = JSON.parse(raw) as Record<string, { name?: unknown; kind?: unknown }>;
+    const out: Record<string, { name: string; kind: string }> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v === "object") out[k] = { name: String(v.name ?? ""), kind: String(v.kind ?? "bedroom") };
+    }
+    return out;
+  } catch { return {}; }
+}
+
 async function loadState(ctx: Ctx): Promise<StateResponse> {
   const db = ctx.db<typeof schema>();
   await ensureSeaStarter(ctx);
+  await ensureStarterCookware(ctx);
   const [p] = await db.select().from(schema.player).limit(1);
   const seaRows = await db.select().from(schema.seaCreatures).orderBy(asc(schema.seaCreatures.id));
   const shellRows = await db.select().from(schema.shells).orderBy(asc(schema.shells.id));
@@ -1616,7 +1666,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           hasAquarium: p.hasAquarium === 1,
           isCreator: p.isCreator === 1,
           apartmentDescription: p.homeKind === "house" && p.houseNumber
-            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, and a washer and dryer, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
+            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, oven, pantry, and kitchen cabinets full of starter cookware, walk-in closets, a washer and dryer, and your own garage, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
             : apartmentDescriptionFor(p),
           currentJob: p.currentJob,
           currentJobLabel: jobById(p.currentJob)?.label ?? null,
@@ -1644,6 +1694,8 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           loanBalanceCents: p.loanBalanceCents,
           houseWallColor: p.houseWallColor,
           houseFlooring: p.houseFlooring,
+          houseCountertop: p.houseCountertop,
+          roomCustomizations: parseRoomCustomizations(p.roomCustomizations),
           tankCapacity: tankCapacity(p),
           knowledge: {
             history: p.knowHistory,
@@ -1698,7 +1750,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
     })),
     wardrobe: wardrobe.map((w) => ({
       id: w.id, name: w.name, type: w.type, category: w.category,
-      color: w.color, priceCents: w.priceCents, equipped: w.equipped === 1, placement: w.placement,
+      color: w.color, priceCents: w.priceCents, equipped: w.equipped === 1, placement: w.placement, homePlace: w.homePlace,
     })),
     seaCreatures: seaRows
       .filter((r) => r.location !== "sold" && r.location !== "cooked")
@@ -2573,6 +2625,9 @@ export const Actions = {
           color: r.color,
           priceCents: r.priceCents,
           placement: r.category === "furniture" ? (r.placement ?? "living room, against the wall") : null,
+          // Groceries come home to the KITCHEN, waiting for the player
+          // to choose pantry, kitchen cabinets, or fridge for each one.
+          homePlace: r.category === "food" ? "kitchen" : "",
           equipped: r.category === "furniture" ? 1 : 0,
         }),
       );
@@ -2584,12 +2639,16 @@ export const Actions = {
       const furnitureNote = furnitureItems.length > 0
         ? ` Your furniture was delivered automatically to ${homeLabelFor(p)} — no house number needed, the game knows which home is yours — and put exactly where you chose: ${furnitureItems.map((r) => `the ${r.color ? `${r.color} ` : ""}${r.name.toLowerCase()} in the ${r.placement ?? "living room, against the wall"}`).join("; ")}. You can move it any time from your living room at home.`
         : "";
+      const groceryItems = homeItems.filter((r) => r.category === "food");
+      const groceryNote = groceryItems.length > 0
+        ? ` Your groceries are in your kitchen at home — ${groceryItems.map((r) => `the ${r.name.toLowerCase()}`).join(", ")} — ready for you to put away: tap Place next to each one and choose pantry, kitchen cabinets, or fridge. Or take anything straight to the counter and cook with it, mix ingredients freely, or follow a step-by-step recipe by the stove.`
+        : "";
       const bulkNote = bulkItems.length > 0
         ? ` Your ${bulkItems.length} bulk ${bulkItems.length === 1 ? "supply was" : "supplies were"} delivered straight to the bakery's back room — the shelves there are stocked up again.`
         : "";
       return {
         narration: homeItems.length > 0
-          ? `You pick up your shopping bags — nice and rustly — and head home. ${homeItems.length} new item${homeItems.length === 1 ? "" : "s"} went into your wardrobe, music collection, and things at home — pet food and supplies included.${furnitureNote}${bulkNote}`
+          ? `You pick up your shopping bags — nice and rustly — and head home. ${homeItems.length} new item${homeItems.length === 1 ? "" : "s"} went into your wardrobe, music collection, and things at home — pet food and supplies included.${groceryNote}${furnitureNote}${bulkNote}`
           : `Checkout finished.${bulkNote}`,
         count: bagged.length,
       };
@@ -3319,6 +3378,7 @@ export const Actions = {
     request: z.object({
       wallColor: z.string().trim().min(1).max(60).optional(),
       flooring: z.string().trim().min(1).max(60).optional(),
+      countertop: z.string().trim().min(1).max(60).optional(),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -3327,12 +3387,95 @@ export const Actions = {
       const updates: Partial<typeof schema.player.$inferInsert> = {};
       const changes: string[] = [];
       if (args.wallColor) { updates.houseWallColor = args.wallColor; changes.push(`walls repainted ${args.wallColor}`); }
-      if (args.flooring) { updates.houseFlooring = args.flooring; changes.push(`new ${args.flooring} flooring put in`); }
-      if (changes.length === 0) throw new Error("Pick a remodel change first — a wall color or new flooring.");
+      if (args.flooring) { updates.houseFlooring = args.flooring; changes.push(`the old flooring torn off and new ${args.flooring} flooring put in`); }
+      if (args.countertop) { updates.houseCountertop = args.countertop; changes.push(`new ${args.countertop} countertops in the kitchen`); }
+      if (changes.length === 0) throw new Error("Pick a remodel change first — a wall color, new flooring, or new countertops.");
       await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
       ctx.invalidateQueries();
       return {
-        narration: `Remodel done in ${homeLabelFor(p)}: ${changes.join("; ")}. It looks and feels like a new home — and you can move your furniture to any room and spot from your living room at home.`,
+        narration: `Remodel done in ${homeLabelFor(p)}: ${changes.join("; ")}. It looks and feels like a new home — and in the Remodel Home tab you can move furniture, rename rooms, and turn a bedroom into a nursery or another living room any time.`,
+      };
+    },
+  }),
+
+  placeHomeItem: defineAction({
+    description: "Puts one owned thing where the player chooses at home: groceries to pantry, kitchen cabinets, fridge, or counter; anything to the garage (beach houses) or balcony storage unit (apartments); or back to the kitchen/closet.",
+    request: z.object({
+      id: z.number().int().positive(),
+      place: z.enum(["kitchen", "pantry", "fridge", "cabinets", "counter", "garage", "balcony-storage", "closet"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.id));
+      if (!item) throw new Error("That thing is not in your home anymore.");
+      if (args.place === "garage" && p.homeKind !== "house") throw new Error("Garages come with beach houses. In your apartment, use the storage unit out on the balcony.");
+      if (args.place === "balcony-storage" && p.homeKind === "house") throw new Error("Your beach house has a garage for storage — put it in the garage instead.");
+      const label = `${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()}`;
+      const placeText: Record<string, string> = {
+        kitchen: "in your kitchen, waiting to be put away",
+        pantry: "on a pantry shelf",
+        fridge: "in the fridge, cold and fresh",
+        cabinets: "in your kitchen cabinets",
+        counter: "on the kitchen counter, ready to cook with",
+        garage: "in your garage, stored safely",
+        "balcony-storage": "in your balcony storage unit, stored safely",
+        closet: "back in your closet",
+      };
+      await db.update(schema.wardrobeItems).set({
+        homePlace: args.place === "closet" ? "" : args.place,
+        equipped: args.place === "garage" || args.place === "balcony-storage" ? 0 : item.equipped,
+      }).where(eq(schema.wardrobeItems.id, item.id));
+      ctx.invalidateQueries();
+      return { narration: `Done — the ${label} is now ${placeText[args.place]} in ${homeLabelFor(p)}.` };
+    },
+  }),
+
+  sellOwnedItem: defineAction({
+    description: "Resells one owned thing the player no longer wants (from storage, garage, or anywhere at home) for half its price, at least $1, so stored couches, tables, strollers, and anything else can earn money back.",
+    request: z.object({ id: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.id));
+      if (!item) throw new Error("That thing is not in your home anymore.");
+      if (item.equipped === 1 && ["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(item.category)) {
+        throw new Error("You are wearing that right now — take it off first, then resell it.");
+      }
+      const label = `${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()}`;
+      const resaleCents = Math.max(100, Math.floor(item.priceCents / 2));
+      const balanceCents = p.moneyCents + resaleCents;
+      await db.batch([
+        db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, item.id)),
+        db.update(schema.player).set({ moneyCents: balanceCents }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `Sold! You resold the ${label} for $${(resaleCents / 100).toFixed(2)}. Your money is now $${(balanceCents / 100).toFixed(2)}.`,
+        balanceCents,
+      };
+    },
+  }),
+
+  remodelRoom: defineAction({
+    description: "Renames a room in the player's own home and/or converts it — Bedroom 1, Bedroom 2, and so on can become a nursery, another living room, a guest room, an office, a playroom, or stay a bedroom, with any name the player chooses.",
+    request: z.object({
+      roomKey: z.string().trim().min(1).max(40),
+      name: z.string().trim().min(1).max(60),
+      kind: z.enum(["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const rooms = parseRoomCustomizations(p.roomCustomizations);
+      rooms[args.roomKey] = { name: args.name, kind: args.kind };
+      await db.update(schema.player).set({ roomCustomizations: JSON.stringify(rooms) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Remodel done: that room in ${homeLabelFor(p)} is now ${args.name} — a ${args.kind}, exactly how you want it. Rename it or convert it again any time in the Remodel Home tab.`,
       };
     },
   }),

@@ -7,20 +7,16 @@ import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem } from "./phone";
 import {
 ANNOUNCE_GAP_MS,
-duckClock,
 getAudioStatus,
-getClockState,
 playActivitySound,
 playBeep,
 playCartRoll,
 playChime,
 playMirrorChime,
+speakMirrorVerdict,
 playDoorbell,
 playKeyDoor,
 playClick,
-setClockEnabled,
-setClockLoop,
-setClockVolume,
 setWavesEnabled,
 setWavesVolume,
 setMirrorVolume,
@@ -467,18 +463,12 @@ interface SoundSettings {
   musicOn: boolean;
   musicVol: number;
   volume: number;
-  clockOn: boolean;
-  /** True only when the player personally flipped the clock switch.
-   *  The clock is OFF by default for new settings (v37); an explicit
-   *  saved choice is preserved exactly. */
-  clockExplicit: boolean;
-  clockVol: number;
   wavesOn: boolean;
   wavesVol: number;
   mirrorVol: number;
 }
 function loadSoundSettings(): SoundSettings {
-  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, clockOn: false, clockExplicit: false, clockVol: 30, wavesOn: true, wavesVol: 40, mirrorVol: 90 };
+  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, wavesOn: true, wavesVol: 40, mirrorVol: 90 };
   try {
     const raw = window.localStorage.getItem(SOUND_SETTINGS_KEY);
     if (!raw) return fallback;
@@ -492,21 +482,6 @@ function loadSoundSettings(): SoundSettings {
       musicOn: bool(parsed.musicOn, fallback.musicOn),
       musicVol: rebalanced ? pct(parsed.musicVol, fallback.musicVol) : fallback.musicVol,
       volume: pct(parsed.volume, fallback.volume),
-      // Clock off by default for new settings. An explicit saved
-      // choice is preserved: clockExplicit (new saves), a saved OFF
-      // (the old default was on, so off was always a real choice),
-      // or a clock loudness the player tuned away from the old 30
-      // default. An untouched old default (on, 30) becomes off.
-      clockExplicit: parsed.clockExplicit === true,
-      clockOn:
-        parsed.clockExplicit === true
-          ? bool(parsed.clockOn, fallback.clockOn)
-          : parsed.clockOn === false
-            ? false
-            : typeof parsed.clockVol === "number" && parsed.clockVol !== 30
-              ? bool(parsed.clockOn, fallback.clockOn)
-              : fallback.clockOn,
-      clockVol: pct(parsed.clockVol, fallback.clockVol),
       // Waves replace the old weather soundscape: a saved weather
       // on/off is respected, and waves start at their soft default.
       wavesOn: bool(parsed.wavesOn, bool(parsed.weatherOn, fallback.wavesOn)),
@@ -849,15 +824,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "people" | "phone" | "chat" | "settings">("game");
+  const [topTab, setTopTab] = useState<"game" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
-  const [clockOn, setClockOn] = useState(initialSettings.clockOn);
-  const [clockExplicit, setClockExplicit] = useState(initialSettings.clockExplicit);
-  // Narration only mentions the ticking clock when it is actually on
-  // (it is off by default now; Settings turns it on).
-  const clockTickText = clockOn ? " The clock is ticking — tick, tack." : "";
-  const [clockVol, setClockVol] = useState(initialSettings.clockVol);
+  // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
+  // the clock") — no clock sound, no clock controls, no mentions.
+  const clockTickText = "";
   const [wavesOn, setWavesOn] = useState(initialSettings.wavesOn);
   const [wavesVol, setWavesVol] = useState(initialSettings.wavesVol);
   const [mirrorVol, setMirrorVol] = useState(initialSettings.mirrorVol);
@@ -891,7 +863,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   const [log, setLog] = useState<{ id: number; text: string }[]>([
     {
       id: 0,
-      text: `Welcome home, ${player.name}. It's ${SEASON_LABELS[player.season].toLowerCase()} in Marina Coast, the beach town — soft waves roll in under the music, all the time. Everything in Marina Coast is open 24 hours — shops, jobs, and services never close, so you can play any time, day or night, while the days still pass as usual. Your home is warm${initialSettings.clockOn ? ", the clock is ticking — tick, tack —" : ""} and Harbor Bay with the beach, the pier, and the Casting Dock is on the Map.${pets.filter((pt) => pt.illness || pt.shotsDue).map((pt) => ` Pet reminder: ${pt.healthText}`).join("")} ${player.apartmentDescription}`,
+      text: `Welcome home, ${player.name}. It's ${SEASON_LABELS[player.season].toLowerCase()} in Marina Coast, the beach town — soft waves roll in under the music, all the time. Everything in Marina Coast is open 24 hours — shops, jobs, and services never close, so you can play any time, day or night, while the days still pass as usual. Your home is warmand Harbor Bay with the beach, the pier, and the Casting Dock is on the Map.${pets.filter((pt) => pt.illness || pt.shotsDue).map((pt) => ` Pet reminder: ${pt.healthText}`).join("")} ${player.apartmentDescription}`,
     },
   ]);
   const [live, setLive] = useState("");
@@ -918,11 +890,8 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // lost its place in the constantly rebuilt accessibility tree and
   // effectively stopped working altogether. The page must stay
   // completely still while she is just listening and navigating.
-  const [clockPlaying, setClockPlaying] = useState(false);
   const [audioStatus, setAudioStatus] = useState(() => getAudioStatus());
   const refreshAudioStatus = () => {
-    const s = getClockState();
-    setClockPlaying(s.exists && !s.paused && !s.ended);
     setAudioStatus(getAudioStatus());
   };
 
@@ -935,7 +904,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     // concluded the button did nothing. Volume announcements pass
     // noDuck so the new level is heard at its true loudness.
     if (!opts?.noDuck) {
-      duckClock();
       duckWalkLoop();
       duckWaves();
       duckFireplace();
@@ -1001,9 +969,13 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   useEffect(() => {
     const unlock = () => unlockAudio();
     window.addEventListener("pointerdown", unlock);
+    window.addEventListener("touchend", unlock);
+    window.addEventListener("click", unlock);
     window.addEventListener("keydown", unlock);
     return () => {
       window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("touchend", unlock);
+      window.removeEventListener("click", unlock);
       window.removeEventListener("keydown", unlock);
     };
   }, []);
@@ -1024,13 +996,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     setSoundVolume(volume / 100);
   }, [volume]);
 
-  useEffect(() => {
-    setClockEnabled(clockOn);
-  }, [clockOn]);
-
-  useEffect(() => {
-    setClockVolume(clockVol / 100);
-  }, [clockVol]);
 
   useEffect(() => {
     setWavesVolume(wavesVol / 100);
@@ -1046,12 +1011,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     try {
       window.localStorage.setItem(
         SOUND_SETTINGS_KEY,
-        JSON.stringify({ soundOn, musicOn, musicVol, volume, clockOn, clockExplicit, clockVol, wavesOn, wavesVol, mirrorVol, balanceVersion: SOUND_BALANCE_VERSION }),
+        JSON.stringify({ soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol, balanceVersion: SOUND_BALANCE_VERSION }),
       );
     } catch {
       // Storage unavailable — settings just won't persist this time.
     }
-  }, [soundOn, musicOn, musicVol, volume, clockOn, clockExplicit, clockVol, wavesOn, wavesVol, mirrorVol]);
+  }, [soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol]);
 
   // One status refresh on arrival. After that, say() keeps the
   // snapshot current — there is deliberately NO polling interval
@@ -1137,13 +1102,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     onSettled: invalidate,
   });
 
-  // The clock ticks ALL the time while you're inside the apartment —
-  // living room (home), wardrobe, and out on the balcony with the door
-  // open. It stops when you go outside onto the street or into a shop.
-  // It runs on its own channel, so effect sounds never stop it.
-  useEffect(() => {
-    setClockLoop(view === "home" || view === "wardrobe" || view === "balcony");
-  }, [view]);
 
   // The the pet shop music plays ONLY inside the pet shop, and the
   // café songs ("Gymnopedie No. 1", "Cool Vibes", and
@@ -1465,7 +1423,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     setView("balcony");
     await sayAfterSound(
       sound,
-      `You slide the patio door open — it sits between your aquarium and your kitchen — and step out onto your balcony. The door stays open behind you.${clockOn ? " You can still hear the clock ticking inside — tick, tack." : ""} Stay out here as long as you like. When you're ready, use the button to go back inside and close the door.`,
+      `You slide the patio door open — it sits between your aquarium and your kitchen — and step out onto your balcony. The door stays open behind you.Stay out here as long as you like. When you're ready, use the button to go back inside and close the door.`,
     );
   };
 
@@ -1520,14 +1478,15 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-display text-3xl font-semibold">{locationTitle}</h1>
         </div>
-        <nav aria-label="Game, Friends, Phone, Public Chat, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <nav aria-label="Game, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
-              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, clock loudness, waves loudness, mirror loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
+              ["remodel", "Remodel Home", "Remodel Home tab — paints, flooring, countertops, furniture, and room names all in one place", "Remodel Home tab. Everything for changing your home is here, not clumped in the living room: repaint walls, tear off flooring and put in new flooring, new countertops, move furniture room to room, rename Bedroom 1 and Bedroom 2, and turn a room into a nursery or another living room. Your garage or balcony storage is here too, and stored things can be resold."],
+              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, waves loudness, mirror loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
             ] as const
           ).map(([tab, label, ariaLabel, announcement]) => (
             <button
@@ -1546,7 +1505,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           ))}
         </nav>
         <p className="mt-2 text-base font-medium">
-          Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically.
+          Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
         </p>
         <p className="mt-2 text-base text-[var(--dim)]">
           {player.name}{player.isCreator ? " · Creator badge" : ""}{player.lookDescription ? ` — ${player.lookDescription}` : ""} · {SEASON_LABELS[player.season]} · Money: {money(player.moneyCents)}
@@ -1599,7 +1558,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               say(
                 event.target.checked
                   ? "Background music on. Eight songs take turns around Marina Coast — Cheery Monday, George Street Shuffle, Brightly Fancy, Chee Zee Beach, Feelin Good, Dreamy Flashback, Water Lily, and Frozen Star — playing clearly over the soft waves at home, on the street, and in places around the beach town, and holding one constant level. Inside the pet shop, its own ten songs take over instead, including Beach Party, Hep Cats, and Teddy Bear Waltz. Inside the café, its own three songs take over instead — Gymnopedie No. 1 on solo piano, Cool Vibes, the slow jazz trio, and Vibing Over Venus, the jazzy lounge one. Wherever you are now, the music has already started again."
-                  : "Background music off. All the background music has stopped right away — around Marina Coast, inside the pet shop, and inside the café. Sound effects, the clock, and the waves are unchanged, and your choice is saved on this phone.",
+                  : "Background music off. All the background music has stopped right away — around Marina Coast, inside the pet shop, and inside the café. Sound effects and the waves are unchanged, and your choice is saved on this phone.",
               );
             }}
           />
@@ -1693,7 +1652,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             quieter and Music louder buttons. Each slider step changes all the music by 5 percent,
             each button tap by 10 percent: the
             songs around Marina Coast, the music inside the pet shop, and the café songs. This
-            is only for the music — the waves, the clock, and sound effects keep their own
+            is only for the music — the waves and sound effects keep their own
             loudness below, and your choice is saved on this phone. The music holds one constant level.
           </p>
         </div>
@@ -1731,86 +1690,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
                 ? "working — a sound is playing right now."
                 : "working and unlocked — sounds will play out loud."}
         </p>
-        <label className="mt-1 flex min-h-11 cursor-pointer items-center gap-3 text-lg">
-          <input
-            type="checkbox"
-            className="h-6 w-6"
-            checked={clockOn}
-            onChange={(event) => {
-              setClockOn(event.target.checked);
-              setClockExplicit(true);
-              say(
-                event.target.checked
-                  ? "Clock sound on. The tick-tack clock now plays the whole time you're inside your apartment — at home, in your wardrobe, and out on the balcony. It ducks down to a whisper whenever I announce something, so it never covers your VoiceOver."
-                  : "Clock sound off. The apartment clock is silent now. Sound effects are unchanged.",
-              );
-            }}
-          />
-          Clock sound on — tick-tack, the whole time you're inside
-        </label>
-        <p className="text-sm text-[var(--dim)]">
-          The clock is off unless you turn it on here — your choice is saved on this device. When it is on, it plays at your Clock loudness below — a gentle background tick-tack that ducks to a
-          whisper under announcements.
-        </p>
-        <div className="mt-2">
-          <p className="text-lg">Clock loudness: {clockVol} percent</p>
-          <div className="mt-2 flex gap-3">
-            <button
-              type="button"
-              aria-label="Clock quieter"
-              onClick={() => {
-                const next = Math.max(0, clockVol - 10);
-                setClockVol(next);
-                // Apply RIGHT NOW, inside this tap — not only via the
-                // state effect — so the tick-tack gets quieter in the
-                // same moment, and noDuck keeps the announcement from
-                // masking the new loudness.
-                setClockVolume(next / 100);
-                say(
-                  next === clockVol
-                    ? `Clock loudness is already at ${clockVol} percent — that is the quietest it goes.`
-                    : `Clock loudness: ${next} percent. Listen — the tick-tack is quieter now.`,
-                  { noDuck: true },
-                );
-              }}
-              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
-            >
-              − Clock quieter
-            </button>
-            <button
-              type="button"
-              aria-label="Clock louder"
-              onClick={() => {
-                const next = Math.min(100, clockVol + 10);
-                setClockVol(next);
-                setClockVolume(next / 100);
-                say(
-                  next === clockVol
-                    ? `Clock loudness is already at ${clockVol} percent — that is the loudest it goes.`
-                    : `Clock loudness: ${next} percent. Listen — the tick-tack is louder now.`,
-                  { noDuck: true },
-                );
-              }}
-              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
-            >
-              + Clock louder
-            </button>
-          </div>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            Use the Clock quieter and Clock louder buttons — each tap changes the clock by 10 percent,
-            and you hear the new loudness right away: the tick-tack does not duck under the announcement
-            for these buttons. This is only for the tick-tack clock — it changes nothing else, and your
-            choice is saved on this phone.
-          </p>
-        </div>
-        <p className="text-sm text-[var(--dim)]">
-          Clock right now:{" "}
-          {clockPlaying
-            ? "ticking — tick, tack, looping in the background."
-            : view === "outside" || view === "store" || view === "music" || view === "place"
-              ? "silent while you're outside your apartment."
-              : "not playing yet — it starts with your first tap and keeps going while you're inside."}
-        </p>
         <p className="mt-3 text-base">
           Marina Coast is a beach town: the background is music plus soft beach waves — the wave
           recordings you picked, mixed up so they never repeat in a pattern, with no gaps. No weather
@@ -1828,7 +1707,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               say(
                 event.target.checked
                   ? "Beach waves on. Your picked soft waves loop all the time under the music, mixed up with no gaps, outside and in."
-                  : "Beach waves off. The waves have stopped. The music, sound effects, and the clock are unchanged.",
+                  : "Beach waves off. The waves have stopped. The music and sound effects are unchanged.",
               );
             }}
           />
@@ -1974,7 +1853,9 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               unlockAudio();
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
-              say(`That was the talking mirror at ${mirrorVol} percent. When you ask the mirror at home, it chimes first, then speaks its verdict about exactly what you are wearing.`, { assertive: true });
+              const spoken = `Hello, I am your talking mirror. This is my voice at ${mirrorVol} percent. Ask me at home and I will tell you honestly about exactly what you are wearing.`;
+              speakMirrorVerdict(spoken);
+              say(spoken, { assertive: true });
             }}
             className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
           >
@@ -2037,6 +1918,19 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             announcements speak, so they don't fight VoiceOver.
           </p>
         </div>
+        </section>
+      ) : topTab === "remodel" ? (
+        <section aria-labelledby="remodel-tab-heading" className="mt-6">
+          <h2 id="remodel-tab-heading" className="font-display text-2xl font-semibold">Remodel Home</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Everything for changing your home, all in one tidy place: paints, flooring,
+            countertops, moving furniture, renaming rooms, and storage. The Game tab takes you
+            right back where you left off.
+          </p>
+          <RemodelPanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} />
+          <h3 className="font-display mt-8 text-xl font-semibold">Move your furniture</h3>
+          <FurniturePanel wardrobe={wardrobe} say={say} invalidate={invalidate} />
+          <StoragePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} />
         </section>
       ) : topTab !== "game" ? null : (
         <>
@@ -2120,7 +2014,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           onDriveTo={driveTo}
         />
       )}
-      {view === "balcony" && <BalconyPanel player={player} say={say} onGoInside={leaveBalcony} />}
+      {view === "balcony" && <BalconyPanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} onGoInside={leaveBalcony} />}
       {view === "store" && (
         <StorePanel
           player={player}
@@ -2294,7 +2188,7 @@ function CreditsPanel() {
     'Bunny boing: "Boing 2" by magnuswaker (freesound.org), CC0.',
     'Achievement tada fanfare: "Tada Fanfare A" by plasterbrain (freesound.org), CC0.',
     'Phone sparkle ringtone: "magical sound effect.mp3" by reasanka (freesound.org), CC0, looped four times.',
-    "The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.",
+    "The doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.",
   ];
   return (
     <div className="mt-4">
@@ -2639,11 +2533,15 @@ function OutsidePanel(props: {
 
 function BalconyPanel({
   player,
+  wardrobe,
   say,
+  invalidate,
   onGoInside,
 }: {
   player: Player;
+  wardrobe: State["wardrobe"];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  invalidate: () => void;
   onGoInside: () => void;
 }) {
   const seasonBalcony: Record<Player["season"], string> = {
@@ -2691,6 +2589,9 @@ function BalconyPanel({
           <span className="block text-sm opacity-90">Sliding glass door · your chosen sliding door sound</span>
         </button>
       </div>
+      {player.homeKind !== "house" && (
+        <StoragePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} />
+      )}
     </section>
   );
 }
@@ -2718,6 +2619,11 @@ const FURNITURE_PLACEMENTS = [
   "kids' room, by the window",
   "dining area, by the table",
   "entryway, beside the front door",
+  "garage, along the wall",
+  "garage, in the corner",
+  "balcony storage unit, on the shelf",
+  "kitchen cabinets, on the shelf",
+  "pantry, on the shelf",
 ] as const;
 type FurniturePlacement = (typeof FURNITURE_PLACEMENTS)[number];
 
@@ -2752,10 +2658,9 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
     // polite live-region update on iOS — chime heard, verdict lost.
     await playMirrorChime();
     await delay(ANNOUNCE_GAP_MS);
-    say(
-      `The talking mirror, between your bedroom and your materials closet, looks at exactly what you have equipped and are wearing: ${wearing.join(", ")}. It says: ${v.headline} ${detail}`,
-      { assertive: true },
-    );
+    const spoken = `The talking mirror looks at exactly what you are wearing: ${wearing.join(", ")}. ${v.headline} ${detail}`;
+    speakMirrorVerdict(spoken);
+    say(spoken, { assertive: true });
     setVerdictState({ outfitKey, verdict: v });
   };
   return (
@@ -2863,62 +2768,210 @@ function FurniturePanel({ wardrobe, say, invalidate }: {
   );
 }
 
-/** Remodel your home (v37): repaint walls and put in new flooring in
- *  an apartment or a beach house alike. Moving furniture room to room
- *  is the FurniturePanel above; beach-house owners can also add or
- *  remove the porch and aquarium at Marina Bay houses. */
-function RemodelPanel({ player, say, invalidate }: {
+/** Remodel Home tab (Selena, 2026-12-28): paints, flooring,
+ *  countertops, room renaming/conversion — everything remodel in
+ *  one tidy tab instead of clumped in the living room. Furniture
+ *  moving and storage sit right below this in the same tab. */
+function RemodelPanel({ player, wardrobe, say, invalidate }: {
   player: Player;
+  wardrobe: State["wardrobe"];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
   invalidate: () => void;
 }) {
   const remodel = useMutation({
-    mutationFn: async (args: { wallColor?: string; flooring?: string }) => await api.remodelHome(args),
+    mutationFn: async (args: { wallColor?: string; flooring?: string; countertop?: string }) => await api.remodelHome(args),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const remodelRoom = useMutation({
+    mutationFn: async (args: { roomKey: string; name: string; kind: "bedroom" | "nursery" | "living room" | "guest room" | "office" | "playroom" | "kids' room" | "dining room" }) => await api.remodelRoom(args),
     onSuccess: (result) => say(result.narration),
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });
   const wallColors = ["soft sandy cream", "ocean blue", "sage green", "warm peach", "lavender", "sunny yellow", "rose pink", "crisp white", "deep teal", "terracotta"];
   const floorings = ["warm pale wood", "dark walnut wood", "white tile", "ocean-blue tile", "soft gray carpet", "bamboo", "marble-look tile", "checkerboard tile"];
+  const countertops = ["warm butcher block", "white marble", "black granite", "ocean-blue quartz", "butcher-block oak", "sparkling white quartz", "soft gray stone", "terrazzo with beach colors"];
+  const bedrooms = player.homeKind === "house" ? player.houseBedrooms : player.apartmentBedrooms;
+  const roomKeys = Array.from({ length: Math.max(1, bedrooms) }, (_, i) => `bedroom-${i + 1}`);
+  const [roomNames, setRoomNames] = useState<Record<string, string>>({});
+  const [roomKinds, setRoomKinds] = useState<Record<string, string>>({});
+  void wardrobe;
   return (
     <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-      <h3 className="font-display text-xl font-semibold">Remodel your home — repaint and new flooring</h3>
+      <h3 className="font-display text-xl font-semibold">Paints, flooring, and countertops</h3>
       <p className="mt-1 text-base leading-relaxed">
-        Right now your walls are {player.houseWallColor} and your floors are {player.houseFlooring}.
-        Remodel any time — apartment or beach house. Pick a wall color or a flooring below and it
-        is done right away. To move furniture, use the furniture list in your living room above:
-        pick a room and spot beside any piece, then tap Put it there.
+        Right now your walls are {player.houseWallColor}, your floors are {player.houseFlooring},
+        and your kitchen countertops are {player.houseCountertop}. Remodel any time — apartment
+        or beach house, everything customizable. Pick below and it is done right away.
       </p>
       <p className="mt-4 text-lg font-medium">Repaint the walls</p>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {wallColors.map((color) => (
-          <button
-            key={color}
-            type="button"
-            disabled={remodel.isPending}
+          <button key={color} type="button" disabled={remodel.isPending}
             onClick={() => remodel.mutate({ wallColor: color })}
             aria-label={`Repaint my home walls ${color}`}
-            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg capitalize"
-          >
+            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg capitalize">
             Walls: {color}
           </button>
         ))}
       </div>
-      <p className="mt-4 text-lg font-medium">Put in new flooring</p>
+      <p className="mt-4 text-lg font-medium">Tear off the flooring and put in new flooring</p>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {floorings.map((flooring) => (
-          <button
-            key={flooring}
-            type="button"
-            disabled={remodel.isPending}
+          <button key={flooring} type="button" disabled={remodel.isPending}
             onClick={() => remodel.mutate({ flooring })}
-            aria-label={`Put in new ${flooring} flooring in my home`}
-            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg capitalize"
-          >
+            aria-label={`Tear off the old flooring and put in new ${flooring} flooring`}
+            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg capitalize">
             Flooring: {flooring}
           </button>
         ))}
       </div>
+      <p className="mt-4 text-lg font-medium">Kitchen countertops</p>
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {countertops.map((countertop) => (
+          <button key={countertop} type="button" disabled={remodel.isPending}
+            onClick={() => remodel.mutate({ countertop })}
+            aria-label={`Put in new ${countertop} kitchen countertops`}
+            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg capitalize">
+            Countertops: {countertop}
+          </button>
+        ))}
+      </div>
+
+      <h3 className="font-display mt-8 text-xl font-semibold">Rename rooms and convert them</h3>
+      <p className="mt-1 text-base leading-relaxed">
+        Bedroom 1, Bedroom 2, and every bedroom can be renamed, and turned into a nursery,
+        another living room, a guest room, an office, a playroom, or a kids' room — it is your
+        home, customize it however you want.
+      </p>
+      <div className="mt-3 space-y-4">
+        {roomKeys.map((roomKey, i) => {
+          const current = player.roomCustomizations[roomKey];
+          const defaultName = `Bedroom ${i + 1}`;
+          const name = roomNames[roomKey] ?? current?.name ?? defaultName;
+          const kind = roomKinds[roomKey] ?? current?.kind ?? "bedroom";
+          return (
+            <div key={roomKey} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
+              <p className="text-lg font-medium">
+                {defaultName}{current ? ` — now called ${current.name}, a ${current.kind}` : ""}
+              </p>
+              <label htmlFor={`room-name-${roomKey}`} className="mt-2 block text-base font-medium">
+                Rename {defaultName} to
+              </label>
+              <input id={`room-name-${roomKey}`} value={name} maxLength={60}
+                onChange={(event) => setRoomNames((prev) => ({ ...prev, [roomKey]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg" />
+              <label htmlFor={`room-kind-${roomKey}`} className="mt-3 block text-base font-medium">
+                Make {defaultName} into a
+              </label>
+              <select id={`room-kind-${roomKey}`} value={kind}
+                onChange={(event) => setRoomKinds((prev) => ({ ...prev, [roomKey]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg">
+                {["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"].map((k) => (
+                  <option key={k} value={k}>{k}</option>
+                ))}
+              </select>
+              <button type="button" disabled={remodelRoom.isPending}
+                aria-label={`Save ${defaultName} as ${name || defaultName}, a ${kind}`}
+                onClick={() => {
+                  if (!name.trim()) { say(`Type a name for ${defaultName} first, then tap Save.`); return; }
+                  remodelRoom.mutate({ roomKey, name: name.trim(), kind: kind as "bedroom" });
+                }}
+                className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
+                Save {name || defaultName} — {kind}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Garage (beach houses) and balcony storage unit (apartments):
+ *  store couches, tables, strollers, anything you don't want out —
+ *  bring it back any time, or resell it and earn money. */
+function StoragePanel({ player, wardrobe, say, invalidate }: {
+  player: Player;
+  wardrobe: State["wardrobe"];
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  invalidate: () => void;
+}) {
+  const isHouse = player.homeKind === "house";
+  const placeKey = isHouse ? "garage" : "balcony-storage";
+  const placeLabel = isHouse ? "garage" : "balcony storage unit";
+  const place = useMutation({
+    mutationFn: async (args: { id: number; place: "garage" | "balcony-storage" | "closet" }) => await api.placeHomeItem(args),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const sell = useMutation({
+    mutationFn: async (id: number) => await api.sellOwnedItem({ id }),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const stored = wardrobe.filter((w) => w.homePlace === placeKey);
+  const storable = wardrobe.filter((w) =>
+    w.homePlace !== placeKey && w.homePlace !== "counter" &&
+    !(w.equipped && ["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(w.category)));
+  const label = (w: State["wardrobe"][number]) => `${w.color ? `${w.color} ` : ""}${w.name.toLowerCase()}`;
+  return (
+    <div className="mt-8">
+      <h3 className="font-display text-xl font-semibold">
+        {isHouse ? "Your garage — storage for your beach house" : "Balcony storage unit — right outside on your balcony"}
+      </h3>
+      <p className="mt-1 text-base leading-relaxed">
+        {isHouse
+          ? "Every beach house has a garage. Store couches, tables, strollers, and anything you don't want out right now. Bring things back any time, or resell them and earn money."
+          : "Your apartment has a little storage unit right outside on the balcony. Store couches, tables, strollers, and anything you don't want out right now. Bring things back any time, or resell them and earn money."}
+      </p>
+      <h4 className="mt-4 text-lg font-semibold">In your {placeLabel} now</h4>
+      {stored.length === 0 ? (
+        <p className="mt-1 text-base">Nothing stored yet — your {placeLabel} is empty and ready.</p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {stored.map((item) => (
+            <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <p className="text-lg capitalize">{label(item)}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" disabled={place.isPending}
+                  aria-label={`Bring the ${label(item)} back from the ${placeLabel}`}
+                  onClick={() => place.mutate({ id: item.id, place: "closet" })}
+                  className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                  Bring it back
+                </button>
+                <button type="button" disabled={sell.isPending}
+                  aria-label={`Resell the ${label(item)} and earn money`}
+                  onClick={() => sell.mutate(item.id)}
+                  className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--on-accent)]">
+                  Resell it — earn {money(Math.max(100, Math.floor(item.priceCents / 2)))}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 className="mt-5 text-lg font-semibold">Place something in your {placeLabel}</h4>
+      {storable.length === 0 ? (
+        <p className="mt-1 text-base">Nothing to store right now.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {storable.map((item) => (
+            <li key={item.id}>
+              <button type="button" disabled={place.isPending}
+                aria-label={`Place the ${label(item)} in my ${placeLabel}`}
+                onClick={() => place.mutate({ id: item.id, place: placeKey })}
+                className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg capitalize">
+                Place in {placeLabel}: {label(item)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -2978,7 +3031,6 @@ function HomePanel({
     showerheads: ["Take a shower — detachable double shower heads", "Bathroom · the detachable double heads, warm water from both sides"],
     tub: ["Sit in the bathtub", "Bathroom · a deep soak, as long as you like · bubbles sound"],
     toilet: ["Use the toilet and flush", "Bathroom · your chosen flush and tank filling sound"],
-    clock: ["Listen to the clock", "Living room · it ticks quietly all the time while you're home · real tick-tack, no chimes"],
     doorbell: ["Hear the doorbell — a visitor is here", "Front door · your chosen wired chime doorbell"],
     knock: ["Hear a knock at the door", "Front door · knock, knock, knock — a friendly visitor"],
     keydoor: ["Open your front door with your key", "Front door · your chosen key and door sound"],
@@ -3015,12 +3067,50 @@ function HomePanel({
         talking mirror between the bedroom and the materials closet, materials closet, bathroom,
         the aquarium right next to the bathroom, the patio door for the balcony between the
         aquarium and the kitchen, and the kitchen last. The thermostat is set to{" "}
-        {player.temperatureF} degrees. The tick-tack clock is in Settings if you want it on — it is off unless you turn it on.
+        {player.temperatureF} degrees.
       </p>
 
-      <h3 className="font-display mt-8 text-xl font-semibold">Living room — your furniture goes here</h3>
-      <FurniturePanel wardrobe={wardrobe} say={say} invalidate={invalidate} />
-      <RemodelPanel player={player} say={say} invalidate={invalidate} />
+      <h3 className="font-display mt-8 text-xl font-semibold">Walk to a room</h3>
+      <p className="mt-1 text-base leading-relaxed">
+        Tap a room and you walk there — about six seconds of your walking shoes — then that
+        room's things are right there together, so nothing gets mixed up.
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {([
+          ["room-living", "Living room"],
+          ...Array.from({ length: Math.max(1, bedrooms) }, (_, i) => {
+            const custom = player.roomCustomizations[`bedroom-${i + 1}`];
+            return [`room-bedroom-${i + 1}`, custom ? `${custom.name} — ${custom.kind}` : `Bedroom ${i + 1}`] as [string, string];
+          }),
+          ["room-bathroom", "Bathroom — shower and toilet together"],
+          ["room-kitchen", "Kitchen — pantry, cabinets, fridge, and stove"],
+          ...(isHouse ? [["room-garage", "Garage"] as [string, string]] : []),
+        ] as [string, string][]).map(([targetId, label]) => (
+          <button key={targetId} type="button"
+            aria-label={`Walk to the ${label}`}
+            onClick={async () => {
+              say(`Walking to the ${label}. Listen to your ${player.wornShoes} on the floor.`);
+              startWalkLoop(player.shoeSound);
+              await delay(6000);
+              stopWalkLoop();
+              await delay(ANNOUNCE_GAP_MS);
+              document.getElementById(targetId)?.focus();
+              say(`You are in the ${label} now. Everything for this room is right here.`);
+            }}
+            className="min-h-12 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
+            Walk to {label}
+          </button>
+        ))}
+      </div>
+
+      <h3 id="room-living" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Living room — your furniture goes here</h3>
+      <p className="mt-1 text-base leading-relaxed">
+        {wardrobe.filter((w) => w.category === "furniture" && w.homePlace !== "garage" && w.homePlace !== "balcony-storage").length > 0
+          ? `Your furniture here: ${wardrobe.filter((w) => w.category === "furniture" && w.homePlace !== "garage" && w.homePlace !== "balcony-storage").map((w) => `${w.color ? `${w.color} ` : ""}${w.name.toLowerCase()}${w.placement ? ` in the ${w.placement}` : ""}`).join("; ")}.`
+          : "No furniture yet — buy a piece at Comfort Overall — furniture shop and it will be delivered here automatically."}{" "}
+        To repaint, change flooring or countertops, move furniture, or rename rooms, use the
+        Remodel Home tab at the top — everything remodel lives there, tidy and unclumped.
+      </p>
       {player.apartmentTier === "luxury" || isHouse ? (
         <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h4 className="text-lg font-semibold">Your built-in fireplace</h4>
@@ -3047,15 +3137,17 @@ function HomePanel({
           at Aurora Heights — apartment complex. You can view them at the leasing office.
         </p>
       )}
-      <div className="mt-3 space-y-3">{activityButton("clock")}</div>
 
-      <h3 className="font-display mt-8 text-xl font-semibold">
-        Bedroom — {bedrooms} bedroom{bedrooms === 1 ? "" : "s"}
+      <h3 id="room-bedroom-1" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">
+        {Array.from({ length: Math.max(1, bedrooms) }, (_, i) => {
+          const custom = player.roomCustomizations[`bedroom-${i + 1}`];
+          return custom ? `${custom.name} (${custom.kind})` : `Bedroom ${i + 1}`;
+        }).join(", ")} — {bedrooms} bedroom{bedrooms === 1 ? "" : "s"} to rename or convert in Remodel Home
       </h3>
       <p className="mt-1 text-base leading-relaxed">
         {bedrooms === 1
-          ? "Your one bedroom, calm and uncluttered. Your clothing closet is here."
-          : `Your ${bedrooms} bedrooms, calm and uncluttered. Your clothing closet is here.`}
+          ? "Your one bedroom, calm and uncluttered. Your clothing closet is here. Rename it or turn it into a nursery or another living room in the Remodel Home tab."
+          : `Your ${bedrooms} bedrooms, calm and uncluttered. Your clothing closet is here. Rename any of them, or turn one into a nursery or another living room, in the Remodel Home tab.`}
       </p>
       <div className="mt-3 space-y-3">
         {activityButton("sleep")}
@@ -3093,7 +3185,8 @@ function HomePanel({
         </div>
       )}
 
-      <h3 className="font-display mt-8 text-xl font-semibold">Bathroom</h3>
+      <h3 id="room-bathroom" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Bathroom — shower and toilet right here together</h3>
+      <p className="mt-1 text-base leading-relaxed">All the bathroom things are in the bathroom: the shower, the bathtub, and the toilet are right here together, never scattered around the home.</p>
       <div className="mt-3 space-y-3">
         {activityButton("shower")}
         {activityButton("showerheads")}
@@ -3115,10 +3208,16 @@ function HomePanel({
         </button>
       </div>
 
-      <h3 className="font-display mt-8 text-xl font-semibold">Kitchen</h3>
+      <h3 id="room-kitchen" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Kitchen — pantry, cabinets, fridge, counter, and stove</h3>
       <div className="mt-3 space-y-3">{activityButton("eat")}</div>
       {kitchenSlot}
 
+      {isHouse && (
+        <>
+          <h3 id="room-garage" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Garage</h3>
+          <StoragePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} />
+        </>
+      )}
       <h3 className="font-display mt-8 text-xl font-semibold">Front door, building, and season</h3>
       <div className="mt-3 space-y-3">
         <button
@@ -3531,6 +3630,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
         cook={(id) => cook.mutate(id)}
         experiment={(ids) => experiment.mutate(ids)}
         clean={(area) => clean.mutate(area)}
+        invalidate={invalidate}
       />
 
       <div className="mt-8">
@@ -4591,7 +4691,9 @@ function StorePanel(props: {
               // mirror only ever names the pieces being tried on here.
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
-              say(`The talking mirror looks at exactly what you are trying on and says: ${v.headline} ${v.detail}`, { assertive: true });
+              const spoken = `The talking mirror looks at exactly what you are trying on. ${v.headline} ${v.detail}`;
+              speakMirrorVerdict(spoken);
+              say(spoken, { assertive: true });
               setVerdict(v);
             }}
             className="mt-4 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)] disabled:opacity-50"
@@ -6129,7 +6231,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
       </p>
       {!canWork && (
         <div className="mt-3">
-          <p className="text-base">Apply for the Baker job and this counter is yours — or work it as a Restaurant server.</p>
+          <p className="text-base">Not clocking in? No problem — grab a tray above and pick what you want as a customer. To work here, apply for the Baker job and this counter is yours — or work it as a Restaurant server.</p>
           <button type="button" onClick={() => applyBaker.mutate()} className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
             Apply for the Baker job at the bakery
           </button>
@@ -6167,13 +6269,13 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
       {canWork && (
         <div className="mt-5 space-y-3">
           {stage === "idle" && !shiftActive && (
-            <button type="button" onClick={() => { setShiftActive(true); say("Your bakery shift starts. Customers will come in on their own — listen for the shop bell."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
-              <span className="block text-lg font-semibold">Start my bakery shift</span>
+            <button type="button" onClick={() => { setShiftActive(true); say("You clock in to your bakery shift. Customers will come in on their own — listen for the shop bell."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+              <span className="block text-lg font-semibold">Clock in to your bakery shift</span>
               <span className="block text-sm opacity-90">Customers come in automatically — shop bell, tray, and a regular at your counter</span>
             </button>
           )}
           {stage === "idle" && shiftActive && (
-            <p className="text-base font-medium">Your shift is on — the next customer will come in on their own in a moment. Listen for the shop bell.</p>
+            <p className="text-base font-medium">You are clocked in — the next customer will come in on their own in a moment. Listen for the shop bell.</p>
           )}
           {stage === "tray" && (
             <>
@@ -6717,108 +6819,154 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
 /** Home kitchen: pantry and fridge, tap a shelf item to the counter,
  *  then cook from the counter. Fridge open/close recordings, plus the
  *  picked kitchen sounds for dishes, sink, sweeping, and the phone. */
-function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean }: {
+const HOME_RECIPES: { category: string; name: string; needs: string; steps: string[] }[] = [
+  { category: "Pasta recipes", name: "Creamy garlic pasta", needs: "pasta, butter or cream, cheese, garlic if you have it", steps: ["Fill a pot with water, add a pinch of salt, and bring it to a rolling boil — you will hear it bubbling hard.", "Add the pasta and stir so it does not stick. Cook until a piece is tender when you bite it, about 8 to 10 minutes.", "Drain the pasta in your strainer. Keep a mug of the hot pasta water.", "In the warm pot, melt butter or pour in cream, add cheese, and stir until smooth and glossy.", "Put the pasta back in, toss it all together with a splash of pasta water, and taste. Eat it warm and proud."] },
+  { category: "Pasta recipes", name: "Cheesy pasta bake", needs: "pasta and cheese, any vegetables you like", steps: ["Boil the pasta until just tender, then drain it in the strainer.", "Put the pasta in your baking dish and stir in cheese and any cooked vegetables.", "Cover the top with more cheese.", "Bake in a hot oven until the cheese is melted and bubbling at the edges, about 15 minutes.", "Let it sit 5 minutes so it sets, then scoop and eat."] },
+  { category: "Pasta recipes", name: "Buttered noodles with vegetables", needs: "pasta, butter, and any vegetables", steps: ["Boil the pasta until tender and drain it.", "In a pan, melt butter and cook chopped vegetables until they soften and smell sweet.", "Add the pasta to the pan and toss everything together.", "Salt to taste and eat right away."] },
+  { category: "Baking recipes", name: "Banana bread", needs: "ripe bananas, flour, sugar, egg, butter or oil", steps: ["Heat the oven to 350 degrees and grease your baking dish or loaf pan.", "Mash the bananas in your mixing bowl with a fork until mostly smooth.", "Whisk in sugar, egg, and melted butter or oil.", "Stir in flour gently until no dry flour shows. Do not overmix.", "Pour into the pan and bake about 50 minutes, until a toothpick comes out clean and the top springs back.", "Cool at least 15 minutes, slice, and enjoy."] },
+  { category: "Baking recipes", name: "Simple sugar cookies", needs: "flour, sugar, butter, egg, vanilla if you have it", steps: ["Heat the oven to 350 degrees.", "Cream butter and sugar in your mixing bowl until fluffy.", "Beat in the egg and vanilla, then stir in the flour to make a soft dough.", "Scoop balls of dough onto your cookie sheet, leaving space between them.", "Bake 10 to 12 minutes, until the edges feel set. Cool on the sheet, then eat."] },
+  { category: "Baking recipes", name: "Cinnamon muffins", needs: "flour, sugar, cinnamon, egg, milk, oil or butter", steps: ["Heat the oven to 375 degrees and line or grease your muffin tin.", "Whisk flour, sugar, and cinnamon in the mixing bowl.", "Whisk egg, milk, and oil in a second bowl, then stir wet into dry until just mixed.", "Fill the muffin cups two-thirds full and sprinkle cinnamon sugar on top.", "Bake about 18 minutes, until the tops spring back when pressed. Cool and eat warm."] },
+  { category: "Random food recipes", name: "Cheesy quesadilla", needs: "tortillas and cheese, anything extra you like", steps: ["Put cheese on half a tortilla and fold it over.", "Cook in a dry frying pan over medium heat until the bottom is crisp and golden, about 2 minutes.", "Flip and crisp the other side until the cheese is fully melted.", "Cut into wedges and eat while the cheese pulls."] },
+  { category: "Random food recipes", name: "Huevos a la mexicana", needs: "eggs, tomato, onion, and jalapeño if you like a kick", steps: ["Chop tomato, onion, and jalapeño small.", "Cook them in a little oil in your frying pan until soft and fragrant, about 4 minutes.", "Whisk the eggs with a pinch of salt and pour them in.", "Stir gently until the eggs are just set and still soft. Serve with warm tortillas."] },
+  { category: "Random food recipes", name: "Grilled cheese sandwich", needs: "bread, cheese, and butter", steps: ["Butter the outside of two bread slices.", "Put cheese between them, butter sides out.", "Cook in your frying pan over medium-low heat until golden and crisp on both sides and the cheese melts.", "Rest one minute, cut, and eat."] },
+  { category: "Random food recipes", name: "Fruit cocktail jello cup", needs: "jello, fruit cocktail, and condensed milk if you have it", steps: ["Make the jello following its box, then chill until firm.", "Cut the jello into cubes and spoon into a cup.", "Spoon fruit cocktail over the top.", "Drizzle condensed milk over everything and eat cold and sweet."] },
+];
+
+function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalidate }: {
   wardrobe: State["wardrobe"];
   petList: Pet[];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
   cook: (id: number) => void;
   experiment: (ids: number[]) => void;
   clean: (area: "floors" | "shower" | "bathroom") => void;
+  invalidate: () => void;
 }) {
-  const [pantryOpen, setPantryOpen] = useState(false);
-  const [fridgeOpen, setFridgeOpen] = useState(false);
-  const [counterIds, setCounterIds] = useState<number[]>([]);
+  const [openPlace, setOpenPlace] = useState<string | null>(null);
+  const [placingId, setPlacingId] = useState<number | null>(null);
+  const [recipeCategory, setRecipeCategory] = useState<string | null>(null);
+  const [openRecipe, setOpenRecipe] = useState<string | null>(null);
+  const placeItem = useMutation({
+    mutationFn: async (args: { id: number; place: "kitchen" | "pantry" | "fridge" | "cabinets" | "counter" }) => await api.placeHomeItem(args),
+    onSuccess: (result) => { say(result.narration); setPlacingId(null); },
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
   const foods = wardrobe.filter((w) => w.category === "food");
-  const fridgeWords = ["milk", "egg", "cheese", "butter", "yogurt", "chicken", "beef", "bacon", "ham", "turkey", "salmon", "pork", "steak", "sausage", "hot dog", "juice", "cream", "lettuce", "tomato", "carrot", "broccoli", "pepper", "cucumber", "zucchini", "mushroom", "apple", "banana", "orange", "strawberr", "grape", "avocado", "lemon", "lime", "pear", "peach", "mango", "pineapple", "watermelon", "corn", "green beans", "cilantro", "jalapeño", "salsa", "jam", "jelly"];
-  const isFridge = (name: string) => fridgeWords.some((word) => name.toLowerCase().includes(word));
-  const fridgeFoods = foods.filter((f) => isFridge(f.name));
-  const pantryFoods = foods.filter((f) => !isFridge(f.name));
-  const counterFoods = foods.filter((f) => counterIds.includes(f.id));
+  const cookware = wardrobe.filter((w) => w.type === "starter cookware" || (w.homePlace === "cabinets" && w.category !== "food"));
+  const byPlace = (place: string) => foods.filter((f) => (f.homePlace || "kitchen") === place);
+  const waiting = byPlace("kitchen");
+  const counterFoods = byPlace("counter");
   const bunny = petList.find((pet) => pet.kind === "bunny");
   const soundThenSay = async (sound: KitchenSound, text: string) => {
     await playKitchenSound(sound);
     await delay(ANNOUNCE_GAP_MS);
     say(text);
   };
-  const toCounter = async (item: State["wardrobe"][number], from: string) => {
-    if (counterIds.includes(item.id)) {
-      say(`The ${item.name.toLowerCase()} is already on the counter.`);
-      return;
-    }
-    setCounterIds((prev) => [...prev, item.id].slice(-6));
-    await playKitchenSound("tray");
-    await delay(ANNOUNCE_GAP_MS);
-    say(`You take the ${item.name.toLowerCase()} from the ${from} shelf and put it on the counter. On the counter now: ${[...counterFoods.map((f) => f.name.toLowerCase()), item.name.toLowerCase()].join(", ")}.`);
+  const placeButtons = (item: State["wardrobe"][number]) => (
+    <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Place the ${item.name.toLowerCase()} where`}>
+      {([
+        ["pantry", "Pantry"],
+        ["cabinets", "Kitchen cabinets"],
+        ["fridge", "Fridge"],
+        ["counter", "Counter — cook with it"],
+      ] as const).map(([place, label]) => (
+        <button key={place} type="button" disabled={placeItem.isPending}
+          aria-label={`Place the ${item.name.toLowerCase()} in the ${label.toLowerCase()}`}
+          onClick={() => placeItem.mutate({ id: item.id, place })}
+          className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--on-accent)]">
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  const shelfSection = (place: "pantry" | "cabinets" | "fridge", title: string, emptyText: string) => {
+    const items = byPlace(place);
+    const open = openPlace === place;
+    return (
+      <div key={place}>
+        <button type="button" aria-expanded={open}
+          onClick={async () => {
+            setOpenPlace(open ? null : place);
+            await playKitchenSound(place === "fridge" ? (open ? "fridge-close" : "fridge-open") : "tray");
+            await delay(ANNOUNCE_GAP_MS);
+            say(open ? `You close the ${title.toLowerCase()}.`
+              : `You open the ${title.toLowerCase()}. Inside: ${items.length > 0 ? items.map((f) => f.name.toLowerCase()).join(", ") : emptyText}. Tap an item to take it to the counter, ready to cook.`);
+          }}
+          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
+          {open ? `Close the ${title.toLowerCase()}` : `Open the ${title.toLowerCase()}`} — {items.length} item{items.length === 1 ? "" : "s"}
+        </button>
+        {open && items.map((item) => (
+          <button key={item.id} type="button" disabled={placeItem.isPending}
+            onClick={() => placeItem.mutate({ id: item.id, place: "counter" })}
+            className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg"
+            aria-label={`Take the ${item.name.toLowerCase()} from the ${title.toLowerCase()} to the counter, ready to cook`}>
+            {title} shelf: {item.name} — tap to take to the counter
+          </button>
+        ))}
+        {open && place === "cabinets" && cookware.length > 0 && (
+          <p className="mt-2 text-base leading-relaxed">
+            Your starter cookware is here too, so you never start from scratch: {cookware.map((c) => c.name.toLowerCase()).join(", ")}.
+            Two pots, two pans, stirring and mixing spoons, whisks, a strainer, and baking dishes — buy more at the shops any time.
+          </p>
+        )}
+      </div>
+    );
   };
   return (
     <div className="mt-8">
-      <h3 className="font-display text-xl font-semibold">Kitchen — pantry, fridge, and counter</h3>
-      <p className="mt-1 text-base text-[var(--dim)]">
-        Open the pantry or the fridge, tap a shelf item to put it on the counter, then cook from the
-        counter — one food for a meal, or mix two to four and discover a dish, tortas with refried
-        beans included.
+      <h3 className="font-display text-xl font-semibold">Kitchen — pantry, kitchen cabinets, fridge, counter, and stove</h3>
+      <p className="mt-1 text-base leading-relaxed">
+        Every home has a pantry, kitchen cabinets, and a fridge. Groceries you buy come home to
+        your kitchen — tap Place next to each one and choose pantry, kitchen cabinets, or fridge.
+        Fridge things can go in the fridge, pantry things in the pantry, and anything can go
+        straight to the counter. Then cook anything at the stove: mix ingredients freely with open
+        creativity, or pick a step-by-step recipe below.
       </p>
       {bunny && (
-        <button
-          type="button"
+        <button type="button"
           onClick={async () => {
             await playBoing();
             await delay(ANNOUNCE_GAP_MS);
             say(`${bunny.name} the bunny hops across the kitchen — boing! — ears bouncing, hoping something green falls off the counter.`);
           }}
-          className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium"
-        >
+          className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
           {bunny.name} the bunny is hopping in the kitchen
         </button>
       )}
-      <div className="mt-3 space-y-3">
-        <button
-          type="button"
-          aria-expanded={pantryOpen}
-          onClick={async () => {
-            const next = !pantryOpen;
-            setPantryOpen(next);
-            await playBagging();
-            await delay(ANNOUNCE_GAP_MS);
-            say(next
-              ? `You open the pantry. On the shelves: ${pantryFoods.length > 0 ? pantryFoods.map((f) => f.name.toLowerCase()).join(", ") : "nothing yet — buy groceries and they'll be stocked here"}. Tap a shelf item to put it on the counter.`
-              : "You close the pantry door.");
-          }}
-          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium"
-        >
-          {pantryOpen ? "Close the pantry" : "Open the pantry"}
-        </button>
-        {pantryOpen && pantryFoods.map((item) => (
-          <button key={item.id} type="button" onClick={() => void toCounter(item, "pantry")} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg" aria-label={`Put the ${item.name.toLowerCase()} from the pantry on the counter`}>
-            Pantry shelf: {item.name} — tap to counter
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-expanded={fridgeOpen}
-          onClick={async () => {
-            const next = !fridgeOpen;
-            setFridgeOpen(next);
-            await playKitchenSound(next ? "fridge-open" : "fridge-close");
-            await delay(ANNOUNCE_GAP_MS);
-            say(next
-              ? `You open the fridge — cold air, a soft hum. Inside: ${fridgeFoods.length > 0 ? fridgeFoods.map((f) => f.name.toLowerCase()).join(", ") : "nothing yet — produce and refrigerated groceries will live here"}. Tap an item to put it on the counter.`
-              : "You close the fridge with a soft, satisfying seal.");
-          }}
-          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium"
-        >
-          {fridgeOpen ? "Close the fridge" : "Open the fridge"}
-        </button>
-        {fridgeOpen && fridgeFoods.map((item) => (
-          <button key={item.id} type="button" onClick={() => void toCounter(item, "fridge")} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg" aria-label={`Put the ${item.name.toLowerCase()} from the fridge on the counter`}>
-            Fridge shelf: {item.name} — tap to counter
-          </button>
-        ))}
+
+      <h4 className="mt-5 text-lg font-semibold">Groceries in your kitchen, waiting to be put away</h4>
+      {waiting.length === 0 ? (
+        <p className="mt-1 text-base">Nothing waiting. Buy groceries at Fresh and Go — grocery store, check out, and they will be right here in your kitchen to put away and cook with.</p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {waiting.map((item) => (
+            <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <p className="text-lg">{item.name}</p>
+              <button type="button" aria-expanded={placingId === item.id}
+                aria-label={`Place the ${item.name.toLowerCase()} — choose pantry, kitchen cabinets, fridge, or counter`}
+                onClick={() => {
+                  setPlacingId(placingId === item.id ? null : item.id);
+                  say(`Place the ${item.name.toLowerCase()}: choose pantry, kitchen cabinets, fridge, or counter to cook with it right away.`);
+                }}
+                className="mt-2 min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--on-accent)]">
+                Place
+              </button>
+              {placingId === item.id && placeButtons(item)}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-5 space-y-3">
+        {shelfSection("pantry", "Pantry", "nothing yet — place groceries here from your kitchen")}
+        {shelfSection("cabinets", "Kitchen cabinets", "your starter cookware lives here")}
+        {shelfSection("fridge", "Fridge", "nothing yet — place cold groceries here from your kitchen")}
       </div>
+
       <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-        <h4 className="text-lg font-semibold">On the counter</h4>
+        <h4 className="text-lg font-semibold">On the counter — ready to cook at the stove</h4>
         {counterFoods.length === 0 ? (
-          <p className="mt-1 text-base">The counter is clear. Open the pantry or fridge and tap items to bring them here.</p>
+          <p className="mt-1 text-base">The counter is clear. Open the pantry, cabinets, or fridge and tap items to bring them here, or Place groceries straight to the counter.</p>
         ) : (
           <>
             <ul className="mt-2 space-y-1 text-lg">
@@ -6826,36 +6974,78 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean }: {
             </ul>
             <div className="mt-3 space-y-3">
               {counterFoods.length === 1 && counterFoods[0] && (
-                <button type="button" onClick={() => { cook(counterFoods[0]!.id); setCounterIds([]); }} className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
+                <button type="button" onClick={() => cook(counterFoods[0]!.id)} className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
                   Cook a meal with the {counterFoods[0].name.toLowerCase()}
                 </button>
               )}
               {counterFoods.length >= 2 && (
-                <button
-                  type="button"
+                <button type="button"
                   onClick={() => {
                     if (counterFoods.length > 4) {
-                      say("Mixing takes two to four ingredients — clear the counter and pick your best four.");
+                      say("Mixing takes two to four ingredients — put some back and pick your best four.");
                       return;
                     }
                     experiment(counterFoods.map((f) => f.id));
-                    setCounterIds([]);
                   }}
-                  className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-                >
-                  Mix what's on the counter and cook — discover a dish
+                  className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
+                  Mix what's on the counter and cook — open creativity, discover a dish
                 </button>
               )}
-              <button type="button" onClick={() => { setCounterIds([]); say("You put everything back and wipe the counter clean."); }} className="min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">
-                Clear the counter — put it all back
-              </button>
+              {counterFoods.map((item) => (
+                <div key={item.id}>
+                  <p className="text-base">Put the {item.name.toLowerCase()} away instead:</p>
+                  {placeButtons(item)}
+                </div>
+              ))}
             </div>
           </>
         )}
       </div>
+
+      <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+        <h4 className="text-lg font-semibold">Don't know what to cook?</h4>
+        <p className="mt-1 text-base text-[var(--dim)]">
+          Pick a kind of recipe and follow it step by step — or keep your open creativity and mix
+          anything at the stove above. Both ways are yours.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {["Pasta recipes", "Baking recipes", "Random food recipes"].map((category) => (
+            <button key={category} type="button" aria-expanded={recipeCategory === category}
+              aria-label={`${category} — step-by-step recipes`}
+              onClick={() => {
+                setRecipeCategory(recipeCategory === category ? null : category);
+                setOpenRecipe(null);
+                say(recipeCategory === category ? `${category} closed.` : `${category}: ${HOME_RECIPES.filter((r) => r.category === category).map((r) => r.name).join(", ")}. Tap one for step-by-step instructions.`);
+              }}
+              className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+              {category}
+            </button>
+          ))}
+        </div>
+        {recipeCategory && HOME_RECIPES.filter((r) => r.category === recipeCategory).map((recipe) => (
+          <div key={recipe.name} className="mt-3">
+            <button type="button" aria-expanded={openRecipe === recipe.name}
+              aria-label={`${recipe.name} recipe, step by step. You need: ${recipe.needs}`}
+              onClick={() => {
+                setOpenRecipe(openRecipe === recipe.name ? null : recipe.name);
+                if (openRecipe !== recipe.name) {
+                  say(`${recipe.name}. You need: ${recipe.needs}. Step 1: ${recipe.steps[0]} The full steps are listed below.`);
+                }
+              }}
+              className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg font-medium">
+              {recipe.name} — you need {recipe.needs}
+            </button>
+            {openRecipe === recipe.name && (
+              <ol className="mt-2 list-decimal space-y-2 pl-6 text-base leading-relaxed">
+                {recipe.steps.map((step, i) => <li key={i}>Step {i + 1}: {step}</li>)}
+              </ol>
+            )}
+          </div>
+        ))}
+      </div>
+
       <div className="mt-4 space-y-3">
-        <button
-          type="button"
+        <button type="button"
           onClick={async () => {
             await playKitchenSound("plates-stack");
             await delay(ANNOUNCE_GAP_MS);
@@ -6863,8 +7053,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean }: {
             await delay(ANNOUNCE_GAP_MS);
             say("You load the dishwasher — plates stacking with a click, click — close it, and it hums and sloshes away, washing everything for you.");
           }}
-          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium"
-        >
+          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
           Load the dishwasher and run it
         </button>
         <button type="button" onClick={() => void soundThenSay("sink-rinse", "You rinse the dishes in the sink, warm water running over every plate until they shine.")} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
@@ -6872,17 +7061,6 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean }: {
         </button>
         <button type="button" onClick={() => clean("floors")} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
           Sweep and mop the kitchen floor
-        </button>
-        <button
-          type="button"
-          onClick={async () => {
-            await playPhoneRing();
-            await delay(ANNOUNCE_GAP_MS);
-            say("Your phone rings with your sparkle ringtone — four sparkly loops. It's Maya, calling just to chat about the bakery. You answer with a smile.");
-          }}
-          className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium"
-        >
-          Hear your phone ring — sparkle ringtone
         </button>
       </div>
     </div>
@@ -8468,6 +8646,28 @@ function GenericPlacePanel(props: {
         <RestaurantWorkPanel placeName={PLACES[placeKey].label} player={props.player} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bakery" && (
+        <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+          <h3 className="font-display text-xl font-semibold">Grab a tray and pick what you want</h3>
+          <p className="mt-1 text-base leading-relaxed">
+            Not clocking in to work? Grab a tray like every customer: the racks are full of pies,
+            cookies, cakes, croissants, conchas and pan dulce, donuts, churros, éclairs, tres
+            leches, flan, cupcakes, cinnamon rolls, bagels, bread, and fruit cocktail jello.
+            Browse below, tap what you want, add it to your tray, and pay at checkout.
+          </p>
+          <button type="button"
+            aria-label="Grab a tray and pick what you want from the bakery racks"
+            onClick={async () => {
+              await playKitchenSound("tray");
+              await delay(ANNOUNCE_GAP_MS);
+              say("You grab a tray and a pair of tongs. The racks are full: pies, cookies, cakes, croissants, conchas, donuts, churros, éclairs, tres leches, flan, cupcakes, cinnamon rolls, bagels, bread, and more. Browse the bakery below, tap what you want, add it to your tray, and pay when you are ready. If you are here to work instead, Clock in to your bakery shift is right below.");
+            }}
+            className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+            <span className="block text-lg font-semibold">Grab a tray and pick what you want</span>
+            <span className="block text-sm opacity-90">Customer style — browse the racks below and pay at checkout</span>
+          </button>
+        </div>
+      )}
+      {placeKey === "bakery" && (
         <BakeryWorkPanel player={props.player} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bulk" && (
@@ -8938,7 +9138,9 @@ function WardrobePanel({
       const detail = v.detail;
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
-      say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ")} — and says: ${v.headline} ${detail}`, { assertive: true });
+      const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ")}. ${v.headline} ${detail}`;
+      speakMirrorVerdict(spoken);
+      say(`${result.narration} ${spoken}`, { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -8958,7 +9160,9 @@ function WardrobePanel({
       const v = askMirror(wornPieces(result.outfit), player.season, "home");
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
-      say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ") || "nothing yet"} — and says: ${v.headline} ${v.detail}`, { assertive: true });
+      const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ") || "nothing yet"}. ${v.headline} ${v.detail}`;
+      speakMirrorVerdict(spoken);
+      say(`${result.narration} ${spoken}`, { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,

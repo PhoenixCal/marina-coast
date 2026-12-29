@@ -4,6 +4,7 @@
 // status, no polling, no background re-renders, big tap targets.
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { unlockAudio } from "./sounds";
 
 interface Me {
   username: string | null;
@@ -31,6 +32,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [pin, setPin] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Music and sounds start with the first tap anywhere — including
+  // the Log in tap itself — so the game is already sounding when it
+  // opens instead of silent until some later tap.
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("touchend", unlock);
+    window.addEventListener("click", unlock);
+    window.addEventListener("keydown", unlock);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("touchend", unlock);
+      window.removeEventListener("click", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +111,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    unlockAudio();
     if (busy) return;
     if (!username.trim()) {
       setStatus("Type your username first.");
@@ -151,8 +170,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <li>
             <strong>Settings is at the top of the game.</strong> After you log in, tap the Settings
             tab. There you can turn background music on or off and set Music loudness, Sound
-            volume, Clock loudness (the tick-tack clock is off unless you turn it on), Waves
-            loudness, and Mirror loudness — each one separate, each saved on this device.
+            volume, Waves loudness, and Mirror loudness — each one separate, each saved on this device.
           </li>
           <li>
             <strong>Use the quieter and louder buttons.</strong> In Settings, every loudness has
@@ -161,7 +179,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </li>
           <li>
             <strong>Talking never fights the music.</strong> Announcements wait for sounds to
-            finish, and during phone calls and voice chat the music, waves, and clock duck down
+            finish, and during phone calls and voice chat the music and waves duck down
             quiet so you can hear real voices, then come back when you finish.
           </li>
           <li>
@@ -176,6 +194,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
             jobs pay per shift, so the beach houses are a goal you can really reach.
           </li>
           <li>
+            <strong>Your home, your way:</strong> the Remodel Home tab at the top has paints,
+            flooring, countertops, furniture moving, and room renaming — turn a bedroom into a
+            nursery or another living room. Groceries come home to your kitchen; tap Place to put
+            each one in the pantry, kitchen cabinets, or fridge, then cook freely or follow
+            step-by-step recipes by the stove. Starter cookware is already in your cabinets.
+            Apartments have a balcony storage unit, beach houses have a garage, and stored things
+            can be resold for money.
+          </li>
+          <li>
             <strong>Family and friends:</strong> adopt infants, toddlers, pre-teens, or teens at
             the Adoption Center, give kids 12 and older an allowance, let kids play with friends'
             kids at the park or beach, and use Friends, Phone, and Public Chat at the top to talk
@@ -184,7 +211,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         </ol>
         <p className="mt-4 text-lg leading-relaxed">
           Remember: if the sound is ever wrong for your ears, Settings at the top fixes it —
-          music, waves, clock, mirror, and effects each have their own volume, and your choices
+          music, waves, mirror, and effects each have their own volume, and your choices
           are saved. Now log in or create your account below.
         </p>
       </section>

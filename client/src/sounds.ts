@@ -563,7 +563,7 @@ let clockVolumeLevel = 0.3;
 const CLOCK_DUCK_RATIO = 0.27;
 let clockAudio: HTMLAudioElement | null = null;
 let clockWanted = false;
-let clockEnabledPref = true;
+let clockEnabledPref = false; // clock removed 2026-12-28
 let clockDucked = false;
 let duckTimer: number | undefined;
 
@@ -2156,6 +2156,35 @@ export function playMirrorChime(): Promise<void> {
   tone(ac, t, 880, 0.18, "sine", 0.3, undefined, mirrorVolumeLevel);
   tone(ac, t + 0.14, 1318, 0.3, "sine", 0.3, undefined, mirrorVolumeLevel);
   return wait(550);
+}
+
+/** The talking mirror actually TALKS (Selena, 2026-12-28: "the
+ *  talking mirror is still not talking"). A real spoken voice reads
+ *  the verdict aloud at Mirror loudness, choosing the warmest
+ *  available voice. This runs inside the player's tap, so iPhone
+ *  allows it. The verdict text also stays on the page and in the
+ *  announcement log, so nothing depends on this voice alone. */
+export function speakMirrorVerdict(text: string): boolean {
+  try {
+    if (!("speechSynthesis" in window)) return false;
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.volume = Math.max(0.05, Math.min(1, mirrorVolumeLevel));
+    utterance.rate = 0.96;
+    utterance.pitch = 1.08;
+    const voices = synth.getVoices();
+    const preferred = ["Samantha", "Karen", "Moira", "Tessa", "Victoria", "Zira", "Google US English"];
+    const voice =
+      preferred.map((name) => voices.find((v) => v.name.includes(name))).find(Boolean) ??
+      voices.find((v) => v.lang.startsWith("en") && /female|woman/i.test(v.name)) ??
+      voices.find((v) => v.lang.startsWith("en"));
+    if (voice) utterance.voice = voice;
+    synth.speak(utterance);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** A small UI click. */

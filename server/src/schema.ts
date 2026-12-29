@@ -90,6 +90,13 @@ export const player = sqliteTable("player", {
   loanBalanceCents: integer("loan_balance_cents").notNull().default(0),
   houseWallColor: text("house_wall_color").notNull().default("soft sandy cream"),
   houseFlooring: text("house_flooring").notNull().default("warm pale wood"),
+  // Big home batch (Selena, 2026-12-28): countertops remodel too,
+  // bedrooms can be renamed/converted (JSON map roomKey -> {name,kind}),
+  // and every home gets starter cookware once so nobody starts cooking
+  // from scratch.
+  houseCountertop: text("house_countertop").notNull().default("warm butcher block"),
+  roomCustomizations: text("room_customizations").notNull().default("{}"),
+  starterCookwareGranted: integer("starter_cookware_granted").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -111,6 +118,10 @@ export const wardrobeItems = sqliteTable("wardrobe_items", {
   // the window". Null for non-furniture and for furniture bought
   // before placements existed (the player can place it at home).
   placement: text("placement"),
+  // Where a thing lives at home: kitchen (groceries just brought home,
+  // waiting to be put away), pantry, fridge, cabinets, counter,
+  // garage (houses), or balcony-storage (apartments). Empty = closet.
+  homePlace: text("home_place").notNull().default(""),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
