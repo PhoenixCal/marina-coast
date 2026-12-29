@@ -36,7 +36,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gzipSync, gunzipSync } from "node:zlib";
 import pg from "pg";
 import { eq } from "drizzle-orm";
 import { Actions } from "./actions";
@@ -86,143 +86,244 @@ interface Store {
   ): Promise<T>;
 }
 
+// Save blobs are gzipped (magic prefix; old raw blobs still read) and
+// cached in this server's memory. Neon Free quota lesson (2026-12-28):
+// every 3-second phone poll used to download + re-upload the whole
+// shared SQLite blob (and the account blob via the session lookup),
+// burning Neon's 5 GB/month public-transfer quota in one evening and
+// suspending the database. Now polls are served from memory, Postgres
+// is written only when a save actually changes, and a changed save is
+// ~10x smaller on the wire. Render free runs one instance, so the
+// in-memory cache is authoritative between writes; a failed write
+// marks the save dirty and is retried on the next call.
+const PACK_MAGIC = Buffer.from("MCgz1");
+const packSave = (save: Buffer): Buffer =>
+  Buffer.concat([PACK_MAGIC, gzipSync(save, { level: 9 })]);
+const unpackSave = (stored: Buffer | null): Buffer | null => {
+  if (!stored || stored.length === 0) return null;
+  if (stored.subarray(0, PACK_MAGIC.length).equals(PACK_MAGIC)) {
+    return gunzipSync(stored.subarray(PACK_MAGIC.length));
+  }
+  return stored; // pre-compression raw SQLite blob
+};
+
 class PgStore implements Store {
   private pool: pg.Pool;
+  private ready: Promise<void> | null = null;
+  private sharedCache: Buffer | null | undefined = undefined;
+  private sharedDirty = false;
+  private playerCache = new Map<number, Buffer | null>();
+  private playerDirty = new Set<number>();
+  private queue: Promise<unknown> = Promise.resolve();
   constructor(url: string) {
     const isLocal = /@(localhost|127\.0\.0\.1)/.test(url);
     this.pool = new pg.Pool({
       connectionString: url,
       max: 5,
+      connectionTimeoutMillis: 5000,
+      query_timeout: 15000,
+      idleTimeoutMillis: 30000,
       ssl: isLocal || url.includes("sslmode=disable")
         ? undefined
         : { rejectUnauthorized: false },
     });
+    this.pool.on("error", (err) => console.error("postgres pool error:", err.message));
   }
+  /** Resilient init: never blocks server startup (a suspended/quota-
+   *  exceeded database must not stop deploys or the static game from
+   *  serving). Retries in the background until Postgres answers. */
   async init() {
-    await this.pool.query(`
-      CREATE TABLE IF NOT EXISTS marina_accounts (
-        id SERIAL PRIMARY KEY,
-        username TEXT NOT NULL,
-        username_lower TEXT NOT NULL UNIQUE,
-        pin_hash TEXT NOT NULL,
-        game_db BYTEA,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      );
-      CREATE TABLE IF NOT EXISTS marina_sessions (
-        token_hash TEXT PRIMARY KEY,
-        account_id INTEGER NOT NULL REFERENCES marina_accounts(id) ON DELETE CASCADE,
-        expires_at TIMESTAMPTZ NOT NULL
-      );
-      CREATE TABLE IF NOT EXISTS marina_shared (
-        id INTEGER PRIMARY KEY CHECK (id = 1),
-        game_db BYTEA,
-        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      );
-      INSERT INTO marina_shared (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
-    `);
+    if (!this.ready) {
+      this.ready = (async () => {
+        for (let attempt = 1; ; attempt += 1) {
+          try {
+            await this.pool.query(`
+              CREATE TABLE IF NOT EXISTS marina_accounts (
+                id SERIAL PRIMARY KEY,
+                username TEXT NOT NULL,
+                username_lower TEXT NOT NULL UNIQUE,
+                pin_hash TEXT NOT NULL,
+                game_db BYTEA,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              CREATE TABLE IF NOT EXISTS marina_sessions (
+                token_hash TEXT PRIMARY KEY,
+                account_id INTEGER NOT NULL REFERENCES marina_accounts(id) ON DELETE CASCADE,
+                expires_at TIMESTAMPTZ NOT NULL
+              );
+              CREATE TABLE IF NOT EXISTS marina_shared (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                game_db BYTEA,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              INSERT INTO marina_shared (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+            `);
+            console.log("Postgres saves connected.");
+            return;
+          } catch (err) {
+            console.error(
+              `Postgres init attempt ${attempt} failed (game still serves; saves retry):`,
+              err instanceof Error ? err.message : err,
+            );
+            await new Promise((r) => setTimeout(r, Math.min(60000, attempt * 5000)));
+          }
+        }
+      })();
+    }
+    // Do not await forever at startup; callers that need the DB await
+    // ensureReady() with their own request failing plainly meanwhile.
+    void this.ready;
+  }
+  private async ensureReady(): Promise<void> {
+    await this.init();
+    await Promise.race([
+      this.ready!,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Saves database is waking up — give it a minute and try again.")), 8000),
+      ),
+    ]);
+  }
+  private lock<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
   }
   private row(r: Record<string, unknown>): Account {
     return {
       id: r.id as number,
       username: r.username as string,
       pinHash: r.pin_hash as string,
-      gameDb: (r.game_db as Buffer | null) ?? null,
+      gameDb: unpackSave((r.game_db as Buffer | null) ?? null),
     };
   }
   async createAccount(username: string, pinHash: string) {
+    await this.ensureReady();
     const res = await this.pool.query(
       `INSERT INTO marina_accounts (username, username_lower, pin_hash)
        VALUES ($1, $2, $3) ON CONFLICT (username_lower) DO NOTHING
-       RETURNING id, username, pin_hash, game_db`,
+       RETURNING id, username, pin_hash`,
       [username, username.toLowerCase(), pinHash],
     );
-    return res.rows[0] ? this.row(res.rows[0]) : null;
+    return res.rows[0] ? { ...this.row(res.rows[0]), gameDb: null } : null;
   }
   async accountByUsername(usernameLower: string) {
+    await this.ensureReady();
+    // Never select game_db here: login/session checks run constantly
+    // and the blob download was burning the transfer quota.
     const res = await this.pool.query(
-      "SELECT id, username, pin_hash, game_db FROM marina_accounts WHERE username_lower = $1",
+      "SELECT id, username, pin_hash FROM marina_accounts WHERE username_lower = $1",
       [usernameLower],
     );
-    return res.rows[0] ? this.row(res.rows[0]) : null;
+    return res.rows[0] ? { ...this.row(res.rows[0]), gameDb: null } : null;
   }
   async createSession(accountId: number, tokenHash: string, expiresAt: Date) {
+    await this.ensureReady();
     await this.pool.query(
       "INSERT INTO marina_sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)",
       [tokenHash, accountId, expiresAt],
     );
   }
   async accountBySession(tokenHash: string) {
+    await this.ensureReady();
     const res = await this.pool.query(
-      `SELECT a.id, a.username, a.pin_hash, a.game_db
+      `SELECT a.id, a.username, a.pin_hash
        FROM marina_sessions s JOIN marina_accounts a ON a.id = s.account_id
        WHERE s.token_hash = $1 AND s.expires_at > now()`,
       [tokenHash],
     );
-    return res.rows[0] ? this.row(res.rows[0]) : null;
+    return res.rows[0] ? { ...this.row(res.rows[0]), gameDb: null } : null;
   }
   async deleteSession(tokenHash: string) {
+    await this.ensureReady();
     await this.pool.query("DELETE FROM marina_sessions WHERE token_hash = $1", [tokenHash]);
   }
   async refreshSession(tokenHash: string, expiresAt: Date) {
+    await this.ensureReady();
     await this.pool.query(
       "UPDATE marina_sessions SET expires_at = $2 WHERE token_hash = $1",
       [tokenHash, expiresAt],
     );
   }
+  private async flushPlayer(accountId: number): Promise<void> {
+    if (!this.playerDirty.has(accountId)) return;
+    const save = this.playerCache.get(accountId);
+    if (!save) { this.playerDirty.delete(accountId); return; }
+    await this.pool.query(
+      "UPDATE marina_accounts SET game_db = $2, updated_at = now() WHERE id = $1",
+      [accountId, packSave(save)],
+    );
+    this.playerDirty.delete(accountId);
+  }
+  private async flushShared(): Promise<void> {
+    if (!this.sharedDirty || !this.sharedCache) return;
+    await this.pool.query(
+      `INSERT INTO marina_shared (id, game_db, updated_at) VALUES (1, $1, now())
+       ON CONFLICT (id) DO UPDATE SET game_db = EXCLUDED.game_db, updated_at = now()`,
+      [packSave(this.sharedCache)],
+    );
+    this.sharedDirty = false;
+  }
   async withPlayerSave<T>(
     accountId: number,
     fn: (account: Account) => Promise<{ result: T; save: Buffer }>,
   ): Promise<T> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      const res = await client.query(
-        "SELECT id, username, pin_hash, game_db FROM marina_accounts WHERE id = $1 FOR UPDATE",
-        [accountId],
-      );
-      if (!res.rows[0]) throw new Error("Account not found. Please log in again.");
-      const { result, save } = await fn(this.row(res.rows[0]));
-      await client.query(
-        "UPDATE marina_accounts SET game_db = $2, updated_at = now() WHERE id = $1",
-        [accountId, save],
-      );
-      await client.query("COMMIT");
+    return this.lock(async () => {
+      await this.ensureReady();
+      await this.flushPlayer(accountId).catch(() => undefined);
+      let account: Account;
+      if (this.playerCache.has(accountId)) {
+        const res = await this.pool.query(
+          "SELECT id, username, pin_hash FROM marina_accounts WHERE id = $1",
+          [accountId],
+        );
+        if (!res.rows[0]) throw new Error("Account not found. Please log in again.");
+        account = { ...this.row(res.rows[0]), gameDb: this.playerCache.get(accountId) ?? null };
+      } else {
+        const res = await this.pool.query(
+          "SELECT id, username, pin_hash, game_db FROM marina_accounts WHERE id = $1",
+          [accountId],
+        );
+        if (!res.rows[0]) throw new Error("Account not found. Please log in again.");
+        account = this.row(res.rows[0]);
+        this.playerCache.set(accountId, account.gameDb);
+      }
+      const { result, save } = await fn(account);
+      const before = this.playerCache.get(accountId) ?? null;
+      if (!before || !before.equals(save)) {
+        this.playerCache.set(accountId, save);
+        this.playerDirty.add(accountId);
+        await this.flushPlayer(accountId).catch((err) =>
+          console.error("player save write failed (kept in memory, will retry):", err instanceof Error ? err.message : err),
+        );
+      }
       return result;
-    } catch (err) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
   }
   async withSharedSave<T>(
     fn: (shared: Buffer | null) => Promise<{ result: T; save: Buffer }>,
   ): Promise<T> {
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      await client.query(
-        "INSERT INTO marina_shared (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
-      );
-      const res = await client.query(
-        "SELECT game_db FROM marina_shared WHERE id = 1 FOR UPDATE",
-      );
-      const { result, save } = await fn(
-        (res.rows[0]?.game_db as Buffer | null) ?? null,
-      );
-      await client.query(
-        "UPDATE marina_shared SET game_db = $1, updated_at = now() WHERE id = 1",
-        [save],
-      );
-      await client.query("COMMIT");
+    return this.lock(async () => {
+      await this.ensureReady();
+      await this.flushShared().catch(() => undefined);
+      if (this.sharedCache === undefined) {
+        const res = await this.pool.query(
+          "SELECT game_db FROM marina_shared WHERE id = 1",
+        );
+        this.sharedCache = unpackSave(
+          (res.rows[0]?.game_db as Buffer | null) ?? null,
+        );
+      }
+      const { result, save } = await fn(this.sharedCache);
+      if (!this.sharedCache || !this.sharedCache.equals(save)) {
+        this.sharedCache = save;
+        this.sharedDirty = true;
+        await this.flushShared().catch((err) =>
+          console.error("shared save write failed (kept in memory, will retry):", err instanceof Error ? err.message : err),
+        );
+      }
       return result;
-    } catch (err) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      throw err;
-    } finally {
-      client.release();
-    }
+    });
   }
 }
 
@@ -385,11 +486,17 @@ async function startSession(req: IncomingMessage, res: ServerResponse, accountId
  *  (database row + cookie) another SESSION_DAYS out, so players who keep
  *  playing are never logged out. Existing sessions (Phoenix included)
  *  are extended in place — no re-login, saves untouched. */
+const lastRenewed = new Map<string, number>();
 async function renewSession(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const token = sessionToken(req);
   if (!token) return;
+  // Throttle: rolling renewal needs one DB write a day, not one per
+  // 3-second phone poll (quota lesson above).
+  const key = tokenHash(token);
+  if (Date.now() - (lastRenewed.get(key) ?? 0) < 12 * 60 * 60 * 1000) return;
+  lastRenewed.set(key, Date.now());
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await store.refreshSession(tokenHash(token), expires).catch(() => undefined);
+  await store.refreshSession(key, expires).catch(() => undefined);
   if (!res.headersSent) res.setHeader("set-cookie", sessionCookie(req, token, expires));
 }
 
@@ -783,7 +890,7 @@ const server = createServer(async (req, res) => {
   }
 });
 
-await store.init();
+void store.init();
 server.listen(PORT, "0.0.0.0", () => {
   console.log(`Marina Coast is open 24 hours on port ${PORT}`);
   console.log(

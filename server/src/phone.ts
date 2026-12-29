@@ -129,7 +129,12 @@ function tagInfo(body: string, username: string) {
 
 /** Ringing calls nobody answered become missed; old signals age out;
  *  Public Chat messages and texts older than two days are cleared. */
+let lastTidyAt = 0;
 async function tidyPhone(ctx: Ctx) {
+  // Hourly is plenty for 2-day message clearing; running deletes on
+  // every 3-second poll was needless database work.
+  if (Date.now() - lastTidyAt < 60 * 60 * 1000) return;
+  lastTidyAt = Date.now();
   const db = ctx.db<typeof schema>();
   const now = Date.now();
   const ringing = await db
@@ -294,10 +299,20 @@ export const phoneActions = {
       const me = await requireProfile(ctx, args.deviceSecret);
       await tidyPhone(ctx);
       const silenced = isMuted(me) || isKicked(me);
-      await db
-        .update(schema.phoneProfiles)
-        .set({ lastSeenAt: new Date(), micOn: !silenced && args.micOn ? 1 : 0, audience: args.audience })
-        .where(eq(schema.phoneProfiles.publicId, me.publicId));
+      // Presence write at most once a minute (or when mic/audience
+      // actually changes) so an unchanged poll leaves the shared
+      // save byte-identical and nothing is re-uploaded.
+      const micOn = !silenced && args.micOn ? 1 : 0;
+      if (
+        Date.now() - me.lastSeenAt.getTime() > 60_000 ||
+        me.micOn !== micOn ||
+        me.audience !== args.audience
+      ) {
+        await db
+          .update(schema.phoneProfiles)
+          .set({ lastSeenAt: new Date(), micOn, audience: args.audience })
+          .where(eq(schema.phoneProfiles.publicId, me.publicId));
+      }
 
       const profiles = await db
         .select()
