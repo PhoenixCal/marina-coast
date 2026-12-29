@@ -1,6 +1,6 @@
 # Marina Coast — standalone launch bundle
 
-The **whole** Marina Coast game as built in Muse (v30, 2026-12-28), packaged
+The **whole** Marina Coast game as built in Muse (latest, 2026-12-28), packaged
 to run on its own public website: free GitHub + free Render + free Neon
 Postgres, with a **separate save per player**. This is not a core slice —
 the client, server actions, every catalog (Fresh and Go grocery, Bulk
@@ -19,7 +19,10 @@ The only adaptations are the hosting layer:
 - `server/src/game-db.ts` — each account gets its own isolated copy of
   the exact game database, stored in Postgres. The unchanged action
   handlers in `server/src/actions.ts` run against that player's save;
-  a failed action saves nothing.
+  a failed action saves nothing. Friends / Phone / Public Chat run
+  against one shared database (also in Postgres, locked per call) so
+  every player sees every other player; each phone profile is bound
+  server-side to its signed-in account.
 - Small shims (`server/src/sdk-shim.ts`, `client/src/api.ts`,
   `client/src/sdk-client.tsx`, `client/src/fields.ts`) replace the Muse
   host SDK surface the game used, with identical behavior: no polling, no
@@ -27,10 +30,16 @@ The only adaptations are the hosting layer:
   Music/Waves sliders + steppers are exactly as built.
 
 Rules carried over exactly: everything open 24 hours (days still pass),
-everybody starts in a basic one-bedroom apartment with $3,000 + the $50
-starter quest, and the creator starts in House 19 (4 bedrooms, big
-aquarium) — guaranteed by the server for the `CREATOR_USERNAME` account,
-and only that account can claim it.
+every regular player starts in a basic one-bedroom apartment with
+$3,000 + the $50 starter quest, and the 40 Marina Bay houses (ten each
+of 1/2/3/4 bedrooms, wraparound-porch and aquarium mixes, fully
+customizable flooring/walls/porch/aquarium after purchase) are bought
+later. There is no creator claim anywhere — no checkbox, button, or
+sign-in option. The registered creator account (`CREATOR_USERNAME`,
+live value `Phoenix`) alone shows the Creator badge and keeps its
+guaranteed home, applied silently by the server and never advertised
+in the game. Official credit, in-game and on the log-in screen:
+**Marina Coast was created by Selena.**
 
 > Audio/VoiceOver note: ear-test by Selena is still pending, exactly as in
 > the Muse version. This bundle does not claim audio is fixed; it ships
@@ -53,16 +62,17 @@ only into Render's environment-variable settings.
    - Start command: `npm start`
    - Environment variables:
      - `DATABASE_URL` = the Neon connection string from step 2
-     - `CREATOR_USERNAME` = the exact username Selena will register with
-       (for example `Selena`) — that account, and only that account,
-       gets the creator House 19.
+     - `CREATOR_USERNAME` = `Phoenix` — Selena's already-registered
+       creator account. That account, and only that account, shows the
+       Creator badge and keeps its guaranteed home.
    - (`render.yaml` in this folder carries the same settings if you use
      Render Blueprints; it still asks you for `DATABASE_URL` in the
      dashboard — the secret is never in the file.)
-4. Deploy, open the Render URL, and register Selena's creator account
-   first (username matching `CREATOR_USERNAME`, PIN 4–8 numbers), then
-   pick her character — she starts in House 19. Every other player who
-   registers gets their own separate town and save.
+4. Deploy and open the Render URL. The creator account `Phoenix` is
+   already registered — Selena just logs in with her PIN and her saved
+   progress is right there. Every other player who registers gets
+   their own separate town and save, starting in a basic one-bedroom
+   apartment.
 
 Notes on the free tiers: Render free services nap when idle, so the first
 visit after a quiet spell can take about a minute to wake; saves live in
@@ -85,16 +95,18 @@ Without `DATABASE_URL`, local runs keep accounts in `./data/accounts.json`
 only, never in a committed file:
 
 ```sh
-DATABASE_URL='postgres://…' CREATOR_USERNAME=Selena npm start
+DATABASE_URL='postgres://…' CREATOR_USERNAME=Phoenix npm start
 ```
 
 ## Layout
 
-- `client/src/App.tsx`, `sounds.ts`, `mirror.ts`, `theme.css`,
-  `assets/sounds/*.mp3` — the game, byte-for-byte from Muse v30
-  (only two import lines in `App.tsx` point at the local shims).
-- `server/src/actions.ts`, `server/src/schema.ts` — all game logic and
-  catalogs, byte-for-byte except one import line in `actions.ts`.
+- `client/src/App.tsx`, `phone.tsx`, `sounds.ts`, `mirror.ts`,
+  `theme.css`, `assets/sounds/*.mp3` — the game from Muse (only the
+  import lines for the local shims differ).
+- `server/src/actions.ts`, `server/src/phone.ts`,
+  `server/src/schema.ts` — all game logic and catalogs (only the shim
+  import lines differ, plus the creator username read from
+  `CREATOR_USERNAME` in `phone.ts`).
 - `server/src/index.ts`, `game-db.ts`, `sdk-shim.ts` — standalone hosting.
 - `docs/SOURCE-NOTES.md` — the original build notes: every sound/music
   pick, source, and license. `docs/original-migrations/` — the original
@@ -110,4 +122,7 @@ DATABASE_URL='postgres://…' CREATOR_USERNAME=Selena npm start
   flow would need an email or an admin step; add one before wide public
   promotion if Selena wants it.)
 - Each player's whole town is one row in `marina_accounts`
-  (`game_db` bytea). Backing up the game = backing up that Neon database.
+  (`game_db` bytea); Friends/Phone/Public Chat share one row in
+  `marina_shared`. Existing saves gain new columns/tables in place on
+  first use — progress is never erased by an update. Backing up the
+  game = backing up that Neon database.

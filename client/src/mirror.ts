@@ -87,7 +87,11 @@ export function askMirror(pieces: MirrorPiece[], season: string, where: "home" |
   const b = second.color;
   const fa = family(a);
   const fb = family(b);
-  const outfitText = `the ${describe(main)} with the ${describe(second)}`;
+  const accessories = pieces.filter((piece) => piece.category === "accessory");
+  const accessoryText = accessories.length > 0
+    ? `, with the ${accessories.map(describe).join(" and the ")}`
+    : "";
+  const outfitText = `the ${describe(main)} with the ${describe(second)}${accessoryText}`;
 
   // Red and green: a clash most of the year — but festive at Christmas time.
   const redGreen =
@@ -186,6 +190,11 @@ export function wornPieces(outfit: WornOutfit): MirrorPiece[] {
     add(outfit.wornBottom, "bottom", "bottom");
   }
   add(outfit.wornShoes, "shoes", "shoes");
+  // Bows and brooches are part of the outfit too — the mirror names
+  // them, so what it says matches the full outfit VoiceOver reads.
+  for (const accessory of outfit.wornAccessories.split(", ").filter(Boolean)) {
+    add(accessory, "accessory", "accessory");
+  }
   return pieces;
 }
 

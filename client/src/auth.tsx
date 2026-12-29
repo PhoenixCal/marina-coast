@@ -61,7 +61,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
         <footer className="mx-auto max-w-3xl px-4 pb-10 pt-2 text-[var(--text)]">
           <p className="text-base">
             Logged in as {me.username}
-            {me.isCreator ? " — creator of Marina Coast, House 19 is yours." : "."}{" "}
+            {me.isCreator ? " · Creator badge." : "."}{" "}
             Your town saves itself as you play, and everything in Marina Coast is open 24 hours.
           </p>
           <button
@@ -111,6 +111,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto max-w-xl px-4 py-10 text-[var(--text)]">
       <h1 className="font-display text-4xl font-bold">Marina Coast</h1>
+      <p className="mt-2 text-lg font-medium">Created by Selena.</p>
       <p className="mt-3 text-lg">
         An inclusive beach-town life-sim, playable by blind and sighted people. Everything in town
         is open 24 hours. Log in with your username and PIN, and your own town — your home, money,

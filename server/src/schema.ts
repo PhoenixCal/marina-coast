@@ -43,8 +43,9 @@ export const player = sqliteTable("player", {
   firstMonthFree: integer("first_month_free").notNull().default(1),
   petFriendly: integer("pet_friendly").notNull().default(0),
   hasAquarium: integer("has_aquarium").notNull().default(0),
-  // 1 = this player is the game's creator (Selena). The creator is
-  // guaranteed the nicest house: House 19, 4 bedrooms, big aquarium.
+  // 1 = this player is the game's creator. Set only on the already
+  // registered creator save; there is no in-game way to claim it.
+  // In game the creator username shows a Creator badge.
   isCreator: integer("is_creator").notNull().default(0),
   // Life systems (Selena's original plan): the job the player currently
   // holds (a job id like "cashier"), how dirty the tile floors have
@@ -78,6 +79,7 @@ export const player = sqliteTable("player", {
   houseNumber: integer("house_number"),
   houseBedrooms: integer("house_bedrooms").notNull().default(0),
   houseHasAquarium: integer("house_has_aquarium").notNull().default(0),
+  houseHasPorch: integer("house_has_porch").notNull().default(1),
   // Job Center documents and Harbor Bank accounts/cards/loans.
   hasId: integer("has_id").notNull().default(0),
   hasDriversLicense: integer("has_drivers_license").notNull().default(0),
@@ -331,9 +333,94 @@ export const ownedHouses = sqliteTable("owned_houses", {
   houseNumber: integer("house_number").primaryKey(),
   bedrooms: integer("bedrooms").notNull(),
   hasAquarium: integer("has_aquarium").notNull().default(0),
+  hasPorch: integer("has_porch").notNull().default(1),
   priceCents: integer("price_cents").notNull(),
   loanCents: integer("loan_cents").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+// --- People, phone, texts, calls, and voice chat (Selena, 2026-12-28) ---
+// Everyone gets a Marina Coast 18 Pro phone automatically. Each device
+// has its own phone profile: a public id other players see and use to
+// add/text/call, and a device secret only that device knows (never
+// returned to anyone), so nobody can pretend to be another player.
+// Usernames are unique. Presence, mic on/off, and the Everyone /
+// Friends only voice audience live here so other players can see them.
+export const phoneProfiles = sqliteTable("phone_profiles", {
+  publicId: text("public_id").primaryKey(),
+  deviceSecret: text("device_secret").notNull().unique(),
+  username: text("username").notNull(),
+  usernameLower: text("username_lower").notNull().unique(),
+  micOn: integer("mic_on").notNull().default(0),
+  audience: text("audience", { enum: ["everyone", "friends"] }).notNull().default("everyone"),
+  lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Friend requests from the People tab: Add sends one, it pops up on
+// the other player's screen, and they accept or decline it.
+export const friendRequests = sqliteTable("friend_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  fromPublicId: text("from_public_id").notNull(),
+  toPublicId: text("to_public_id").notNull(),
+  status: text("status", { enum: ["pending", "accepted", "declined"] }).notNull().default("pending"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+});
+
+// Accepted friendships, stored once per pair (a < b).
+export const friendships = sqliteTable("friendships", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  aPublicId: text("a_public_id").notNull(),
+  bPublicId: text("b_public_id").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Text messages sent from the in-game phone.
+export const textMessages = sqliteTable("text_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  fromPublicId: text("from_public_id").notNull(),
+  toPublicId: text("to_public_id").notNull(),
+  body: text("body").notNull(),
+  readAt: integer("read_at", { mode: "timestamp_ms" }),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Phone calls from the in-game phone: ringing -> accepted -> ended,
+// or declined / missed.
+export const phoneCalls = sqliteTable("phone_calls", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  callerPublicId: text("caller_public_id").notNull(),
+  calleePublicId: text("callee_public_id").notNull(),
+  status: text("status", { enum: ["ringing", "accepted", "declined", "ended", "missed"] }).notNull().default("ringing"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
+  endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+});
+
+// WebRTC signaling for real voice: offers, answers, and ICE
+// candidates exchanged between two players' phones. Room is "voice"
+// for open voice chat, or "call:<id>" for a phone call. Rows are
+// short-lived and cleaned up as they age out.
+export const callSignals = sqliteTable("call_signals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  room: text("room").notNull(),
+  fromPublicId: text("from_public_id").notNull(),
+  toPublicId: text("to_public_id").notNull(),
+  kind: text("kind", { enum: ["offer", "answer", "ice"] }).notNull(),
+  payload: text("payload").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Public Chat (Selena, 2026-12-28): everyone is automatically in —
+// no joining, no invites. Messages show the sender's username;
+// notifications on/off is each player's own device setting.
+export const publicChatMessages = sqliteTable("public_chat_messages", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  fromPublicId: text("from_public_id").notNull(),
+  username: text("username").notNull(),
+  body: text("body").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });

@@ -9,6 +9,7 @@ import { defineAction, z, type ActionsModule, type Ctx } from "./sdk-shim";
 import { asc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
+import { phoneActions } from "./phone";
 
 const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
@@ -768,6 +769,7 @@ const playerShape = z.object({
   houseNumber: z.number().nullable(),
   houseBedrooms: z.number(),
   houseHasAquarium: z.boolean(),
+  houseHasPorch: z.boolean(),
   hasId: z.boolean(),
   hasDriversLicense: z.boolean(),
   hasDebitCard: z.boolean(),
@@ -831,7 +833,7 @@ const stateResponse = z.object({
   pets: z.array(petShape),
   completedQuestIds: z.array(z.string()),
   ownedHouses: z.array(z.object({
-    houseNumber: z.number(), bedrooms: z.number(), hasAquarium: z.boolean(),
+    houseNumber: z.number(), bedrooms: z.number(), hasAquarium: z.boolean(), hasPorch: z.boolean(),
     priceCents: z.number(), loanCents: z.number(),
   })),
   learnedFacts: z.array(z.object({ id: z.string(), topic: z.string(), text: z.string() })),
@@ -870,7 +872,7 @@ const stateResponse = z.object({
 // established. Readiness is always checked on the server from real
 // game state (owning the card, holding a job, having cooked, ...).
 export const QUESTS = [
-  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment; the creator starts in the nicest house, House 19, with 4 bedrooms and a big aquarium." },
+  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment and works toward bigger places and beach houses." },
   { id: "bank-card", title: "Get your bank card", rewardCents: 20000, description: "Go to Harbor Bank — bank on the map, get your free debit card or open the free bank account starter kit (it comes with your debit card), and check it out like any purchase — it costs nothing. Then claim this quest: the bank adds a $200 welcome bonus to get you started while you find a job." },
   { id: "first-job", title: "Apply for your first job", rewardCents: 7500, description: "Apply for any job — cashier, shop assistant, truck driver, delivery driver, doctor, nurse, cleaner, daycare teacher, or restaurant server — from the Jobs list at home or at the hospital or daycare. Claiming this quest pays a $75 signing bonus." },
   { id: "cook-a-meal", title: "Buy groceries and cook a meal", rewardCents: 4000, description: "Buy food at the grocery store, bring it home, and cook a meal from your groceries in your kitchen at home. Claiming this quest pays $40." },
@@ -961,11 +963,7 @@ function apartmentDescriptionFor(p: {
   firstMonthFree: number;
   petFriendly: number;
   hasAquarium: number;
-  isCreator?: number;
 }): string {
-  const creatorNote = p.isCreator
-    ? "You are the creator of Marina Coast, so the nicest house is yours — House 19, 4 bedrooms with a big aquarium. This apartment is also yours to visit. "
-    : "";
   const tierLabel = p.apartmentTier === "luxury" ? "luxury" : "basic";
   const rent = `$${(p.rentCents / 100).toFixed(0)} a month`;
   const freeNote = p.firstMonthFree
@@ -982,7 +980,7 @@ function apartmentDescriptionFor(p: {
     : "";
   const aquariumNote = p.hasAquarium ? " It even has a big, luxurious built-in aquarium." : "";
   const layoutNote = " Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the materials closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
-  return `${creatorNote}Your ${tierLabel} apartment: ${p.apartmentBedrooms} bedroom${p.apartmentBedrooms === 1 ? "" : "s"}, ${p.apartmentBathrooms} bathroom${p.apartmentBathrooms === 1 ? "" : "s"}, ${p.apartmentSqft} square feet, on floor ${p.apartmentFloor}. Rent is ${rent} after the free month. ${freeNote}${balconyNote}${luxuryExtras}${petNote}${aquariumNote}${layoutNote} The complex has an elevator, and you got a set of keys plus a key card as backup.`;
+  return `Your ${tierLabel} apartment: ${p.apartmentBedrooms} bedroom${p.apartmentBedrooms === 1 ? "" : "s"}, ${p.apartmentBathrooms} bathroom${p.apartmentBathrooms === 1 ? "" : "s"}, ${p.apartmentSqft} square feet, on floor ${p.apartmentFloor}. Rent is ${rent} after the free month. ${freeNote}${balconyNote}${luxuryExtras}${petNote}${aquariumNote}${layoutNote} The complex has an elevator, and you got a set of keys plus a key card as backup.`;
 }
 
 
@@ -1290,15 +1288,34 @@ function catchForNet(size: "small" | "medium" | "large", soakBonus: number): Sea
   return caught;
 }
 
-/** The 20 Marina Bay beach houses: 10 with a massive outside
- *  aquarium, 10 without; 1-4 bedrooms with matching bathrooms.
- *  Houses cost around $30,000. House 19 is the nicest house —
- *  4 bedrooms with a big aquarium — guaranteed to the creator. */
+/** The 40 Marina Bay beach houses (Selena, 2026-12-28 — fairness:
+ *  lots of nicer houses like hers, so nobody has to feel left out):
+ *  ten 1-bedroom, ten 2-bedroom, ten 3-bedroom, and ten 4-bedroom
+ *  houses, bathrooms matching bedrooms. Porch/aquarium mix cycles
+ *  evenly: ten with both a wraparound porch and a massive outside
+ *  aquarium, ten porch only, ten aquarium only, ten neither.
+ *  Owners can customize a bought house however they like — tear off
+ *  the flooring, put in new flooring, repaint, add or remove the
+ *  porch or aquarium, anything. Everybody still starts in a basic
+ *  one-bedroom apartment; houses are bought later. */
 export function houseFor(number: number) {
-  const bedrooms = number === 19 ? 4 : number === 20 ? 3 : ((number - 1) % 4) + 1;
-  const hasAquarium = number % 2 === 1;
-  const priceCents = 2600000 + bedrooms * 100000 + (hasAquarium ? 150000 : 0);
-  return { number, bedrooms, bathrooms: bedrooms, hasAquarium, priceCents };
+  const bedrooms =
+    number <= 10 ? 1
+    : number <= 18 || number === 22 || number === 23 ? 2
+    : number >= 24 && number <= 33 ? 3
+    : 4;
+  const mix = (number + 1) % 4;
+  const hasPorch = mix === 0 || mix === 1;
+  const hasAquarium = mix === 0 || mix === 2;
+  const priceCents = 2200000 + bedrooms * 250000 + (hasAquarium ? 150000 : 0) + (hasPorch ? 100000 : 0);
+  return { number, bedrooms, bathrooms: bedrooms, hasAquarium, hasPorch, priceCents };
+}
+
+function houseFeaturesText(h: { hasPorch: boolean; hasAquarium: boolean }): string {
+  if (h.hasPorch && h.hasAquarium) return "a wraparound porch and a massive, massive outside aquarium with a Care for all button";
+  if (h.hasPorch) return "a wraparound porch, and no massive outside aquarium";
+  if (h.hasAquarium) return "no wraparound porch, and a massive, massive outside aquarium with a Care for all button";
+  return "no wraparound porch and no massive outside aquarium";
 }
 
 // --- Pet health: minor illness + shots (hospital pet area) -----------------
@@ -1373,6 +1390,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
   // A laundry basket is something you BUY (grocery or furniture store);
   // it lives in the wardrobe like everything else you own.
   const basketRow = wardrobe.find((w) => w.name.toLowerCase().includes("laundry basket"));
+  const outfit = p ? outfitFromEquipped(p, wardrobe) : null;
   return {
     player: p
       ? {
@@ -1384,10 +1402,10 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           energy: p.energy,
           hygiene: p.hygiene,
           temperatureF: p.temperatureF,
-          wornTop: p.wornTop,
-          wornBottom: p.wornBottom,
-          wornDress: p.wornDress,
-          wornShoes: p.wornShoes,
+          wornTop: outfit?.wornTop ?? p.wornTop,
+          wornBottom: outfit?.wornBottom ?? p.wornBottom,
+          wornDress: outfit?.wornDress ?? p.wornDress,
+          wornShoes: outfit?.wornShoes ?? p.wornShoes,
           shoeSound: p.shoeSound,
           apartmentTier: p.apartmentTier,
           apartmentBedrooms: p.apartmentBedrooms,
@@ -1400,7 +1418,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           hasAquarium: p.hasAquarium === 1,
           isCreator: p.isCreator === 1,
           apartmentDescription: p.homeKind === "house" && p.houseNumber
-            ? `Your Marina Bay beach house, House ${p.houseNumber} — ${p.name} lives here. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, a washer and dryer, and a wraparound porch where you can hear the waves all the time. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — repaint or replace anything, it is your home.${p.houseHasAquarium ? " Outside is your massive, massive aquarium tank, with a Care for all button for feeding and filters." : " This house has no massive outside aquarium — your decent-size outside tank still holds fish and small creatures."} Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
+            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, and a washer and dryer, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
             : apartmentDescriptionFor(p),
           currentJob: p.currentJob,
           currentJobLabel: jobById(p.currentJob)?.label ?? null,
@@ -1412,12 +1430,13 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           mealsCooked: p.mealsCooked,
           parkVisits: p.parkVisits,
           lookDescription: p.lookDescription,
-          wornAccessories: p.wornAccessories,
+          wornAccessories: outfit?.wornAccessories ?? p.wornAccessories,
           beachSteps: p.beachSteps,
           homeKind: p.homeKind,
           houseNumber: p.houseNumber,
           houseBedrooms: p.houseBedrooms,
           houseHasAquarium: p.houseHasAquarium === 1,
+          houseHasPorch: p.houseHasPorch === 1,
           hasId: p.hasId === 1,
           hasDriversLicense: p.hasDriversLicense === 1,
           hasDebitCard: p.hasDebitCard === 1,
@@ -1446,7 +1465,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
     }),
     completedQuestIds: questRows.map((q) => q.questId),
     ownedHouses: ownedHouseRows.map((h) => ({
-      houseNumber: h.houseNumber, bedrooms: h.bedrooms, hasAquarium: h.hasAquarium === 1,
+      houseNumber: h.houseNumber, bedrooms: h.bedrooms, hasAquarium: h.hasAquarium === 1, hasPorch: h.hasPorch === 1,
       priceCents: h.priceCents, loanCents: h.loanCents,
     })),
     wardrobe: wardrobe.map((w) => ({
@@ -1540,6 +1559,14 @@ type StarterItem = {
 async function applyStarterOutfit(ctx: Ctx, starter: StarterItem[]) {
   if (starter.length === 0) return;
   const db = ctx.db<typeof schema>();
+  // The starter outfit replaces whatever was equipped before, so the
+  // equipped list and the worn outfit are exactly the same clothes.
+  const oldRows = await db.select().from(schema.wardrobeItems);
+  for (const row of oldRows) {
+    if (row.equipped === 1 && ["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(row.category)) {
+      await db.update(schema.wardrobeItems).set({ equipped: 0 }).where(eq(schema.wardrobeItems.id, row.id));
+    }
+  }
   const worn: Partial<typeof schema.player.$inferInsert> = {};
   const accessories: string[] = [];
   for (const item of starter) {
@@ -1556,10 +1583,130 @@ async function applyStarterOutfit(ctx: Ctx, starter: StarterItem[]) {
       worn.shoeSound = item.type.includes("heel") ? "heels" : item.type.includes("sandal") ? "sandals" : "sneakers";
     } else if (item.category === "accessory") accessories.push(label);
   }
-  if (accessories.length > 0) worn.wornAccessories = accessories.join(", ");
+  worn.wornAccessories = accessories.join(", ");
   if (Object.keys(worn).length > 0) {
     await db.update(schema.player).set(worn).where(eq(schema.player.id, 1));
   }
+}
+
+
+// --- Wearing = equipped, one outfit (mirror fix, Selena 2026-12-28) ---
+// The tester equipped a different outfit in the closet and VoiceOver
+// read that equipped outfit correctly, but the talking mirror judged
+// the older worn outfit and said the wrong thing — "Equip it" only
+// flipped the equipped flag and never updated what she was wearing.
+// Now there is ONE outfit: equipping clothing puts it on, wearing
+// clothing equips it, unequipping clothing takes it off, and the
+// mirror, the closet list, and the "You're wearing" line all read
+// the exact same outfit.
+const CLOTHING_CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory"];
+type WardrobeRow = typeof schema.wardrobeItems.$inferSelect;
+type PlayerRow = typeof schema.player.$inferSelect;
+
+const clothingLabel = (item: WardrobeRow) =>
+  item.color ? `${item.color} ${item.name.toLowerCase()}` : item.name.toLowerCase();
+
+function slotsConflict(a: string, b: string): boolean {
+  if (a === "accessory" || b === "accessory") return false;
+  if (a === "shoes" || b === "shoes") return a === b;
+  if (a === "dress" || b === "dress") return true;
+  const topLike = (c: string) => c === "top" || c === "outerwear";
+  return topLike(a) === topLike(b);
+}
+
+/** The worn-outfit update for putting one clothing item on. */
+function wornUpdatesFor(p: PlayerRow, item: WardrobeRow) {
+  const label = clothingLabel(item);
+  const updates: Partial<typeof schema.player.$inferInsert> = {};
+  let shoeSound = p.shoeSound;
+  if (item.category === "dress") {
+    updates.wornDress = label; updates.wornTop = null; updates.wornBottom = null;
+  } else if (item.category === "top" || item.category === "outerwear") {
+    updates.wornTop = label; updates.wornDress = null;
+  } else if (item.category === "bottom") {
+    updates.wornBottom = label; updates.wornDress = null;
+  } else if (item.category === "accessory") {
+    const current = p.wornAccessories ? p.wornAccessories.split(", ").filter(Boolean) : [];
+    if (!current.includes(label)) current.push(label);
+    updates.wornAccessories = current.join(", ");
+  } else if (item.category === "shoes") {
+    updates.wornShoes = label;
+    if (item.type.includes("sandal") || item.type.includes("flip-flop")) shoeSound = "sandals";
+    else if (item.type.includes("heel")) shoeSound = "heels";
+    else shoeSound = "sneakers";
+    updates.shoeSound = shoeSound;
+  }
+  return { label, updates, shoeSound };
+}
+
+/** The worn-outfit update for taking one clothing item off. */
+function unwornUpdatesFor(p: PlayerRow, item: WardrobeRow) {
+  const label = clothingLabel(item);
+  const updates: Partial<typeof schema.player.$inferInsert> = {};
+  let shoeSound = p.shoeSound;
+  if (item.category === "dress" && p.wornDress === label) updates.wornDress = null;
+  else if ((item.category === "top" || item.category === "outerwear") && p.wornTop === label) updates.wornTop = null;
+  else if (item.category === "bottom" && p.wornBottom === label) updates.wornBottom = null;
+  else if (item.category === "accessory") {
+    updates.wornAccessories = (p.wornAccessories ? p.wornAccessories.split(", ").filter(Boolean) : [])
+      .filter((a) => a !== label).join(", ");
+  } else if (item.category === "shoes" && p.wornShoes === label) {
+    updates.wornShoes = "bare feet";
+    shoeSound = "sneakers";
+    updates.shoeSound = shoeSound;
+  }
+  return { label, updates, shoeSound };
+}
+
+/** Equip one clothing item and unequip whatever it replaces, so the
+ *  equipped list always matches the outfit actually being worn. */
+async function equipClothingRow(ctx: Ctx, item: WardrobeRow) {
+  const db = ctx.db<typeof schema>();
+  const rows = await db.select().from(schema.wardrobeItems);
+  for (const row of rows) {
+    if (row.id === item.id) {
+      if (row.equipped !== 1) await db.update(schema.wardrobeItems).set({ equipped: 1 }).where(eq(schema.wardrobeItems.id, row.id));
+    } else if (row.equipped === 1 && CLOTHING_CATEGORIES.includes(row.category) && slotsConflict(item.category, row.category)) {
+      await db.update(schema.wardrobeItems).set({ equipped: 0 }).where(eq(schema.wardrobeItems.id, row.id));
+    }
+  }
+}
+
+/** The exact equipped outfit, derived from the equipped clothing
+ *  rows themselves — the same rows VoiceOver reads as "equipped" in
+ *  the closet. The talking mirror judges ONLY this, so it can never
+ *  mention a piece that is not actually equipped (the pink-skirt
+ *  glitch: stale worn labels naming clothes no longer worn). When
+ *  nothing is equipped (an old save from before equipping existed),
+ *  the saved worn labels are used so nobody loses their outfit. */
+function outfitFromEquipped(p: PlayerRow, rows: WardrobeRow[]) {
+  const equipped = rows.filter((r) => r.equipped === 1 && CLOTHING_CATEGORIES.includes(r.category));
+  if (equipped.length === 0) {
+    return {
+      wornTop: p.wornTop, wornBottom: p.wornBottom, wornDress: p.wornDress,
+      wornShoes: p.wornShoes, wornAccessories: p.wornAccessories,
+    };
+  }
+  const lastOf = (cats: string[]) =>
+    equipped.filter((r) => cats.includes(r.category)).sort((a, b) => b.id - a.id)[0];
+  const dress = lastOf(["dress"]);
+  const top = lastOf(["top", "outerwear"]);
+  const bottom = lastOf(["bottom"]);
+  const shoes = lastOf(["shoes"]);
+  const accessories = equipped.filter((r) => r.category === "accessory").sort((a, b) => a.id - b.id);
+  const dressWins = dress !== undefined && dress.id > Math.max(top?.id ?? 0, bottom?.id ?? 0);
+  return {
+    wornTop: !dressWins && top ? clothingLabel(top) : null,
+    wornBottom: !dressWins && bottom ? clothingLabel(bottom) : null,
+    wornDress: dressWins && dress ? clothingLabel(dress) : null,
+    wornShoes: shoes ? clothingLabel(shoes) : "bare feet",
+    wornAccessories: accessories.map(clothingLabel).join(", "),
+  };
+}
+
+async function currentOutfit(ctx: Ctx, p: PlayerRow) {
+  const rows = await ctx.db<typeof schema>().select().from(schema.wardrobeItems);
+  return outfitFromEquipped(p, rows);
 }
 
 export const Actions = {
@@ -1571,12 +1718,11 @@ export const Actions = {
   }),
 
   createCharacter: defineAction({
-    description: "Creates a new player's character (username, look, starter outfit with bow or brooch): every regular player starts in a basic one-bedroom apartment and the starter quest gives $50 as soon as they start; the creator starts in House 19, 4 bedrooms with a big aquarium. If a saved player already exists but never got the username/look prompt, this instead saves their chosen username, look, and starter outfit onto the existing save — progress, money, items, job, and home are all kept, never erased.",
+    description: "Creates a new player's character (username, look, starter outfit with bow or brooch): every player starts in a basic one-bedroom apartment and the starter quest gives $50 as soon as they start; beach houses are bought later. There is no creator claim — the creator account is already registered and locked. If a saved player already exists but never got the username/look prompt, this instead saves their chosen username, look, and starter outfit onto the existing save — progress, money, items, job, and home are all kept, never erased.",
     request: z.object({
       name: z.string().trim().min(1).max(40),
       bodyType: z.enum(["slim", "average", "curvy", "plus-size", "muscular"]),
       season: z.enum(SEASONS),
-      isCreator: z.boolean().optional(),
       lookDescription: z.string().trim().max(200).optional(),
       starterItems: z.array(z.object({
         name: z.string().trim().min(1).max(120),
@@ -1592,7 +1738,7 @@ export const Actions = {
       // the username/look prompt (their save has no look chosen) is
       // taken through it on next entry and their choices are saved
       // onto the same save: progress, money, items, job, pets, and
-      // home — including the creator's House 19 — all stay exactly
+      // home all stay exactly
       // as they were. A save that already has a username and a look
       // is left completely alone.
       const [existing] = await db.select().from(schema.player).limit(1);
@@ -1619,19 +1765,20 @@ export const Actions = {
         ctx.invalidateQueries();
         return loadState(ctx);
       }
-      const isCreator = args.isCreator === true;
-      // Selena (2026-12-28): everybody starts in a BASIC one-bedroom
-      // apartment. The creator starts in the nicest house — House 19,
-      // 4 bedrooms with a big aquarium. The starter quest pays $50
-      // as soon as the player picks their character and starts.
-      const tier: "basic" | "luxury" = isCreator ? "luxury" : "basic";
-      const bedrooms = isCreator ? 2 : 1;
-      const bathrooms = isCreator ? 2 : 1;
-      const floor = isCreator ? 4 : 1 + Math.floor(Math.random() * 2);
-      const sqft = isCreator ? 1280 : 820 + Math.floor(Math.random() * 70);
-      const rentCents = isCreator ? 120000 : 80000;
-      const petFriendly = isCreator ? 1 : Math.random() < 0.45 ? 1 : 0;
-      const hasAquarium = isCreator ? 1 : 0;
+      // Creator claim is LOCKED (Selena, 2026-12-28): the creator
+      // account is already registered, and there is no checkbox, no
+      // claim button, and no action that can make a new player the
+      // creator or hand them a house. Everybody — every regular
+      // player — starts in a BASIC one-bedroom apartment, and
+      // beach houses are bought later like everyone else.
+      const tier: "basic" | "luxury" = "basic";
+      const bedrooms = 1;
+      const bathrooms = 1;
+      const floor = 1 + Math.floor(Math.random() * 2);
+      const sqft = 820 + Math.floor(Math.random() * 70);
+      const rentCents = 80000;
+      const petFriendly = Math.random() < 0.45 ? 1 : 0;
+      const hasAquarium = 0;
       await db.insert(schema.player).values({
         id: 1,
         name: args.name,
@@ -1648,61 +1795,18 @@ export const Actions = {
         firstMonthFree: 1,
         petFriendly,
         hasAquarium,
-        isCreator: isCreator ? 1 : 0,
+        isCreator: 0,
         lookDescription: args.lookDescription ?? "",
-        homeKind: isCreator ? "house" : "apartment",
-        houseNumber: isCreator ? 19 : null,
-        houseBedrooms: isCreator ? 4 : 0,
-        houseHasAquarium: isCreator ? 1 : 0,
+        homeKind: "apartment",
+        houseNumber: null,
+        houseBedrooms: 0,
+        houseHasAquarium: 0,
+        houseHasPorch: 0,
       });
       await db.insert(schema.completedQuests).values({ questId: "starter-welcome" }).onConflictDoNothing();
-      if (isCreator) {
-        const nicest = houseFor(19);
-        await db.insert(schema.ownedHouses).values({
-          houseNumber: 19, bedrooms: 4, hasAquarium: 1,
-          priceCents: nicest.priceCents, loanCents: 0,
-        }).onConflictDoNothing();
-      }
       // Starter clothing and accessories chosen at character creation
       // go into the clothing closet, and the outfit is worn right away.
       await applyStarterOutfit(ctx, args.starterItems ?? []);
-      ctx.invalidateQueries();
-      return loadState(ctx);
-    },
-  }),
-
-  claimCreatorApartment: defineAction({
-    description: "Makes the existing saved player the creator and puts them in the nicest house: House 19, 4 bedrooms with a big aquarium. Saved progress and money are preserved (money is topped up to at least $3000, never taken away).",
-    request: z.object({}),
-    response: stateResponse,
-    async handler(ctx) {
-      const p = await requirePlayer(ctx);
-      const db = ctx.db<typeof schema>();
-      const nicest = houseFor(19);
-      await db
-        .update(schema.player)
-        .set({
-          isCreator: 1,
-          moneyCents: Math.max(p.moneyCents, 300000),
-          apartmentTier: "luxury",
-          apartmentBedrooms: 2,
-          apartmentBathrooms: 2,
-          apartmentFloor: 4,
-          apartmentSqft: 1280,
-          rentCents: 120000,
-          firstMonthFree: 1,
-          petFriendly: 1,
-          hasAquarium: 1,
-          homeKind: "house",
-          houseNumber: 19,
-          houseBedrooms: 4,
-          houseHasAquarium: 1,
-        })
-        .where(eq(schema.player.id, p.id));
-      await db.insert(schema.ownedHouses).values({
-        houseNumber: 19, bedrooms: 4, hasAquarium: 1,
-        priceCents: nicest.priceCents, loanCents: 0,
-      }).onConflictDoNothing();
       ctx.invalidateQueries();
       return loadState(ctx);
     },
@@ -2288,48 +2392,23 @@ export const Actions = {
       if (!item) throw new Error("That item is not in your wardrobe.");
       if (item.category === "instrument") throw new Error("That is an instrument — play it from the music shop's Your music collection list instead of wearing it.");
       if (!["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(item.category)) throw new Error("That isn't something you wear — equip it from your materials closet instead.");
-      const label = `${item.color} ${item.name.toLowerCase()}`;
-      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      const { label, updates, shoeSound } = wornUpdatesFor(p, item);
       // Changing clothes: the outfit you took off goes in the laundry
       // basket — that's the signal it's time to change.
       if (p.wornDress || p.wornTop || p.wornBottom) {
         updates.dirtyClothes = p.dirtyClothes + 1;
       }
-      let shoeSound = p.shoeSound;
-      if (item.category === "dress") {
-        updates.wornDress = label;
-        updates.wornTop = null;
-        updates.wornBottom = null;
-      } else if (item.category === "top" || item.category === "outerwear") {
-        updates.wornTop = label;
-        updates.wornDress = null;
-      } else if (item.category === "bottom") {
-        updates.wornBottom = label;
-        updates.wornDress = null;
-      } else if (item.category === "accessory") {
-        const current = p.wornAccessories ? p.wornAccessories.split(", ").filter(Boolean) : [];
-        if (!current.includes(label)) current.push(label);
-        updates.wornAccessories = current.join(", ");
-        updates.dirtyClothes = p.dirtyClothes;
-      } else if (item.category === "shoes") {
-        updates.wornShoes = label;
-        if (item.type.includes("sandal") || item.type.includes("flip-flop")) shoeSound = "sandals";
-        else if (item.type.includes("heel")) shoeSound = "heels";
-        else shoeSound = "sneakers";
-        updates.shoeSound = shoeSound;
-      }
+      if (item.category === "accessory") updates.dirtyClothes = p.dirtyClothes;
       await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      // Wearing it equips it, and whatever it replaced goes back to
+      // the closet unequipped — one outfit everywhere, so the mirror
+      // and VoiceOver always read the same clothes.
+      await equipClothingRow(ctx, item);
       ctx.invalidateQueries();
       return {
         narration: `You put on the ${label}. It fits perfectly — everything in Marina Coast fits everyone, no sizes to worry about.`,
         shoeSound,
-        outfit: {
-          wornTop: updates.wornTop !== undefined ? updates.wornTop : p.wornTop,
-          wornBottom: updates.wornBottom !== undefined ? updates.wornBottom : p.wornBottom,
-          wornDress: updates.wornDress !== undefined ? updates.wornDress : p.wornDress,
-          wornShoes: updates.wornShoes ?? p.wornShoes,
-          wornAccessories: updates.wornAccessories ?? p.wornAccessories,
-        },
+        outfit: await currentOutfit(ctx, p),
       };
     },
   }),
@@ -3516,23 +3595,73 @@ export const Actions = {
   }),
 
   equipItem: defineAction({
-    description: "Equips or unequips one owned item from the clothing closet or materials closet. More than one item can be equipped at the same time.",
+    description: "Equips or unequips one owned item from the clothing closet or materials closet. Equipping clothing puts it on — the equipped outfit, the worn outfit, and what the talking mirror judges are always the same outfit. More than one materials item can be equipped at the same time.",
     request: z.object({ id: z.number().int().positive() }),
-    response: z.object({ narration: z.string(), equipped: z.boolean() }),
+    response: z.object({
+      narration: z.string(),
+      equipped: z.boolean(),
+      isClothing: z.boolean(),
+      shoeSound: z.string(),
+      outfit: z.object({
+        wornTop: z.string().nullable(),
+        wornBottom: z.string().nullable(),
+        wornDress: z.string().nullable(),
+        wornShoes: z.string(),
+        wornAccessories: z.string(),
+      }),
+    }),
     async handler(ctx, args) {
-      await requirePlayer(ctx);
+      const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.id));
       if (!item) throw new Error("That item is not in your closets.");
       const next = item.equipped === 1 ? 0 : 1;
-      await db.update(schema.wardrobeItems).set({ equipped: next }).where(eq(schema.wardrobeItems.id, item.id));
-      const label = item.color ? `${item.color} ${item.name.toLowerCase()}` : item.name.toLowerCase();
+      const label = clothingLabel(item);
+      const isClothing = CLOTHING_CATEGORIES.includes(item.category);
+      if (!isClothing) {
+        await db.update(schema.wardrobeItems).set({ equipped: next }).where(eq(schema.wardrobeItems.id, item.id));
+        ctx.invalidateQueries();
+        return {
+          narration: next === 1
+            ? `Equipped: the ${label}. You can equip more than one thing at a time — keep going through your closet and equip whatever you need.`
+            : `Unequipped: the ${label} goes back in the closet.`,
+          equipped: next === 1,
+          isClothing,
+          shoeSound: p.shoeSound,
+          outfit: await currentOutfit(ctx, p),
+        };
+      }
+      // Clothing: equip = put it on, unequip = take it off. This is
+      // the mirror fix — the equipped outfit VoiceOver reads in the
+      // closet is now exactly the outfit the mirror judges.
+      if (next === 1) {
+        const { updates, shoeSound } = wornUpdatesFor(p, item);
+        if ((p.wornDress || p.wornTop || p.wornBottom) && item.category !== "accessory") {
+          updates.dirtyClothes = p.dirtyClothes + 1;
+        }
+        await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+        await equipClothingRow(ctx, item);
+        ctx.invalidateQueries();
+        return {
+          narration: `Equipped and wearing: the ${label}. This is your outfit now — the talking mirror will judge exactly this.`,
+          equipped: true,
+          isClothing,
+          shoeSound,
+          outfit: await currentOutfit(ctx, p),
+        };
+      }
+      const { updates, shoeSound } = unwornUpdatesFor(p, item);
+      if (Object.keys(updates).length > 0) {
+        await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      }
+      await db.update(schema.wardrobeItems).set({ equipped: 0 }).where(eq(schema.wardrobeItems.id, item.id));
       ctx.invalidateQueries();
       return {
-        narration: next === 1
-          ? `Equipped: the ${label}. You can equip more than one thing at a time — keep going through your closet and equip whatever you need.`
-          : `Unequipped: the ${label} goes back in the closet.`,
-        equipped: next === 1,
+        narration: `Unequipped: the ${label} goes back in the closet, and you are not wearing it anymore.`,
+        equipped: false,
+        isClothing,
+        shoeSound,
+        outfit: await currentOutfit(ctx, p),
       };
     },
   }),
@@ -3971,9 +4100,9 @@ export const Actions = {
   }),
 
   buyHouse: defineAction({
-    description: "Buys one numbered Marina Bay beach house (around $30,000) outright or with a Harbor Bank house loan (10% down, the rest on loan). Players can own as many houses as they can afford or get loans for. moveIn chooses whether this becomes the home they live in.",
+    description: "Buys one of the 40 numbered Marina Bay beach houses (ten each of 1, 2, 3, and 4 bedrooms; wraparound porch and massive outside aquarium in every mix) outright or with a Harbor Bank house loan (10% down, the rest on loan). Players can own as many houses as they can afford or get loans for, and customize a bought house however they like. moveIn chooses whether this becomes the home they live in.",
     request: z.object({
-      houseNumber: z.number().int().min(1).max(20),
+      houseNumber: z.number().int().min(1).max(40),
       useLoan: z.boolean().optional(),
       moveIn: z.boolean().optional(),
     }),
@@ -3988,13 +4117,18 @@ export const Actions = {
       const moveIn = args.moveIn !== false;
       if (already) {
         if (moveIn && !(p.homeKind === "house" && p.houseNumber === args.houseNumber)) {
+          const ownedRow = owned.find((h) => h.houseNumber === args.houseNumber);
+          const bedrooms = ownedRow?.bedrooms ?? house.bedrooms;
+          const hasAquarium = ownedRow ? ownedRow.hasAquarium === 1 : house.hasAquarium;
+          const hasPorch = ownedRow ? ownedRow.hasPorch === 1 : house.hasPorch;
           await db.update(schema.player).set({
             homeKind: "house", houseNumber: house.number,
-            houseBedrooms: house.bedrooms, houseHasAquarium: house.hasAquarium ? 1 : 0,
+            houseBedrooms: bedrooms, houseHasAquarium: hasAquarium ? 1 : 0,
+            houseHasPorch: hasPorch ? 1 : 0,
             petFriendly: 1, hasAquarium: 1,
           }).where(eq(schema.player.id, p.id));
           ctx.invalidateQueries();
-          return { narration: `You move into House ${house.number} in Marina Bay — one of your own houses, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"}${house.hasAquarium ? " with a massive outside aquarium" : ""}, waves audible all the time. ${p.name} lives here now.`, balanceCents: p.moneyCents, loanBalanceCents: p.loanBalanceCents };
+          return { narration: `You move into House ${house.number} in Marina Bay — one of your own houses, ${bedrooms} bedroom${bedrooms === 1 ? "" : "s"} and ${bedrooms} bathroom${bedrooms === 1 ? "" : "s"}, with ${houseFeaturesText({ hasPorch, hasAquarium })}, waves audible all the time. Customize it however you like.`, balanceCents: p.moneyCents, loanBalanceCents: p.loanBalanceCents };
         }
         throw new Error(`House ${args.houseNumber} is already one of your houses. You can buy as many other houses as you can afford or get a Harbor Bank loan for.`);
       }
@@ -4016,6 +4150,7 @@ export const Actions = {
         updates.houseNumber = house.number;
         updates.houseBedrooms = house.bedrooms;
         updates.houseHasAquarium = house.hasAquarium ? 1 : 0;
+        updates.houseHasPorch = house.hasPorch ? 1 : 0;
         updates.petFriendly = 1;
         updates.hasAquarium = 1;
       }
@@ -4024,6 +4159,7 @@ export const Actions = {
         db.insert(schema.ownedHouses).values({
           houseNumber: house.number, bedrooms: house.bedrooms,
           hasAquarium: house.hasAquarium ? 1 : 0,
+          hasPorch: house.hasPorch ? 1 : 0,
           priceCents: house.priceCents, loanCents,
         }),
       ]);
@@ -4032,7 +4168,7 @@ export const Actions = {
         ? ` Harbor Bank approved your house loan: you paid the 10% down payment of $${(downCents / 100).toFixed(2)} and the bank loaned $${(loanCents / 100).toFixed(2)}. Total house loan owed: $${(loanBalance / 100).toFixed(2)} — repay it any time at Harbor Bank.`
         : ` You paid $${(house.priceCents / 100).toFixed(2)} outright, no loan.`;
       return {
-        narration: `House ${house.number} in Marina Bay is yours${moveIn ? ` — ${p.name} lives here now, and your username shows next to the house number` : " — added to your houses; move in whenever you like"}. ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, a washer and dryer, and a wraparound porch where you hear the waves all the time.${house.hasAquarium ? " Outside is a massive, massive aquarium tank with a Care for all button." : " This house has no massive outside aquarium — your decent-size outside tank still holds fish and small creatures."}${loanText} Cash in hand: $${(balance / 100).toFixed(2)}. You can buy as many houses as you can afford or get loans for.`,
+        narration: `House ${house.number} in Marina Bay is yours${moveIn ? " — you live here now" : " — added to your houses; move in whenever you like"}. ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, and a washer and dryer, near the beach so you hear the waves all the time. It has ${houseFeaturesText(house)}. Customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything.${loanText} Cash in hand: $${(balance / 100).toFixed(2)}. You can buy as many houses as you can afford or get loans for.`,
         balanceCents: balance, loanBalanceCents: loanBalance,
       };
     },
@@ -4040,7 +4176,7 @@ export const Actions = {
 
   visitHouse: defineAction({
     description: "Walks over to visit a numbered Marina Bay beach house.",
-    request: z.object({ houseNumber: z.number().int().min(1).max(20) }),
+    request: z.object({ houseNumber: z.number().int().min(1).max(40) }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
@@ -4050,31 +4186,58 @@ export const Actions = {
         || ownedRows.some((h) => h.houseNumber === args.houseNumber);
       return {
         narration: yours
-          ? `You walk over to House ${args.houseNumber} — one of your own beach houses, ${p.name} next to the number. Up the wraparound porch steps, waves rolling in behind you. Home.`
-          : `You walk over to House ${args.houseNumber} in Marina Bay: a big beach house, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, wraparound porch, ${house.hasAquarium ? "a massive outside aquarium bubbling beside it" : "no massive outside aquarium"}, and the waves audible the whole way. ${house.priceCents <= p.moneyCents ? `It costs $${(house.priceCents / 100).toFixed(2)} — you could buy it.` : `It costs $${(house.priceCents / 100).toFixed(2)} — a goal to work toward.`} You knock, say hello, and enjoy the porch a while.`,
+          ? `You walk over to House ${args.houseNumber} — one of your own beach houses, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"}, with ${houseFeaturesText(house)}, waves rolling in behind you. Home.`
+          : `You walk over to House ${args.houseNumber} in Marina Bay: a beach house, ${house.bedrooms} bedroom${house.bedrooms === 1 ? "" : "s"} and ${house.bathrooms} bathroom${house.bathrooms === 1 ? "" : "s"}, with ${houseFeaturesText(house)}, and the waves audible the whole way. ${house.priceCents <= p.moneyCents ? `It costs $${(house.priceCents / 100).toFixed(2)} — you could buy it.` : `It costs $${(house.priceCents / 100).toFixed(2)} — a goal to work toward.`} You knock, say hello, and enjoy the sea air a while.`,
       };
     },
   }),
 
   redecorateHouse: defineAction({
-    description: "Repaints the Marina Bay beach house or replaces its flooring.",
+    description: "Customizes the player's own Marina Bay beach house however they like: repaint the walls, tear off the flooring, put in new flooring, add or remove a wraparound porch, add or remove the massive outside aquarium — anything. Owners only, for the house they live in.",
     request: z.object({
       wallColor: z.string().trim().min(1).max(60).optional(),
       flooring: z.string().trim().min(1).max(60).optional(),
+      tearOffFlooring: z.boolean().optional(),
+      hasPorch: z.boolean().optional(),
+      hasAquarium: z.boolean().optional(),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
-      if (p.homeKind !== "house") throw new Error("Buy a Marina Bay beach house first — then repaint and refloor it however you like.");
+      if (p.homeKind !== "house" || !p.houseNumber) throw new Error("Buy a Marina Bay beach house first — then customize it however you like.");
       const updates: Partial<typeof schema.player.$inferInsert> = {};
-      if (args.wallColor) updates.houseWallColor = args.wallColor;
-      if (args.flooring) updates.houseFlooring = args.flooring;
-      if (Object.keys(updates).length === 0) throw new Error("Pick a wall color or a flooring first.");
+      const changes: string[] = [];
+      if (args.wallColor) { updates.houseWallColor = args.wallColor; changes.push(`walls repainted ${args.wallColor}`); }
+      if (args.tearOffFlooring) {
+        updates.houseFlooring = "torn off — bare subfloor, ready for new flooring";
+        changes.push("old flooring torn off, bare subfloor ready for new flooring");
+      } else if (args.flooring) {
+        updates.houseFlooring = args.flooring;
+        changes.push(`new ${args.flooring} flooring put in`);
+      }
+      if (args.hasPorch !== undefined) {
+        updates.houseHasPorch = args.hasPorch ? 1 : 0;
+        changes.push(args.hasPorch ? "a wraparound porch built on" : "the wraparound porch taken off");
+      }
+      if (args.hasAquarium !== undefined) {
+        updates.houseHasAquarium = args.hasAquarium ? 1 : 0;
+        changes.push(args.hasAquarium ? "a massive, massive outside aquarium added, with a Care for all button" : "the massive outside aquarium taken out");
+      }
+      if (changes.length === 0) throw new Error("Pick a change first — wall color, flooring, porch, or aquarium.");
       await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      // Keep the owned-house record in step, so moving out and back
+      // in keeps every customization.
+      const ownedUpdates: Partial<typeof schema.ownedHouses.$inferInsert> = {};
+      if (args.hasPorch !== undefined) ownedUpdates.hasPorch = args.hasPorch ? 1 : 0;
+      if (args.hasAquarium !== undefined) ownedUpdates.hasAquarium = args.hasAquarium ? 1 : 0;
+      if (Object.keys(ownedUpdates).length > 0) {
+        await db.update(schema.ownedHouses).set(ownedUpdates)
+          .where(eq(schema.ownedHouses.houseNumber, p.houseNumber));
+      }
       ctx.invalidateQueries();
       return {
-        narration: `Done — House ${p.houseNumber} now has ${args.wallColor ? `${args.wallColor} walls` : `${p.houseWallColor} walls`} and ${args.flooring ? `${args.flooring} floors` : `${p.houseFlooring} floors`}. It is your home; replace anything you like.`,
+        narration: `Done — House ${p.houseNumber} customized your way: ${changes.join("; ")}. It is your home; tear out, replace, or add anything you like.`,
       };
     },
   }),
@@ -4083,7 +4246,7 @@ export const Actions = {
     description: "Fills a basket you own and gives it to a visiting friend, or sends it to a friend by typing their house number.",
     request: z.object({
       itemId: z.number().int().positive(),
-      houseNumber: z.number().int().min(1).max(20).optional(),
+      houseNumber: z.number().int().min(1).max(40).optional(),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -4112,4 +4275,6 @@ export const Actions = {
     },
   }),
 
+  // People tab, 18 Pro phone, texts, calls, and real voice chat.
+  ...phoneActions,
 } satisfies ActionsModule;

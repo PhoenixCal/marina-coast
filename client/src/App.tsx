@@ -4,6 +4,7 @@ import { SafeAreaTopScrim } from "./sdk-client";
 import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
+import { PhoneSystem } from "./phone";
 import {
 ANNOUNCE_GAP_MS,
 duckClock,
@@ -15,7 +16,6 @@ playCartRoll,
 playChime,
 playDoorbell,
 playKeyDoor,
-playMirrorVoice,
 playClick,
 setClockEnabled,
 setClockLoop,
@@ -337,7 +337,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
   },
   houses: {
     heading: "Marina Bay houses — numbered beach houses",
-    description: "Marina Bay houses — numbered beach houses in the Harbor Bay area, House 1 through House 20, near the beach so you hear the waves all the time. Big houses, 1 to 4 bedrooms with matching bathrooms, a big kitchen with fridge, microwave, stove, and oven, walk-in closets, a washer and dryer, and wraparound porches. Ten houses have a massive, massive outside aquarium with a Care for all button, and ten do not. Houses cost around $30,000 each. Buy as many houses as you can afford, or buy with a Harbor Bank house loan — 10% down and the bank loans the rest. Everybody starts in a basic one-bedroom apartment; the creator starts in the nicest house, House 19, 4 bedrooms with a big aquarium. Visit by typing a house number in the Houses box, or Auto Walk to a house below. The player's chosen username shows next to their house number. You can repaint your home, replace the flooring, or replace anything — it is your home. Gift baskets can be sent to a friend by typing their house number.",
+    description: "Marina Bay houses — numbered beach houses in the Harbor Bay area, House 1 through House 40, near the beach so you hear the waves all the time. Forty houses: ten 1-bedroom, ten 2-bedroom, ten 3-bedroom, and ten 4-bedroom, bathrooms matching bedrooms, every one with a big kitchen with fridge, microwave, stove, and oven, walk-in closets, and a washer and dryer. The porch and aquarium mix is fair: some have both a wraparound porch and a massive, massive outside aquarium with a Care for all button, some porch only, some aquarium only, some neither. Buy as many houses as you can afford, or buy with a Harbor Bank house loan — 10% down and the bank loans the rest. Everybody starts in a basic one-bedroom apartment; houses are bought later. Visit by typing a house number in the Houses box, or Auto Walk to a house below. Owners can customize a bought house however they like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. Gift baskets can be sent to a friend by typing their house number.",
     services: [],
   },
 };
@@ -568,7 +568,6 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
     (existing?.bodyType as "slim" | "average" | "curvy" | "plus-size" | "muscular" | undefined) ?? "average",
   );
   const [season, setSeason] = useState<Player["season"]>(existing?.season ?? "winter");
-  const [isCreator, setIsCreator] = useState(false);
   const [look, setLook] = useState("long wavy hair and a warm smile");
   const [starterTop, setStarterTop] = useState("pink button-up shirt, soft and neat");
   const [starterBottom, setStarterBottom] = useState("blue jeans, comfy with deep pockets");
@@ -588,7 +587,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
   };
   const create = useMutation({
     mutationFn: async () => await api.createCharacter({
-      name: name.trim(), bodyType, season, isCreator,
+      name: name.trim(), bodyType, season,
       lookDescription: look,
       starterItems: [
         starterItem(starterTop, starterTop.includes("dress") ? "dress" : starterTop.includes("suit") ? "suit" : "button-up shirt", starterTop.includes("dress") ? "dress" : starterTop.includes("suit") ? "outerwear" : "top"),
@@ -606,6 +605,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
   return (
     <div>
       <h1 className="font-display pt-8 text-4xl font-semibold">Welcome to Marina Coast</h1>
+      <p className="mt-2 text-lg font-medium">Created by Selena.</p>
       <p className="mt-3 text-lg leading-relaxed">
         {existing ? (
           <>
@@ -642,7 +642,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
       >
         <div>
           <label htmlFor="char-name" className="text-lg font-medium">
-            Choose your username — it shows next to your house number in Marina Bay
+            Choose your username — other players see it in the Friends tab
             {existing ? ". The name already on your save is filled in — keep it or change it" : ""}
           </label>
           <input
@@ -766,28 +766,6 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
           </div>
         </fieldset>
 
-        {!existing && (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-          <label className="flex min-h-12 cursor-pointer items-start gap-3 text-lg">
-            <input
-              type="checkbox"
-              className="mt-1 h-6 w-6 shrink-0"
-              checked={isCreator}
-              onChange={(event) => setIsCreator(event.target.checked)}
-            />
-            <span>
-              <span className="font-semibold">I'm the creator</span>
-              <span className="block text-base text-[var(--dim)]">
-                If you created Marina Coast, check this box: you start in the nicest house — House 19 in
-                Marina Bay, 4 bedrooms with a big aquarium. Regular players leave this unchecked and start
-                in a basic one-bedroom apartment, then work toward bigger places and beach houses. Either
-                way, the starter quest gives you $50 as soon as you start.
-              </span>
-            </span>
-          </label>
-        </div>
-        )}
-
         <button
           type="submit"
           disabled={create.isPending}
@@ -834,7 +812,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // The Settings tab: a screen over the game. Her place in the city
   // (view/currentPlace) is untouched while it's open, so opening
   // Settings inside the pet shop keeps her inside the pet shop.
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Top tabs: Game, People, Phone, Settings. People and Phone are
+  // Selena's 2026-12-28 ask — usernames with Add buttons, friend
+  // request popups, and the Marina Coast 18 Pro phone everyone gets
+  // automatically for texts, calls, and real voice chat.
+  const [topTab, setTopTab] = useState<"game" | "people" | "phone" | "chat" | "settings">("game");
+  const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   const [clockOn, setClockOn] = useState(initialSettings.clockOn);
   const [clockVol, setClockVol] = useState(initialSettings.clockVol);
@@ -1474,34 +1457,36 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-display text-3xl font-semibold">{locationTitle}</h1>
         </div>
-        <nav aria-label="Game and Settings tabs" className="mt-3 flex gap-3">
-          <button
-            type="button"
-            aria-pressed={!settingsOpen}
-            aria-label="Game tab — play Marina Coast"
-            onClick={() => {
-              setSettingsOpen(false);
-              say("Game tab. You're back in Marina Coast, right where you left off.");
-            }}
-            className={`min-h-12 flex-1 rounded-xl border px-4 py-3 text-lg font-medium ${!settingsOpen ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
-          >
-            Game
-          </button>
-          <button
-            type="button"
-            aria-pressed={settingsOpen}
-            aria-label="Settings tab — background music, sound effects, and loudness"
-            onClick={() => {
-              setSettingsOpen(true);
-              say("Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, clock loudness, waves loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off.");
-            }}
-            className={`min-h-12 flex-1 rounded-xl border px-4 py-3 text-lg font-medium ${settingsOpen ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
-          >
-            Settings
-          </button>
+        <nav aria-label="Game, Friends, Phone, Public Chat, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {(
+            [
+              ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
+              ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
+              ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
+              ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
+              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, clock loudness, waves loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
+            ] as const
+          ).map(([tab, label, ariaLabel, announcement]) => (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={topTab === tab}
+              aria-label={ariaLabel}
+              onClick={() => {
+                setTopTab(tab);
+                say(announcement);
+              }}
+              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+            >
+              {label}
+            </button>
+          ))}
         </nav>
+        <p className="mt-2 text-base font-medium">
+          Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically.
+        </p>
         <p className="mt-2 text-base text-[var(--dim)]">
-          {player.name}{player.lookDescription ? ` — ${player.lookDescription}` : ""} · {SEASON_LABELS[player.season]} · Money: {money(player.moneyCents)}
+          {player.name}{player.isCreator ? " · Creator badge" : ""}{player.lookDescription ? ` — ${player.lookDescription}` : ""} · {SEASON_LABELS[player.season]} · Money: {money(player.moneyCents)}
         </p>
         <dl className="mt-3 grid grid-cols-3 gap-3 text-center" aria-label="How you are feeling">
           {(
@@ -1521,6 +1506,13 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           You're wearing: {outfitParts.join(", ")}. Your {player.wornShoes} make your walking sound.
         </p>
       </header>
+
+      <PhoneSystem
+        say={say}
+        playerName={player.name}
+        activeTab={topTab === "people" || topTab === "phone" || topTab === "chat" ? topTab : null}
+        onOpenTab={(tab) => setTopTab(tab)}
+      />
 
       {settingsOpen ? (
         <section aria-labelledby="settings-heading" className="mt-6">
@@ -1902,7 +1894,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           </p>
         </div>
         </section>
-      ) : (
+      ) : topTab !== "game" ? null : (
         <>
       {truckPhase === "passing" && (
         <section aria-labelledby="truck-heading" className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--accent-soft)] px-4 py-4">
@@ -1951,7 +1943,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <>
           <HomePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} onGoOutside={goOutside} onOpenWardrobe={openWardrobe} onBalcony={goBalcony} fireplaceLit={fireplaceLit} onToggleFireplace={toggleFireplace} seaCreatures={seaCreatures} breedingJournal={breedingJournal} shells={shells} kitchenSlot={<KitchenSection player={player} wardrobe={wardrobe} petList={pets} say={say} invalidate={invalidate} />} />
           <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} say={say} invalidate={invalidate} />
-          <LifePanel player={player} wardrobe={wardrobe} childList={children} petList={pets} learnedFacts={learnedFacts} discoveredRecipes={discoveredRecipes} say={say} invalidate={invalidate} />
+          <LifePanel player={player} wardrobe={wardrobe} childList={children} petList={pets} learnedFacts={learnedFacts} discoveredRecipes={discoveredRecipes} say={say} invalidate={invalidate} onOpenPeople={() => setTopTab("people")} onOpenPhone={() => setTopTab("phone")} />
         </>
       )}
       {view === "outside" && (
@@ -2059,7 +2051,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           aria-expanded={creditsOpen}
           onClick={() => {
             setCreditsOpen(!creditsOpen);
-            say(creditsOpen ? "Credits closed." : "Credits open, at the very bottom of the game: every song and sound used in Marina Coast, with its maker and license.");
+            say(creditsOpen ? "Credits closed." : "Credits open, at the very bottom of the game: Marina Coast was created by Selena, and every song and sound used in Marina Coast, with its maker and license.");
           }}
           className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
         >
@@ -2158,11 +2150,13 @@ function CreditsPanel() {
     'Bunny boing: "Boing 2" by magnuswaker (freesound.org), CC0.',
     'Achievement tada fanfare: "Tada Fanfare A" by plasterbrain (freesound.org), CC0.',
     'Phone sparkle ringtone: "magical sound effect.mp3" by reasanka (freesound.org), CC0, looped four times.',
-    "The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, talking mirror, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.",
+    "The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.",
   ];
   return (
     <div className="mt-4">
       <h2 className="font-display text-2xl font-semibold">Credits</h2>
+      <p className="mt-2 text-lg font-medium">Marina Coast was created by Selena.</p>
+      <p className="mt-1 text-base">In the game, Phoenix has the Creator badge.</p>
       {music.map(([heading, lines]) => (
         <div key={heading} className="mt-4">
           <h3 className="text-lg font-semibold">{heading}</h3>
@@ -2577,7 +2571,10 @@ type FurniturePlacement = (typeof FURNITURE_PLACEMENTS)[number];
  *  what the player is actually wearing (wornPieces of the saved
  *  outfit), so it can never name a color or piece that is not worn. */
 function HomeMirror({ player, say }: { player: Player; say: (text: string) => void }) {
-  const [verdict, setVerdict] = useState<MirrorVerdict | null>(null);
+  // The verdict is tied to the exact outfit it judged. If the outfit
+  // changes, the old verdict disappears instead of being read aloud
+  // as if it were about the new clothes (the mirror glitch).
+  const [verdictState, setVerdictState] = useState<{ outfitKey: string; verdict: MirrorVerdict } | null>(null);
   const outfit = {
     wornTop: player.wornTop,
     wornBottom: player.wornBottom,
@@ -2586,17 +2583,19 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string) => vo
     wornAccessories: player.wornAccessories,
   };
   const wearing = wornList(outfit);
+  const outfitKey = wearing.join(" | ");
+  const verdict = verdictState && verdictState.outfitKey === outfitKey ? verdictState.verdict : null;
   const ask = async () => {
     // Home mirror: color feedback on the actual outfit only — it
     // never offers to bring an assistant. That offer is only at
     // the clothing store.
     const v = askMirror(wornPieces(outfit), player.season, "home");
     const detail = v.detail;
-    setVerdict(v);
-    await playMirrorVoice();
+    setVerdictState({ outfitKey, verdict: v });
+    await playChime();
     await delay(ANNOUNCE_GAP_MS);
     say(
-      `The talking mirror, between your bedroom and your materials closet, looks at exactly what you are wearing: ${wearing.join(", ")}. In its elegant princess voice it says: ${v.headline} ${detail}`,
+      `The talking mirror, between your bedroom and your materials closet, looks at exactly what you have equipped and are wearing: ${wearing.join(", ")}. It says: ${v.headline} ${detail}`,
     );
   };
   return (
@@ -2616,7 +2615,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string) => vo
         className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]"
       >
         <span className="block text-lg font-semibold">Ask the talking mirror about what I'm wearing</span>
-        <span className="block text-sm opacity-90">Honest feedback on your actual outfit, in its elegant princess voice</span>
+        <span className="block text-sm opacity-90">Honest feedback on exactly what you have equipped right now</span>
       </button>
       {verdict && (
         <p className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base leading-relaxed">
@@ -2734,19 +2733,6 @@ function HomePanel({
   kitchenSlot: ReactNode;
 }) {
   const [temp, setTemp] = useState(String(player.temperatureF));
-  const claimCreator = useMutation({
-    mutationFn: async () => await api.claimCreatorApartment({}),
-    onSuccess: (result) => {
-      const p = result.player;
-      say(
-        p
-          ? `Creator house claimed! The nicest house is yours now: House 19 in Marina Bay, 4 bedrooms with a big aquarium, waves audible all the time. ${p.apartmentDescription}`
-          : "Creator house claimed! House 19, the nicest house — 4 bedrooms with a big aquarium — is yours.",
-      );
-    },
-    onError: (error) => say(`That didn't work: ${error.message}`),
-    onSettled: invalidate,
-  });
   const activity = useMutation({
     mutationFn: async (args: { activity: "eat" | "sleep" | "shower" | "showerheads" | "toilet" | "balcony" | "clock" | "doorbell" | "knock" | "keydoor" | "hottub" | "tub" | "pool" | "sauna" | "gym" | "elevator" | "thermostat"; temperatureF?: number }) =>
       await api.doActivity(args),
@@ -2931,25 +2917,6 @@ function HomePanel({
         {activityButton("sauna")}
         {activityButton("gym")}
       </div>
-      {player.isCreator ? (
-        <p className="mt-4 rounded-xl bg-[var(--accent-soft)] px-4 py-3 text-base font-medium">
-          You're the creator of Marina Coast — House 19, the nicest house with 4 bedrooms and a big
-          aquarium, is your guaranteed creator home.
-        </p>
-      ) : (
-        <button
-          type="button"
-          disabled={claimCreator.isPending}
-          onClick={() => claimCreator.mutate()}
-          className="mt-4 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]"
-        >
-          <span className="block text-lg font-semibold">I'm the creator — claim my nicest house</span>
-          <span className="block text-sm opacity-90">
-            The creator gets the nicest house: House 19 in Marina Bay, 4 bedrooms with a big aquarium
-          </span>
-        </button>
-      )}
-
       <form
         className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4"
         onSubmit={(event) => {
@@ -3139,7 +3106,7 @@ function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: 
 }
 
 const QUESTS_CLIENT = [
-  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in — this starter quest gives you $50 as soon as you start. Everybody starts in a basic one-bedroom apartment; the creator starts in the nicest house, House 19, 4 bedrooms with a big aquarium." },
+  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in — this starter quest gives you $50 as soon as you start. Everybody starts in a basic one-bedroom apartment and works toward bigger places." },
   { id: "bank-card", title: "Get your bank card", rewardCents: 20000, description: "Go to Harbor Bank — bank and tap Get my debit card — it is free. Then claim this quest: Harbor Bank adds a $200 welcome bonus — quick cash while you get a job established. The ATM next to Harbor Bank transfers money onto your card and lets you withdraw cash." },
   { id: "first-job", title: "Apply for your first job", rewardCents: 7500, description: "Apply for any job from the Jobs list or the Job Center job board. Claiming pays a $75 signing bonus." },
   { id: "cook-a-meal", title: "Buy groceries and cook a meal", rewardCents: 4000, description: "Buy food at Fresh and Go — grocery store, bring it home, and cook a meal from your groceries in your kitchen. Claiming pays $40." },
@@ -3383,7 +3350,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
   );
 }
 
-function LifePanel({ player, wardrobe, childList, petList, learnedFacts, discoveredRecipes, say, invalidate }: { player: Player; wardrobe: State["wardrobe"]; childList: Child[]; petList: Pet[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; say: (text: string) => void; invalidate: () => void }) {
+function LifePanel({ player, wardrobe, childList, petList, learnedFacts, discoveredRecipes, say, invalidate, onOpenPeople, onOpenPhone }: { player: Player; wardrobe: State["wardrobe"]; childList: Child[]; petList: Pet[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; say: (text: string) => void; invalidate: () => void; onOpenPeople: () => void; onOpenPhone: () => void }) {
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const [apartmentsOpen, setApartmentsOpen] = useState(false);
   const [childName, setChildName] = useState("");
@@ -3394,20 +3361,6 @@ function LifePanel({ player, wardrobe, childList, petList, learnedFacts, discove
   const [petKind, setPetKind] = useState<"cat" | "dog" | "bird" | "fish" | "turtle" | "bunny">("cat");
   const [petName, setPetName] = useState("");
   const [roommateNameInput, setRoommateNameInput] = useState("");
-  const [voiceChat, setVoiceChat] = useState<{ micOn: boolean; audience: "everyone" | "friends" }>(() => {
-    try {
-      const raw = window.localStorage.getItem("frost-springs-voice-chat");
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<{ micOn: boolean; audience: "everyone" | "friends" }>;
-        return { micOn: parsed.micOn === true, audience: parsed.audience === "friends" ? "friends" : "everyone" };
-      }
-    } catch { /* start fresh */ }
-    return { micOn: false, audience: "everyone" };
-  });
-  const saveVoiceChat = (next: { micOn: boolean; audience: "everyone" | "friends" }) => {
-    setVoiceChat(next);
-    try { window.localStorage.setItem("frost-springs-voice-chat", JSON.stringify(next)); } catch { /* settings just won't persist */ }
-  };
   const clean = useMutation({
     mutationFn: async (area: "floors" | "shower" | "bathroom") => await api.cleanHome({ area }),
     onSuccess: async (result) => { await playActivitySound(result.sound, player.shoeSound); await delay(ANNOUNCE_GAP_MS); say(result.narration); },
@@ -3670,47 +3623,38 @@ function LifePanel({ player, wardrobe, childList, petList, learnedFacts, discove
       </div>
 
       <div className="mt-8">
-        <h3 className="font-display text-xl font-semibold">Voice chat</h3>
-        <p className="mt-1 text-base text-[var(--dim)]">Talk to people in the game with your voice. Your mic and audience settings are saved on this phone.</p>
-        <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-lg">
-          <input
-            type="checkbox"
-            className="h-6 w-6"
-            checked={voiceChat.micOn}
-            onChange={(e) => {
-              const next = { ...voiceChat, micOn: e.target.checked };
-              saveVoiceChat(next);
-              say(e.target.checked ? `Microphone on. You can talk now — you're set to talk to ${next.audience === "everyone" ? "everyone" : "friends only"}.` : "Microphone off. No one can hear you until you turn it back on.");
+        <h3 className="font-display text-xl font-semibold">Friends, Phone, and voice chat</h3>
+        <p className="mt-1 text-base text-[var(--dim)]">
+          Everyone gets a Marina Coast 18 Pro phone automatically. Tap Friends at the top of the
+          screen and every player pops up with their username and an Add button next to it — Add
+          sends them a chime and a friend request popup to accept or decline. Tap Phone at the top
+          for texts and calls. Voice chat: turn your microphone on and pick Everyone or Friends
+          only — when another player has their mic on, you hear each other's real voices.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenPeople();
+            say("Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline.");
+          }}
+          aria-label="Open Friends — every player, with Add buttons"
+          className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]"
+        >
+          <span className="block text-lg font-semibold">Open Friends — every player, Add buttons</span>
+          <span className="block text-sm opacity-90">Add sends a chime and a friend request popup they can accept or decline</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onOpenPhone();
+              say("Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat.");
             }}
-          />
-          Microphone on
-        </label>
-        <fieldset className="mt-2">
-          <legend className="text-lg font-medium">Who can hear me?</legend>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            {(
-              [
-                ["everyone", "Everyone"],
-                ["friends", "Friends only"],
-              ] as const
-            ).map(([value, label]) => (
-              <label key={value} className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-center text-lg has-checked:border-[var(--accent)] has-checked:bg-[var(--accent-soft)]">
-                <input
-                  type="radio"
-                  name="voice-audience"
-                  className="sr-only"
-                  value={value}
-                  checked={voiceChat.audience === value}
-                  onChange={() => {
-                    saveVoiceChat({ ...voiceChat, audience: value });
-                    say(value === "everyone" ? "Voice chat set to Everyone — anyone nearby in the game can hear you when your mic is on." : "Voice chat set to Friends only — only your friends who are online can hear you.");
-                  }}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+            aria-label="Open Phone — texts and calls"
+            className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-left"
+          >
+            <span className="block text-lg font-semibold">Open Phone — texts and calls</span>
+            <span className="block text-sm opacity-90">Your Marina Coast 18 Pro, given to you automatically</span>
+        </button>
       </div>
     </section>
   );
@@ -4285,13 +4229,11 @@ function StorePanel(props: {
             onClick={async () => {
               const v = askMirror(tryOnPieces, player.season, "store");
               setVerdict(v);
-              // The mirror speaks in Selena's chosen elegant princess
-              // voice recording — and the announcement waits until that
-              // voice has finished, so VoiceOver never talks over it.
-              // The same words are announced as text too.
-              await playMirrorVoice();
+              // A short chime, then the announcement — the mirror
+              // only ever names the pieces being tried on here.
+              await playChime();
               await delay(ANNOUNCE_GAP_MS);
-              say(`The talking mirror, in its elegant princess voice, says: ${v.headline} ${v.detail}`);
+              say(`The talking mirror looks at exactly what you are trying on and says: ${v.headline} ${v.detail}`);
             }}
             className="mt-4 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)] disabled:opacity-50"
           >
@@ -7296,11 +7238,11 @@ function HarborBankPanel({ player, say, invalidate }: { player: Player; say: (te
       <form className="mt-5" onSubmit={(event) => {
         event.preventDefault();
         const n = Number(loanHouse);
-        if (!Number.isInteger(n) || n < 1 || n > 20) { setLoanError("Type a house number from 1 to 20 for the house loan."); return; }
+        if (!Number.isInteger(n) || n < 1 || n > 40) { setLoanError("Type a house number from 1 to 40 for the house loan."); return; }
         setLoanError("");
         houseLoan.mutate(n);
       }}>
-        <label htmlFor="harbor-loan-house" className="text-lg font-medium">House loan — type a Marina Bay house number, 1 to 20</label>
+        <label htmlFor="harbor-loan-house" className="text-lg font-medium">House loan — type a Marina Bay house number, 1 to 40</label>
         <p className="mt-1 text-base text-[var(--dim)]">Houses cost around $30,000. A Harbor Bank house loan is 10% down and the bank loans the rest. You can buy as many houses as you can afford or get loans for.</p>
         <div className="mt-2 flex gap-2">
           <input {...FIELDS.buyHouse.houseNumber} id="harbor-loan-house" inputMode="numeric" value={loanHouse} onChange={(event) => setLoanHouse(event.target.value)}
@@ -7392,6 +7334,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
   const [visitError, setVisitError] = useState("");
   const [sendNumber, setSendNumber] = useState("");
   const [sendError, setSendError] = useState("");
+  const [bedroomFilter, setBedroomFilter] = useState(0);
   const visit = useMutation({
     mutationFn: async (houseNumber: number) => await api.visitHouse({ houseNumber }),
     onSuccess: (result) => say(result.narration),
@@ -7405,7 +7348,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
     onSettled: invalidate,
   });
   const redecorate = useMutation({
-    mutationFn: async (args: { wallColor?: string; flooring?: string }) => await api.redecorateHouse(args),
+    mutationFn: async (args: { wallColor?: string; flooring?: string; tearOffFlooring?: boolean; hasPorch?: boolean; hasAquarium?: boolean }) => await api.redecorateHouse(args),
     onSuccess: (result) => say(result.narration),
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -7416,34 +7359,44 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });
-  const houses = Array.from({ length: 20 }, (_, i) => {
+  // Forty houses, fair mix (mirrors the server's houseFor): ten each
+  // of 1, 2, 3, and 4 bedrooms; porch/aquarium in every mix — both,
+  // porch only, aquarium only, neither. A house you own shows your
+  // customized porch/aquarium instead of the catalog mix.
+  const houses = Array.from({ length: 40 }, (_, i) => {
     const number = i + 1;
-    const bedrooms = number === 19 ? 4 : number === 20 ? 3 : ((number - 1) % 4) + 1;
-    const hasAquarium = number % 2 === 1;
-    const priceCents = 2600000 + bedrooms * 100000 + (hasAquarium ? 150000 : 0);
-    return { number, bedrooms, hasAquarium, priceCents };
+    const bedrooms = number <= 10 ? 1 : number <= 18 || number === 22 || number === 23 ? 2 : number >= 24 && number <= 33 ? 3 : 4;
+    const mix = (number + 1) % 4;
+    const catalogPorch = mix === 0 || mix === 1;
+    const catalogAquarium = mix === 0 || mix === 2;
+    const owned = ownedHouses.find((h) => h.houseNumber === number);
+    const hasPorch = owned ? owned.hasPorch : catalogPorch;
+    const hasAquarium = owned ? owned.hasAquarium : catalogAquarium;
+    const priceCents = 2200000 + bedrooms * 250000 + (catalogAquarium ? 150000 : 0) + (catalogPorch ? 100000 : 0);
+    return { number, bedrooms, hasAquarium, hasPorch, priceCents };
   });
+  const shownHouses = bedroomFilter === 0 ? houses : houses.filter((h) => h.bedrooms === bedroomFilter);
   const baskets = wardrobe.filter((w) => w.name.toLowerCase().includes("basket"));
   const parseHouse = (value: string) => {
     const n = Number(value);
-    return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+    return Number.isInteger(n) && n >= 1 && n <= 40 ? n : null;
   };
   return (
     <div className="mt-5">
       <p className="text-base leading-relaxed">
         {player.homeKind === "house"
-          ? `Your home is House ${player.houseNumber} in Marina Bay — ${player.name} next to the number, waves audible all the time.`
+          ? `Your home is House ${player.houseNumber} in Marina Bay, waves audible all the time.`
           : "Your starter apartment is home for now. A Marina Bay beach house is the goal to work toward."}
         {" "}Your cash: {money(player.moneyCents)}.
         {ownedHouses.length > 0 ? ` Houses you own: ${ownedHouses.map((h) => `House ${h.houseNumber}`).join(", ")}.` : " You don't own a house yet."}
         {player.loanBalanceCents > 0 ? ` Harbor Bank house loan owed: ${money(player.loanBalanceCents)}.` : ""}
-        {" "}Houses cost around $30,000. Buy as many as you can afford, or buy with a Harbor Bank house loan — 10% down, the bank loans the rest.
+        {" "}Forty houses: ten 1-bedroom, ten 2-bedroom, ten 3-bedroom, and ten 4-bedroom, with wraparound porches and massive outside aquariums in every mix — both, porch only, aquarium only, or neither. Buy as many as you can afford, or buy with a Harbor Bank house loan — 10% down, the bank loans the rest. Everybody starts in a basic one-bedroom apartment; houses are bought later, and owners can customize a bought house however they like.
       </p>
       <form className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4"
         onSubmit={(event) => {
           event.preventDefault();
           const n = parseHouse(visitNumber);
-          if (!n) { setVisitError("Type a house number from 1 to 20."); return; }
+          if (!n) { setVisitError("Type a house number from 1 to 40."); return; }
           setVisitError("");
           visit.mutate(n);
         }}>
@@ -7461,8 +7414,8 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
 
       {player.homeKind === "house" && (
         <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-          <h4 className="font-display text-xl font-semibold">Make House {player.houseNumber} yours</h4>
-          <p className="mt-1 text-base">Walls are {player.houseWallColor}, floors are {player.houseFlooring}. Repaint, replace flooring, replace anything.</p>
+          <h4 className="font-display text-xl font-semibold">Customize House {player.houseNumber} however you like</h4>
+          <p className="mt-1 text-base">Walls are {player.houseWallColor}, floors are {player.houseFlooring}. {player.houseHasPorch ? "It has a wraparound porch." : "No wraparound porch."} {player.houseHasAquarium ? "It has a massive outside aquarium." : "No massive outside aquarium."} Tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium — anything. It is your home.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {["soft sandy cream", "sea-glass blue", "coral pink", "palm green", "lavender gray", "warm white"].map((color) => (
               <button key={color} type="button" disabled={redecorate.isPending}
@@ -7472,14 +7425,32 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
                 Repaint {color}
               </button>
             ))}
-            {["warm pale wood", "white marble tile", "sandy stone tile", "dark walnut wood", "sea-glass mosaic tile"].map((flooring) => (
+            <button type="button" disabled={redecorate.isPending}
+              onClick={() => redecorate.mutate({ tearOffFlooring: true })}
+              aria-label="Tear off my house flooring"
+              className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
+              Tear off the flooring
+            </button>
+            {["warm pale wood", "white marble tile", "sandy stone tile", "dark walnut wood", "sea-glass mosaic tile", "soft beach-sand carpet", "polished concrete"].map((flooring) => (
               <button key={flooring} type="button" disabled={redecorate.isPending}
                 onClick={() => redecorate.mutate({ flooring })}
                 aria-label={`Replace my house flooring with ${flooring}`}
                 className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium capitalize">
-                Flooring: {flooring}
+                New flooring: {flooring}
               </button>
             ))}
+            <button type="button" disabled={redecorate.isPending}
+              onClick={() => redecorate.mutate({ hasPorch: !player.houseHasPorch })}
+              aria-label={player.houseHasPorch ? "Take off my wraparound porch" : "Add a wraparound porch to my house"}
+              className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
+              {player.houseHasPorch ? "Take off the wraparound porch" : "Add a wraparound porch"}
+            </button>
+            <button type="button" disabled={redecorate.isPending}
+              onClick={() => redecorate.mutate({ hasAquarium: !player.houseHasAquarium })}
+              aria-label={player.houseHasAquarium ? "Take out my massive outside aquarium" : "Add a massive outside aquarium to my house"}
+              className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
+              {player.houseHasAquarium ? "Take out the massive outside aquarium" : "Add a massive outside aquarium"}
+            </button>
           </div>
         </div>
       )}
@@ -7513,7 +7484,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
                     <button type="button" disabled={sendBasket.isPending}
                       onClick={() => {
                         const n = parseHouse(sendNumber);
-                        if (!n) { setSendError("Type your friend's house number, 1 to 20, first."); return; }
+                        if (!n) { setSendError("Type your friend's house number, 1 to 40, first."); return; }
                         setSendError("");
                         sendBasket.mutate({ itemId: basket.id, houseNumber: n });
                       }}
@@ -7529,19 +7500,29 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
         )}
       </div>
 
-      <h4 className="mt-6 font-display text-xl font-semibold">House 1 to House 20</h4>
+      <h4 className="mt-6 font-display text-xl font-semibold">House 1 to House 40 — ten of each size</h4>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Show houses by bedrooms">
+        {([[0, "All 40 houses"], [1, "1-bedroom (10)"], [2, "2-bedroom (10)"], [3, "3-bedroom (10)"], [4, "4-bedroom (10)"]] as const).map(([value, label]) => (
+          <button key={value} type="button" aria-pressed={bedroomFilter === value}
+            onClick={() => { setBedroomFilter(value); say(value === 0 ? "Showing all 40 Marina Bay houses: ten 1-bedroom, ten 2-bedroom, ten 3-bedroom, and ten 4-bedroom." : `Showing the ten ${value}-bedroom Marina Bay houses.`); }}
+            aria-label={`Show ${label}`}
+            className={`min-h-11 rounded-lg border px-3 py-2 text-base font-medium ${bedroomFilter === value ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)]"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       <ul className="mt-3 space-y-3">
-        {houses.map((house) => {
+        {shownHouses.map((house) => {
           const yours = ownedHouses.some((h) => h.houseNumber === house.number)
             || (player.homeKind === "house" && player.houseNumber === house.number);
           const livingHere = player.homeKind === "house" && player.houseNumber === house.number;
           return (
             <li key={house.number} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
               <p className="text-lg font-medium">
-                House {house.number}{livingHere ? ` — ${player.name} lives here` : yours ? " — one of your houses" : ""} — {money(house.priceCents)}
+                House {house.number}{livingHere ? " — you live here" : yours ? " — one of your houses" : ""} — {money(house.priceCents)}
                 <span className="block text-sm font-normal text-[var(--dim)]">
-                  {house.bedrooms} bedroom{house.bedrooms === 1 ? "" : "s"}, {house.bedrooms} bathroom{house.bedrooms === 1 ? "" : "s"}, big kitchen, walk-in closets, washer and dryer, wraparound porch, waves all the time.
-                  {house.hasAquarium ? " Massive outside aquarium with Care for all." : " No massive outside aquarium."}
+                  {house.bedrooms} bedroom{house.bedrooms === 1 ? "" : "s"}, {house.bedrooms} bathroom{house.bedrooms === 1 ? "" : "s"}, big kitchen, walk-in closets, washer and dryer, waves all the time.
+                  {house.hasPorch && house.hasAquarium ? " Wraparound porch and massive outside aquarium with Care for all." : house.hasPorch ? " Wraparound porch, no massive outside aquarium." : house.hasAquarium ? " No wraparound porch, massive outside aquarium with Care for all." : " No wraparound porch, no massive outside aquarium."}
                 </span>
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -8494,7 +8475,7 @@ function WardrobePanel({
       // only the outfit you are actually wearing now.
       const v = askMirror(wornPieces(result.outfit), player.season, "home");
       const detail = v.detail;
-      await playMirrorVoice();
+      await playChime();
       await delay(ANNOUNCE_GAP_MS);
       say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ")} — and says: ${v.headline} ${detail}`);
     },
@@ -8503,7 +8484,21 @@ function WardrobePanel({
   });
   const equip = useMutation({
     mutationFn: async (id: number) => await api.equipItem({ id }),
-    onSuccess: (result) => say(result.narration),
+    onSuccess: async (result) => {
+      if (!result.isClothing) {
+        say(result.narration);
+        return;
+      }
+      // Equipping clothing puts it on (one outfit everywhere), so
+      // the mirror judges exactly what was just equipped — the same
+      // outfit VoiceOver reads in the closet list.
+      await playShortStep(result.shoeSound);
+      await delay(ANNOUNCE_GAP_MS);
+      const v = askMirror(wornPieces(result.outfit), player.season, "home");
+      await playChime();
+      await delay(ANNOUNCE_GAP_MS);
+      say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ") || "nothing yet"} — and says: ${v.headline} ${v.detail}`);
+    },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });

@@ -1,0 +1,655 @@
+// Marina Coast phone system (Selena, 2026-12-28).
+//
+// Root cause of "she can't hear me even though she has it on Everyone
+// and her microphone on, neither can I": voice chat used to be only
+// two settings saved on the phone — no microphone was ever opened and
+// no voice ever traveled between players. This module is the real
+// thing: every device gets a phone profile (username, presence, mic,
+// Everyone/Friends only), a People list with Add friend requests that
+// pop up on the other player's screen to accept or decline, text
+// messages, phone calls, and WebRTC signaling so voice chat and
+// calls carry actual voices between the two phones.
+//
+// Identity: the shared tester link has no per-person login, so each
+// device keeps a secret id in its own storage. The server maps that
+// secret to a public profile id; only the public id and username are
+// ever shown to other players, never the secret.
+
+import { defineAction, z, type Ctx } from "./sdk-shim";
+import { and, asc, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
+import * as schema from "./schema";
+
+// Standalone hosting: the creator username comes from the host's
+// CREATOR_USERNAME env (live value: Phoenix, already registered).
+// Only that account's phone profile shows the Creator badge; the
+// server in index.ts binds every phone profile to its signed-in
+// account, so nobody else can take the creator username.
+const CREATOR_USERNAME = (process.env.CREATOR_USERNAME ?? "Phoenix").trim().toLowerCase();
+const isCreatorName = (usernameLower: string | undefined) =>
+  CREATOR_USERNAME !== "" && usernameLower === CREATOR_USERNAME;
+
+const ONLINE_MS = 45_000;
+const RING_MS = 60_000;
+const SIGNAL_KEEP_MS = 120_000;
+
+type Profile = typeof schema.phoneProfiles.$inferSelect;
+
+const deviceSecret = z.string().trim().min(16).max(128);
+const publicId = z.string().trim().min(8).max(128);
+
+async function profileForSecret(ctx: Ctx, secret: string): Promise<Profile | null> {
+  const db = ctx.db<typeof schema>();
+  const [row] = await db
+    .select()
+    .from(schema.phoneProfiles)
+    .where(eq(schema.phoneProfiles.deviceSecret, secret))
+    .limit(1);
+  return row ?? null;
+}
+
+async function requireProfile(ctx: Ctx, secret: string): Promise<Profile> {
+  const profile = await profileForSecret(ctx, secret);
+  if (!profile) throw new Error("Your phone is still setting up — give it a second and try again.");
+  return profile;
+}
+
+async function uniqueUsername(ctx: Ctx, wanted: string, exceptPublicId?: string): Promise<string> {
+  const db = ctx.db<typeof schema>();
+  const base = wanted.trim().slice(0, 40) || "Player";
+  for (let n = 1; n < 1000; n += 1) {
+    const candidate = n === 1 ? base : `${base} ${n}`;
+    const [taken] = await db
+      .select()
+      .from(schema.phoneProfiles)
+      .where(eq(schema.phoneProfiles.usernameLower, candidate.toLowerCase()))
+      .limit(1);
+    if (!taken || taken.publicId === exceptPublicId) return candidate;
+  }
+  return `${base} ${Date.now() % 100000}`;
+}
+
+async function usernameTakenByOther(ctx: Ctx, wanted: string, exceptPublicId: string): Promise<boolean> {
+  const db = ctx.db<typeof schema>();
+  const [taken] = await db
+    .select()
+    .from(schema.phoneProfiles)
+    .where(eq(schema.phoneProfiles.usernameLower, wanted.trim().toLowerCase()))
+    .limit(1);
+  return Boolean(taken && taken.publicId !== exceptPublicId);
+}
+
+const pairOf = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a]);
+
+async function areFriends(ctx: Ctx, a: string, b: string): Promise<boolean> {
+  const db = ctx.db<typeof schema>();
+  const [x, y] = pairOf(a, b);
+  const [row] = await db
+    .select()
+    .from(schema.friendships)
+    .where(and(eq(schema.friendships.aPublicId, x), eq(schema.friendships.bPublicId, y)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/** Ringing calls nobody answered become missed; old signals age out. */
+async function tidyPhone(ctx: Ctx) {
+  const db = ctx.db<typeof schema>();
+  const now = Date.now();
+  const ringing = await db
+    .select()
+    .from(schema.phoneCalls)
+    .where(eq(schema.phoneCalls.status, "ringing"));
+  for (const call of ringing) {
+    if (now - call.createdAt.getTime() > RING_MS) {
+      await db
+        .update(schema.phoneCalls)
+        .set({ status: "missed", endedAt: new Date() })
+        .where(eq(schema.phoneCalls.id, call.id));
+    }
+  }
+  await db
+    .delete(schema.callSignals)
+    .where(lt(schema.callSignals.createdAt, new Date(now - SIGNAL_KEEP_MS)));
+}
+
+const personShape = z.object({
+  id: z.string(),
+  username: z.string(),
+  isCreator: z.boolean(),
+  online: z.boolean(),
+  micOn: z.boolean(),
+  audience: z.enum(["everyone", "friends"]),
+  relation: z.enum(["friend", "requested", "incoming", "none"]),
+  unread: z.number(),
+});
+
+export const phoneActions = {
+  phoneRegister: defineAction({
+    description:
+      "Sets up this device's Marina Coast 18 Pro phone profile (everyone gets one automatically) or changes its username. The username shows in the Friends tab; the registered creator username Phoenix shows a Creator badge and cannot be taken by anyone else.",
+    request: z.object({
+      deviceSecret,
+      username: z.string().trim().min(1).max(40).optional(),
+      suggestedUsername: z.string().trim().max(40).optional(),
+    }),
+    response: z.object({
+      id: z.string(),
+      username: z.string(),
+      narration: z.string(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const existing = await profileForSecret(ctx, args.deviceSecret);
+      if (!existing) {
+        // The creator username Phoenix is locked to its registered
+        // owner: automatic setup never assigns it (every device on
+        // the shared save would otherwise claim it), and once it is
+        // registered the unique-username rule keeps everyone else
+        // from taking it. Only typing it explicitly claims it, and
+        // only while it is still free.
+        const suggested = isCreatorName(args.suggestedUsername?.trim().toLowerCase())
+          ? "Player"
+          : args.suggestedUsername;
+        const wanted = args.username ?? suggested ?? "Player";
+        const username = await uniqueUsername(ctx, wanted);
+        const id = crypto.randomUUID();
+        await db.insert(schema.phoneProfiles).values({
+          publicId: id,
+          deviceSecret: args.deviceSecret,
+          username,
+          usernameLower: username.toLowerCase(),
+          lastSeenAt: new Date(),
+        });
+        ctx.invalidateQueries();
+        return {
+          id,
+          username,
+          narration: `Your Marina Coast 18 Pro phone is ready, ${username}. Everyone gets one automatically. Open the Friends tab to see every player and add friends, and the Phone tab to text and call them.`,
+        };
+      }
+      await db
+        .update(schema.phoneProfiles)
+        .set({ lastSeenAt: new Date() })
+        .where(eq(schema.phoneProfiles.publicId, existing.publicId));
+      if (args.username && args.username !== existing.username) {
+        if (await usernameTakenByOther(ctx, args.username, existing.publicId)) {
+          throw new Error(`The username ${args.username} is already taken by another player — pick a different one.`);
+        }
+        await db
+          .update(schema.phoneProfiles)
+          .set({ username: args.username, usernameLower: args.username.toLowerCase() })
+          .where(eq(schema.phoneProfiles.publicId, existing.publicId));
+        ctx.invalidateQueries();
+        return {
+          id: existing.publicId,
+          username: args.username,
+          narration: `Done — your username is now ${args.username}. That is what other players see in the Friends tab, next to the Add button.`,
+        };
+      }
+      return { id: existing.publicId, username: existing.username, narration: `Your phone is ready, ${existing.username}.` };
+    },
+  }),
+
+  phoneSync: defineAction({
+    description:
+      "Keeps this player's phone presence current (online, mic, Everyone/Friends only) and returns the Friends list of every player, friend-request popups, incoming/active calls, unread texts, and voice signals waiting for this phone.",
+    request: z.object({
+      deviceSecret,
+      micOn: z.boolean(),
+      audience: z.enum(["everyone", "friends"]),
+      sinceSignalId: z.number().int().min(0),
+    }),
+    response: z.object({
+      me: z.object({ id: z.string(), username: z.string(), isCreator: z.boolean() }),
+      people: z.array(personShape),
+      incomingRequests: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), fromIsCreator: z.boolean() })),
+      incomingCall: z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string() }).nullable(),
+      activeCall: z
+        .object({
+          id: z.number(),
+          withId: z.string(),
+          withUsername: z.string(),
+          status: z.enum(["ringing", "accepted"]),
+          iAmCaller: z.boolean(),
+        })
+        .nullable(),
+      unreadTexts: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), body: z.string() })),
+      publicChat: z.array(z.object({
+        id: z.number(), username: z.string(), isCreator: z.boolean(),
+        body: z.string(), mine: z.boolean(), at: z.number(),
+      })),
+      signals: z.array(
+        z.object({
+          id: z.number(),
+          room: z.string(),
+          fromId: z.string(),
+          kind: z.enum(["offer", "answer", "ice"]),
+          payload: z.string(),
+        }),
+      ),
+      latestSignalId: z.number(),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      await tidyPhone(ctx);
+      await db
+        .update(schema.phoneProfiles)
+        .set({ lastSeenAt: new Date(), micOn: args.micOn ? 1 : 0, audience: args.audience })
+        .where(eq(schema.phoneProfiles.publicId, me.publicId));
+
+      const profiles = await db
+        .select()
+        .from(schema.phoneProfiles)
+        .orderBy(desc(schema.phoneProfiles.lastSeenAt))
+        .limit(500);
+      const byId = new Map(profiles.map((p) => [p.publicId, p]));
+      const friendRows = await db
+        .select()
+        .from(schema.friendships)
+        .where(or(eq(schema.friendships.aPublicId, me.publicId), eq(schema.friendships.bPublicId, me.publicId)));
+      const friendIds = new Set(
+        friendRows.map((f) => (f.aPublicId === me.publicId ? f.bPublicId : f.aPublicId)),
+      );
+      const pending = await db
+        .select()
+        .from(schema.friendRequests)
+        .where(
+          and(
+            eq(schema.friendRequests.status, "pending"),
+            or(eq(schema.friendRequests.fromPublicId, me.publicId), eq(schema.friendRequests.toPublicId, me.publicId)),
+          ),
+        )
+        .orderBy(asc(schema.friendRequests.id));
+      const requestedIds = new Set(pending.filter((r) => r.fromPublicId === me.publicId).map((r) => r.toPublicId));
+      const incoming = pending.filter((r) => r.toPublicId === me.publicId);
+      const incomingIds = new Set(incoming.map((r) => r.fromPublicId));
+
+      const unread = await db
+        .select()
+        .from(schema.textMessages)
+        .where(and(eq(schema.textMessages.toPublicId, me.publicId), isNull(schema.textMessages.readAt)))
+        .orderBy(asc(schema.textMessages.id))
+        .limit(50);
+      const unreadByFrom = new Map<string, number>();
+      for (const t of unread) unreadByFrom.set(t.fromPublicId, (unreadByFrom.get(t.fromPublicId) ?? 0) + 1);
+
+      const now = Date.now();
+      const people = profiles
+        .filter((p) => p.publicId !== me.publicId)
+        .map((p) => ({
+          id: p.publicId,
+          username: p.username,
+          isCreator: isCreatorName(p.usernameLower),
+          online: now - p.lastSeenAt.getTime() < ONLINE_MS,
+          micOn: p.micOn === 1,
+          audience: p.audience,
+          relation: (friendIds.has(p.publicId)
+            ? "friend"
+            : incomingIds.has(p.publicId)
+              ? "incoming"
+              : requestedIds.has(p.publicId)
+                ? "requested"
+                : "none") as "friend" | "requested" | "incoming" | "none",
+          unread: unreadByFrom.get(p.publicId) ?? 0,
+        }));
+
+      const myCalls = await db
+        .select()
+        .from(schema.phoneCalls)
+        .where(
+          and(
+            or(eq(schema.phoneCalls.callerPublicId, me.publicId), eq(schema.phoneCalls.calleePublicId, me.publicId)),
+            or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")),
+          ),
+        )
+        .orderBy(desc(schema.phoneCalls.id))
+        .limit(5);
+      const current = myCalls[0];
+      let incomingCall: { id: number; fromId: string; fromUsername: string } | null = null;
+      let activeCall: {
+        id: number; withId: string; withUsername: string;
+        status: "ringing" | "accepted"; iAmCaller: boolean;
+      } | null = null;
+      if (current && (current.status === "ringing" || current.status === "accepted")) {
+        const iAmCaller = current.callerPublicId === me.publicId;
+        const otherId = iAmCaller ? current.calleePublicId : current.callerPublicId;
+        const otherName = byId.get(otherId)?.username ?? "another player";
+        if (current.status === "ringing" && !iAmCaller) {
+          incomingCall = { id: current.id, fromId: otherId, fromUsername: otherName };
+        }
+        activeCall = { id: current.id, withId: otherId, withUsername: otherName, status: current.status, iAmCaller };
+      }
+
+      const signalRows = await db
+        .select()
+        .from(schema.callSignals)
+        .where(
+          and(
+            eq(schema.callSignals.toPublicId, me.publicId),
+            gt(schema.callSignals.id, args.sinceSignalId),
+            gt(schema.callSignals.createdAt, new Date(now - SIGNAL_KEEP_MS)),
+          ),
+        )
+        .orderBy(asc(schema.callSignals.id))
+        .limit(80);
+      const latestSignalId = signalRows.length > 0
+        ? signalRows[signalRows.length - 1]!.id
+        : args.sinceSignalId;
+
+      const chatRows = await db
+        .select()
+        .from(schema.publicChatMessages)
+        .orderBy(desc(schema.publicChatMessages.id))
+        .limit(50);
+      const publicChat = chatRows.reverse().map((m) => ({
+        id: m.id,
+        username: m.username,
+        isCreator: isCreatorName(m.username.toLowerCase()),
+        body: m.body,
+        mine: m.fromPublicId === me.publicId,
+        at: m.createdAt.getTime(),
+      }));
+
+      return {
+        me: { id: me.publicId, username: me.username, isCreator: isCreatorName(me.usernameLower) },
+        publicChat,
+        people,
+        incomingRequests: incoming.map((r) => ({
+          id: r.id,
+          fromId: r.fromPublicId,
+          fromUsername: byId.get(r.fromPublicId)?.username ?? "another player",
+          fromIsCreator: isCreatorName(byId.get(r.fromPublicId)?.usernameLower),
+        })),
+        incomingCall,
+        activeCall,
+        unreadTexts: unread.slice(-20).map((t) => ({
+          id: t.id,
+          fromId: t.fromPublicId,
+          fromUsername: byId.get(t.fromPublicId)?.username ?? "another player",
+          body: t.body,
+        })),
+        signals: signalRows.map((s) => ({
+          id: s.id, room: s.room, fromId: s.fromPublicId, kind: s.kind, payload: s.payload,
+        })),
+        latestSignalId,
+      };
+    },
+  }),
+
+  sendFriendRequest: defineAction({
+    description: "Sends a friend request from the Friends tab; a chime and a popup go to that player automatically for them to accept or decline.",
+    request: z.object({ deviceSecret, toId: publicId }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      if (args.toId === me.publicId) throw new Error("That is you — you cannot add yourself.");
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      if (await areFriends(ctx, me.publicId, them.publicId)) {
+        return { narration: `You and ${them.username} are already friends.` };
+      }
+      const pending = await db
+        .select()
+        .from(schema.friendRequests)
+        .where(and(eq(schema.friendRequests.status, "pending"), eq(schema.friendRequests.fromPublicId, me.publicId), eq(schema.friendRequests.toPublicId, them.publicId)))
+        .limit(1);
+      if (pending.length > 0) {
+        return { narration: `Your friend request to ${them.username} is already sent — a chime and a popup went to them, and they can accept or decline it.` };
+      }
+      // If they already asked me, accepting is the friendly answer.
+      const theirs = await db
+        .select()
+        .from(schema.friendRequests)
+        .where(and(eq(schema.friendRequests.status, "pending"), eq(schema.friendRequests.fromPublicId, them.publicId), eq(schema.friendRequests.toPublicId, me.publicId)))
+        .limit(1);
+      if (theirs[0]) {
+        const [a, b] = pairOf(me.publicId, them.publicId);
+        await db.batch([
+          db.update(schema.friendRequests).set({ status: "accepted", respondedAt: new Date() }).where(eq(schema.friendRequests.id, theirs[0].id)),
+          db.insert(schema.friendships).values({ aPublicId: a, bPublicId: b }),
+        ]);
+        ctx.invalidateQueries();
+        return { narration: `${them.username} had already sent you a friend request, so now you are friends. You can text and call each other from your phone.` };
+      }
+      await db.insert(schema.friendRequests).values({ fromPublicId: me.publicId, toPublicId: them.publicId });
+      ctx.invalidateQueries();
+      return {
+        narration: `Friend request sent to ${them.username}. A chime and a popup go to them automatically — ${me.username} has added you — and they can accept or decline it.`,
+      };
+    },
+  }),
+
+  respondFriendRequest: defineAction({
+    description: "Accepts or declines a friend request that popped up on this player's screen.",
+    request: z.object({ deviceSecret, requestId: z.number().int().positive(), accept: z.boolean() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const [req] = await db.select().from(schema.friendRequests).where(eq(schema.friendRequests.id, args.requestId)).limit(1);
+      if (!req || req.toPublicId !== me.publicId || req.status !== "pending") {
+        throw new Error("That friend request is not waiting anymore.");
+      }
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, req.fromPublicId)).limit(1);
+      const name = them?.username ?? "that player";
+      if (!args.accept) {
+        await db.update(schema.friendRequests).set({ status: "declined", respondedAt: new Date() }).where(eq(schema.friendRequests.id, req.id));
+        ctx.invalidateQueries();
+        return { narration: `You declined ${name}'s friend request. No hard feelings — they can ask again another time.` };
+      }
+      const [a, b] = pairOf(me.publicId, req.fromPublicId);
+      const already = await areFriends(ctx, me.publicId, req.fromPublicId);
+      if (already) {
+        await db.update(schema.friendRequests).set({ status: "accepted", respondedAt: new Date() }).where(eq(schema.friendRequests.id, req.id));
+      } else {
+        await db.batch([
+          db.update(schema.friendRequests).set({ status: "accepted", respondedAt: new Date() }).where(eq(schema.friendRequests.id, req.id)),
+          db.insert(schema.friendships).values({ aPublicId: a, bPublicId: b }),
+        ]);
+      }
+      ctx.invalidateQueries();
+      return { narration: `You accepted — you and ${name} are friends now. Text or call ${name} any time from your Phone tab.` };
+    },
+  }),
+
+  sendText: defineAction({
+    description: "Sends a text message from this player's Marina Coast 18 Pro phone to another player.",
+    request: z.object({ deviceSecret, toId: publicId, body: z.string().trim().min(1).max(1000) }),
+    response: z.object({ narration: z.string(), messageId: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      if (args.toId === me.publicId) throw new Error("That is your own number — pick someone else to text.");
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      const [row] = await db
+        .insert(schema.textMessages)
+        .values({ fromPublicId: me.publicId, toPublicId: them.publicId, body: args.body })
+        .returning({ id: schema.textMessages.id });
+      ctx.invalidateQueries();
+      return { narration: `Text sent to ${them.username}: ${args.body}`, messageId: row?.id ?? 0 };
+    },
+  }),
+
+  getTexts: defineAction({
+    description: "Reads the text conversation with one player and marks their texts to you as read.",
+    request: z.object({ deviceSecret, withId: publicId }),
+    response: z.object({
+      withUsername: z.string(),
+      messages: z.array(z.object({ id: z.number(), mine: z.boolean(), body: z.string(), at: z.number() })),
+    }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.withId)).limit(1);
+      const rows = await db
+        .select()
+        .from(schema.textMessages)
+        .where(
+          or(
+            and(eq(schema.textMessages.fromPublicId, me.publicId), eq(schema.textMessages.toPublicId, args.withId)),
+            and(eq(schema.textMessages.fromPublicId, args.withId), eq(schema.textMessages.toPublicId, me.publicId)),
+          ),
+        )
+        .orderBy(asc(schema.textMessages.id))
+        .limit(200);
+      const unreadIds = rows.filter((r) => r.toPublicId === me.publicId && r.readAt === null).map((r) => r.id);
+      for (const id of unreadIds) {
+        await db.update(schema.textMessages).set({ readAt: new Date() }).where(eq(schema.textMessages.id, id));
+      }
+      if (unreadIds.length > 0) ctx.invalidateQueries();
+      return {
+        withUsername: them?.username ?? "another player",
+        messages: rows.map((r) => ({
+          id: r.id, mine: r.fromPublicId === me.publicId, body: r.body, at: r.createdAt.getTime(),
+        })),
+      };
+    },
+  }),
+
+  startCall: defineAction({
+    description: "Calls another player on the in-game phone; their phone rings with Answer and Decline buttons.",
+    request: z.object({ deviceSecret, toId: publicId }),
+    response: z.object({ narration: z.string(), callId: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      await tidyPhone(ctx);
+      if (args.toId === me.publicId) throw new Error("That is your own number — pick someone else to call.");
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      const busy = await db
+        .select()
+        .from(schema.phoneCalls)
+        .where(
+          and(
+            or(
+              eq(schema.phoneCalls.callerPublicId, me.publicId), eq(schema.phoneCalls.calleePublicId, me.publicId),
+              eq(schema.phoneCalls.callerPublicId, them.publicId), eq(schema.phoneCalls.calleePublicId, them.publicId),
+            ),
+            or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")),
+          ),
+        )
+        .limit(1);
+      if (busy.length > 0) throw new Error("One of you is already on a call — finish that call first.");
+      const [row] = await db
+        .insert(schema.phoneCalls)
+        .values({ callerPublicId: me.publicId, calleePublicId: them.publicId })
+        .returning({ id: schema.phoneCalls.id });
+      ctx.invalidateQueries();
+      const online = Date.now() - them.lastSeenAt.getTime() < ONLINE_MS;
+      return {
+        narration: online
+          ? `Calling ${them.username}… their phone is ringing. When they answer, you will hear each other.`
+          : `Calling ${them.username}… they do not look online right now, so it may ring out. They will see the missed call.`,
+        callId: row?.id ?? 0,
+      };
+    },
+  }),
+
+  respondCall: defineAction({
+    description: "Answers or declines an incoming phone call, or ends the current call.",
+    request: z.object({
+      deviceSecret,
+      callId: z.number().int().positive(),
+      action: z.enum(["answer", "decline", "end"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const [call] = await db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, args.callId)).limit(1);
+      if (!call || (call.callerPublicId !== me.publicId && call.calleePublicId !== me.publicId)) {
+        throw new Error("That call is not yours anymore.");
+      }
+      const otherId = call.callerPublicId === me.publicId ? call.calleePublicId : call.callerPublicId;
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, otherId)).limit(1);
+      const name = them?.username ?? "the other player";
+      if (args.action === "answer") {
+        if (call.status !== "ringing" || call.calleePublicId !== me.publicId) {
+          throw new Error("That call is not ringing anymore.");
+        }
+        await db.update(schema.phoneCalls).set({ status: "accepted", answeredAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+        ctx.invalidateQueries();
+        return { narration: `You answered ${name}'s call. Say hello — your microphone is on for this call.` };
+      }
+      if (args.action === "decline") {
+        await db.update(schema.phoneCalls).set({ status: "declined", endedAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+        ctx.invalidateQueries();
+        return { narration: `You declined ${name}'s call.` };
+      }
+      await db.update(schema.phoneCalls).set({ status: "ended", endedAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+      ctx.invalidateQueries();
+      return { narration: `Call with ${name} ended.` };
+    },
+  }),
+
+  postPublicChat: defineAction({
+    description: "Posts a message to Public Chat, where every player is automatically in and can talk constantly. Notifications on/off is each player's own setting on their device.",
+    request: z.object({ deviceSecret, body: z.string().trim().min(1).max(500) }),
+    response: z.object({ narration: z.string(), messageId: z.number() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const [row] = await db
+        .insert(schema.publicChatMessages)
+        .values({ fromPublicId: me.publicId, username: me.username, body: args.body })
+        .returning({ id: schema.publicChatMessages.id });
+      ctx.invalidateQueries();
+      return { narration: `Public Chat, you said: ${args.body}`, messageId: row?.id ?? 0 };
+    },
+  }),
+
+  postSignal: defineAction({
+    description: "Passes one voice-connection signal (offer, answer, or network candidate) to another player's phone so their voices can connect.",
+    request: z.object({
+      deviceSecret,
+      room: z.string().trim().min(1).max(64),
+      toId: publicId,
+      kind: z.enum(["offer", "answer", "ice"]),
+      payload: z.string().min(1).max(20000),
+    }),
+    response: z.object({ ok: z.literal(true) }),
+    async handler(ctx, args): Promise<{ ok: true }> {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      // A voice signal is only ever passed when the connection is
+      // one both players agreed to: an accepted phone call between
+      // exactly these two, or open voice chat where BOTH have their
+      // microphone on and each one's Everyone/Friends only setting
+      // allows the other. Nobody can reach another player's
+      // microphone without that.
+      if (args.room === "voice") {
+        const friends = await areFriends(ctx, me.publicId, them.publicId);
+        const iAllowThem = me.audience === "everyone" || friends;
+        const theyAllowMe = them.audience === "everyone" || friends;
+        if (me.micOn !== 1 || them.micOn !== 1 || !iAllowThem || !theyAllowMe) {
+          throw new Error("Voice chat is not open between you two — both microphones must be on, and Everyone/Friends only must allow each other.");
+        }
+      } else if (args.room.startsWith("call:")) {
+        const callId = Number(args.room.slice("call:".length));
+        const [call] = Number.isInteger(callId)
+          ? await db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, callId)).limit(1)
+          : [];
+        const participants = call
+          && ((call.callerPublicId === me.publicId && call.calleePublicId === them.publicId)
+            || (call.callerPublicId === them.publicId && call.calleePublicId === me.publicId));
+        if (!call || call.status !== "accepted" || !participants) {
+          throw new Error("That call is not an accepted call between you two.");
+        }
+      } else {
+        throw new Error("Unknown voice room.");
+      }
+      await db.insert(schema.callSignals).values({
+        room: args.room, fromPublicId: me.publicId, toPublicId: args.toId,
+        kind: args.kind, payload: args.payload,
+      });
+      ctx.invalidateQueries();
+      return { ok: true };
+    },
+  }),
+};

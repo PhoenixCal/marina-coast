@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS player (
   house_number INTEGER,
   house_bedrooms INTEGER NOT NULL DEFAULT 0,
   house_has_aquarium INTEGER NOT NULL DEFAULT 0,
+  house_has_porch INTEGER NOT NULL DEFAULT 1,
   has_id INTEGER NOT NULL DEFAULT 0,
   has_drivers_license INTEGER NOT NULL DEFAULT 0,
   has_debit_card INTEGER NOT NULL DEFAULT 0,
@@ -168,8 +169,71 @@ CREATE TABLE IF NOT EXISTS gift_basket_sends (
 );
 CREATE TABLE IF NOT EXISTS owned_houses (
   house_number INTEGER PRIMARY KEY, bedrooms INTEGER NOT NULL,
-  has_aquarium INTEGER NOT NULL DEFAULT 0, price_cents INTEGER NOT NULL,
+  has_aquarium INTEGER NOT NULL DEFAULT 0,
+  has_porch INTEGER NOT NULL DEFAULT 1, price_cents INTEGER NOT NULL,
   loan_cents INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
+);
+-- People / phone / texts / calls / voice / Public Chat. In standalone
+-- hosting these tables live in ONE shared database (see index.ts:
+-- withSharedSave), so every player sees every other player, while
+-- each player's own town save stays separate and private.
+CREATE TABLE IF NOT EXISTS phone_profiles (
+  public_id TEXT PRIMARY KEY,
+  device_secret TEXT NOT NULL UNIQUE,
+  username TEXT NOT NULL,
+  username_lower TEXT NOT NULL UNIQUE,
+  mic_on INTEGER NOT NULL DEFAULT 0,
+  audience TEXT NOT NULL DEFAULT 'everyone',
+  last_seen_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS friend_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_public_id TEXT NOT NULL,
+  to_public_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL,
+  responded_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS friendships (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  a_public_id TEXT NOT NULL,
+  b_public_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS friendships_pair ON friendships (a_public_id, b_public_id);
+CREATE TABLE IF NOT EXISTS text_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_public_id TEXT NOT NULL,
+  to_public_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS phone_calls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  caller_public_id TEXT NOT NULL,
+  callee_public_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ringing',
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER,
+  ended_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS call_signals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  room TEXT NOT NULL,
+  from_public_id TEXT NOT NULL,
+  to_public_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS public_chat_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_public_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at INTEGER NOT NULL
 );
 `;
 
@@ -188,6 +252,19 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   }
   // Idempotent: creates tables for a new player, no-op for an existing save.
   sqlite.exec(DDL);
+  // Existing saves (made before a column existed) gain new columns in
+  // place — progress, money, items, and home are never touched. This
+  // mirrors the original drizzle migrations (docs/original-migrations/).
+  const addColumnIfMissing = (table: string, column: string, ddl: string) => {
+    const cols = sqlite
+      .prepare(`PRAGMA table_info(${table})`)
+      .all() as { name: string }[];
+    if (cols.length > 0 && !cols.some((c) => c.name === column)) {
+      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+    }
+  };
+  addColumnIfMissing("player", "house_has_porch", "house_has_porch INTEGER NOT NULL DEFAULT 1");
+  addColumnIfMissing("owned_houses", "has_porch", "has_porch INTEGER NOT NULL DEFAULT 1");
 
   const runOne = (sql: string, params: unknown[], method: string) => {
     const stmt = sqlite.prepare(sql);

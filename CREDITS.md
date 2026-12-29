@@ -1,5 +1,8 @@
 # Marina Coast — credits and licenses
 
+**Marina Coast was created by Selena.** In the game, Phoenix has the
+Creator badge.
+
 These are the same credits shown in-game (View credits at the very bottom).
 Full source notes for every pick are in `docs/SOURCE-NOTES.md`.
 
@@ -91,4 +94,4 @@ that track or buy the license first. Kevin MacLeod tracks are CC BY 4.0
 - Bunny boing: "Boing 2" by magnuswaker (freesound.org), CC0.
 - Achievement tada fanfare: "Tada Fanfare A" by plasterbrain (freesound.org), CC0.
 - Phone sparkle ringtone: "magical sound effect.mp3" by reasanka (freesound.org), CC0, looped four times.
-- The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, talking mirror, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.
+- The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.

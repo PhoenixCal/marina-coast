@@ -1,0 +1,1016 @@
+// People tab + Marina Coast 18 Pro phone + real voice chat
+// (Selena, 2026-12-28).
+//
+// Why nobody could hear anybody before: voice chat was only two
+// settings saved on the phone. No microphone was ever opened and no
+// voice ever traveled between players, so Everyone + mic on still
+// meant silence both ways. Now: turning the mic on really opens the
+// microphone, and players who both have their mic on (Everyone, or
+// Friends only with each other) connect phone-to-phone with WebRTC
+// and hear each other's actual voices. Phone calls work the same
+// way. Texts and friend requests go through the game server.
+//
+// VoiceOver care: this component polls the phone server every few
+// seconds, but it only re-renders ITSELF, and only when something
+// actually changed (a request, a call, a text, someone arriving).
+// The rest of the game tree stays completely still while she is
+// listening and navigating, exactly like before. Popups announce
+// themselves through the game's one live region via say().
+
+import { useEffect, useRef, useState } from "react";
+import { FIELDS } from "./fields";
+import { api, type ApiResponse } from "./api";
+import { playChime, playPhoneRing } from "./sounds";
+
+type Sync = ApiResponse<typeof api, "phoneSync">;
+type Person = Sync["people"][number];
+type TextRow = ApiResponse<typeof api, "getTexts">["messages"][number];
+
+const DEVICE_KEY = "marina-coast-phone-device";
+const VOICE_KEY = "frost-springs-voice-chat";
+const CHAT_NOTIFY_KEY = "marina-coast-public-chat-notifications";
+
+function deviceSecret(): string {
+  try {
+    let secret = window.localStorage.getItem(DEVICE_KEY);
+    if (!secret) {
+      secret = crypto.randomUUID() + crypto.randomUUID();
+      window.localStorage.setItem(DEVICE_KEY, secret);
+    }
+    return secret;
+  } catch {
+    return "device-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+}
+
+function loadVoiceSettings(): { audience: "everyone" | "friends" } {
+  try {
+    const raw = window.localStorage.getItem(VOICE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<{ audience: string }>;
+      return { audience: parsed.audience === "friends" ? "friends" : "everyone" };
+    }
+  } catch { /* start fresh */ }
+  return { audience: "everyone" };
+}
+
+interface Peer {
+  pc: RTCPeerConnection;
+  room: string;
+  peerId: string;
+  username: string;
+  audio: HTMLAudioElement;
+  announced: boolean;
+}
+
+const ICE_SERVERS: RTCIceServer[] = [
+  { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302", "stun:stun.cloudflare.com:3478", "stun:stun.nextcloud.com:443"] },
+];
+
+export function PhoneSystem({
+  say,
+  playerName,
+  activeTab,
+  onOpenTab,
+}: {
+  say: (text: string) => void;
+  playerName: string;
+  activeTab: "people" | "phone" | "chat" | null;
+  onOpenTab: (tab: "people" | "phone" | "chat") => void;
+}) {
+  const sayRef = useRef(say);
+  sayRef.current = say;
+  const secretRef = useRef<string>("");
+  if (!secretRef.current) secretRef.current = deviceSecret();
+
+  const [sync, setSync] = useState<Sync | null>(null);
+  const [micOn, setMicOn] = useState(false);
+  const [audience, setAudience] = useState<"everyone" | "friends">(() => loadVoiceSettings().audience);
+  const [usernameInput, setUsernameInput] = useState("");
+  const [usernameError, setUsernameError] = useState("");
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [thread, setThread] = useState<{ withUsername: string; messages: TextRow[] } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [draftError, setDraftError] = useState("");
+  const [callMuted, setCallMuted] = useState(false);
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [chatNotify, setChatNotify] = useState<boolean>(() => {
+    try { return window.localStorage.getItem(CHAT_NOTIFY_KEY) !== "off"; } catch { return true; }
+  });
+  const chatNotifyRef = useRef(chatNotify);
+  chatNotifyRef.current = chatNotify;
+  const lastChatIdRef = useRef<number | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState("Microphone off. Turn it on to talk with other players.");
+
+  const micOnRef = useRef(false);
+  const audienceRef = useRef(audience);
+  audienceRef.current = audience;
+  const syncRef = useRef<Sync | null>(null);
+  const syncJsonRef = useRef("");
+  const sinceSignalRef = useRef(0);
+  const pollingRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const peersRef = useRef(new Map<string, Peer>());
+  const pendingIceRef = useRef(new Map<string, RTCIceCandidateInit[]>());
+  const audioBoxRef = useRef<HTMLDivElement | null>(null);
+  const announcedRequestsRef = useRef(new Set<number>());
+  const announcedTextsRef = useRef(new Set<number>());
+  const announcedCallRef = useRef<number | null>(null);
+  const prevRelationsRef = useRef(new Map<string, string>());
+  const prevActiveCallRef = useRef<Sync["activeCall"]>(null);
+  const conversationRef = useRef<string | null>(null);
+  conversationRef.current = conversationId;
+
+  const secret = () => secretRef.current;
+
+  // --- microphone ---------------------------------------------------
+  const ensureStream = async (): Promise<MediaStream> => {
+    const existing = streamRef.current;
+    if (existing && existing.getAudioTracks().some((t) => t.readyState === "live")) return existing;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("This browser does not let the game use the microphone.");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false,
+    });
+    streamRef.current = stream;
+    return stream;
+  };
+
+  const setTrackEnabled = (enabled: boolean) => {
+    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = enabled; });
+  };
+
+  // --- WebRTC peers ---------------------------------------------------
+  const postSignal = (room: string, toId: string, kind: "offer" | "answer" | "ice", payload: string) => {
+    void api.postSignal({ deviceSecret: secret(), room, toId, kind, payload }).catch(() => { /* next poll retries the connection */ });
+  };
+
+  const closePeer = (key: string) => {
+    const peer = peersRef.current.get(key);
+    if (!peer) return;
+    peersRef.current.delete(key);
+    pendingIceRef.current.delete(key);
+    try { peer.pc.close(); } catch { /* already closed */ }
+    peer.audio.srcObject = null;
+    peer.audio.remove();
+  };
+
+  const createPeer = async (room: string, peerId: string, username: string, initiator: boolean): Promise<Peer> => {
+    const key = `${room}:${peerId}`;
+    const existing = peersRef.current.get(key);
+    if (existing) return existing;
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    const audio = document.createElement("audio");
+    audio.autoplay = true;
+    audio.setAttribute("playsinline", "true");
+    audioBoxRef.current?.appendChild(audio);
+    const peer: Peer = { pc, room, peerId, username, audio, announced: false };
+    peersRef.current.set(key, peer);
+
+    const stream = streamRef.current;
+    if (stream) {
+      for (const track of stream.getAudioTracks()) pc.addTrack(track, stream);
+    } else {
+      pc.addTransceiver("audio", { direction: "recvonly" });
+    }
+    pc.ontrack = (event) => {
+      const [remote] = event.streams;
+      if (remote) {
+        audio.srcObject = remote;
+        void audio.play().catch(() => { /* a tap anywhere unlocks sound */ });
+      }
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate) postSignal(room, peerId, "ice", JSON.stringify(event.candidate.toJSON()));
+    };
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === "connected" && !peer.announced) {
+        peer.announced = true;
+        if (room === "voice") {
+          setVoiceStatus(`Voice chat connected — you can hear ${username}, and ${username} can hear you.`);
+          sayRef.current(`Voice chat connected. You can hear ${username} now, and ${username} can hear you. Talk away!`);
+        } else {
+          sayRef.current(`Connected — you can hear ${username} on the call now.`);
+        }
+      } else if (pc.connectionState === "disconnected" || pc.connectionState === "closed") {
+        // Drop the stale peer; the next sync reconnects it if both
+        // microphones are still on.
+        closePeer(key);
+      } else if (pc.connectionState === "failed") {
+        if (room === "voice") {
+          setVoiceStatus(`Voice chat could not connect to ${username} just now. Try turning your mic off and back on.`);
+          sayRef.current(`Voice chat could not connect to ${username} just now. Try turning your microphone off and back on, and make sure ${username} has their microphone on too.`);
+        } else {
+          sayRef.current(`The call could not connect the voices just now. Hang up and try calling again.`);
+        }
+        closePeer(key);
+      }
+    };
+    if (initiator) {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      postSignal(room, peerId, "offer", JSON.stringify(pc.localDescription));
+    }
+    return peer;
+  };
+
+  const handleSignal = async (signal: Sync["signals"][number], people: Person[]) => {
+    const key = `${signal.room}:${signal.fromId}`;
+    const username = people.find((p) => p.id === signal.fromId)?.username ?? "another player";
+    try {
+      if (signal.kind === "offer") {
+        // Only answer offers both players agreed to, checked again
+        // here even though the server already validated them: voice
+        // chat needs my mic on, their mic on, and Everyone/Friends
+        // only allowing each other; a call offer needs that exact
+        // call accepted between me and the sender. My microphone
+        // tracks are never attached to anything else.
+        if (signal.room === "voice") {
+          const person = people.find((p) => p.id === signal.fromId);
+          const iAllowThem = audienceRef.current === "everyone" || person?.relation === "friend";
+          const theyAllowMe = person?.audience === "everyone" || person?.relation === "friend";
+          if (!micOnRef.current || !person?.online || !person.micOn || !iAllowThem || !theyAllowMe) return;
+        } else if (signal.room.startsWith("call:")) {
+          const call = syncRef.current?.activeCall;
+          if (!call || call.status !== "accepted" || signal.room !== `call:${call.id}` || signal.fromId !== call.withId) return;
+        } else {
+          return;
+        }
+        if (signal.room === "voice") await ensureStream().catch(() => null);
+        const peer = await createPeer(signal.room, signal.fromId, username, false);
+        await peer.pc.setRemoteDescription(JSON.parse(signal.payload) as RTCSessionDescriptionInit);
+        const queued = pendingIceRef.current.get(key) ?? [];
+        pendingIceRef.current.delete(key);
+        for (const candidate of queued) await peer.pc.addIceCandidate(candidate).catch(() => { /* stale candidate */ });
+        const answer = await peer.pc.createAnswer();
+        await peer.pc.setLocalDescription(answer);
+        postSignal(signal.room, signal.fromId, "answer", JSON.stringify(peer.pc.localDescription));
+      } else if (signal.kind === "answer") {
+        const peer = peersRef.current.get(key);
+        if (!peer) return;
+        await peer.pc.setRemoteDescription(JSON.parse(signal.payload) as RTCSessionDescriptionInit);
+        const queued = pendingIceRef.current.get(key) ?? [];
+        pendingIceRef.current.delete(key);
+        for (const candidate of queued) await peer.pc.addIceCandidate(candidate).catch(() => { /* stale candidate */ });
+      } else {
+        const candidate = JSON.parse(signal.payload) as RTCIceCandidateInit;
+        const peer = peersRef.current.get(key);
+        if (peer && peer.pc.remoteDescription) {
+          await peer.pc.addIceCandidate(candidate).catch(() => { /* stale candidate */ });
+        } else {
+          const queued = pendingIceRef.current.get(key) ?? [];
+          queued.push(candidate);
+          pendingIceRef.current.set(key, queued);
+        }
+      }
+    } catch { /* a stale signal from an old connection; the next sync reconciles */ }
+  };
+
+  // --- reconcile voice peers + call peer with the latest sync -------
+  const reconcile = (data: Sync) => {
+    const me = data.me.id;
+    const desiredVoice = new Map<string, Person>();
+    if (micOnRef.current) {
+      for (const person of data.people) {
+        if (!person.online || !person.micOn) continue;
+        const iAllowThem = audienceRef.current === "everyone" || person.relation === "friend";
+        const theyAllowMe = person.audience === "everyone" || person.relation === "friend";
+        if (iAllowThem && theyAllowMe) desiredVoice.set(person.id, person);
+      }
+    }
+    for (const [key, peer] of [...peersRef.current.entries()]) {
+      if (peer.room === "voice" && !desiredVoice.has(peer.peerId)) closePeer(key);
+    }
+    for (const person of desiredVoice.values()) {
+      const key = `voice:${person.id}`;
+      if (!peersRef.current.has(key) && me < person.id) {
+        void createPeer("voice", person.id, person.username, true).catch(() => { /* retried next sync */ });
+      }
+    }
+    if (micOnRef.current) {
+      const names = [...desiredVoice.values()].map((p) => p.username);
+      setVoiceStatus(
+        names.length > 0
+          ? `Microphone on, set to ${audienceRef.current === "everyone" ? "Everyone" : "Friends only"}. Connecting with ${names.join(", ")} — you will hear each other in a moment.`
+          : `Microphone on, set to ${audienceRef.current === "everyone" ? "Everyone" : "Friends only"}. Nobody else has their microphone on right now — when another player turns theirs on, you will hear each other.`,
+      );
+    }
+
+    // iOS sometimes holds remote audio until a tap; keep asking
+    // every sync so voices start as soon as the browser allows.
+    for (const peer of peersRef.current.values()) {
+      if (peer.audio.srcObject && peer.audio.paused) void peer.audio.play().catch(() => undefined);
+    }
+    const call = data.activeCall;
+    const prevCall = prevActiveCallRef.current;
+    if (call && call.status === "accepted" && call.iAmCaller) {
+      const room = `call:${call.id}`;
+      if (!peersRef.current.has(`${room}:${call.withId}`)) {
+        void ensureStream()
+          .then(() => createPeer(room, call.withId, call.withUsername, true))
+          .catch(() => { /* mic permission handled at call tap */ });
+      }
+    }
+    if (!call && prevCall) {
+      closePeer(`call:${prevCall.id}:${prevCall.withId}`);
+      setCallMuted(false);
+      if (prevCall.status === "ringing" && prevCall.iAmCaller) {
+        sayRef.current(`${prevCall.withUsername} did not answer, or declined the call. You can text them from your phone instead.`);
+      } else if (prevCall.status === "accepted") {
+        sayRef.current(`The call with ${prevCall.withUsername} has ended.`);
+      }
+    }
+    prevActiveCallRef.current = call;
+  };
+
+  const announceChanges = (data: Sync) => {
+    for (const req of data.incomingRequests) {
+      if (!announcedRequestsRef.current.has(req.id)) {
+        announcedRequestsRef.current.add(req.id);
+        // Automatic chime first, then the announcement, so the
+        // request is heard even before VoiceOver reaches the popup.
+        void playChime().catch(() => undefined).then(() => {
+          sayRef.current(
+            `Friend request! ${req.fromUsername}${req.fromIsCreator ? ", with the Creator badge," : ""} has added you. A popup near the top of your screen has Accept and Decline buttons — ${req.fromUsername} wants to be your friend.`,
+          );
+        });
+      }
+    }
+    if (data.incomingCall && announcedCallRef.current !== data.incomingCall.id) {
+      announcedCallRef.current = data.incomingCall.id;
+      void playPhoneRing().catch(() => { /* ringtone is a bonus; the popup still shows */ });
+      sayRef.current(
+        `Incoming call! ${data.incomingCall.fromUsername} is calling your Marina Coast 18 Pro phone. A popup is at the top of your screen — Answer or Decline.`,
+      );
+    }
+    if (!data.incomingCall) announcedCallRef.current = null;
+    for (const text of data.unreadTexts) {
+      if (!announcedTextsRef.current.has(text.id)) {
+        announcedTextsRef.current.add(text.id);
+        if (conversationRef.current === text.fromId) {
+          void loadThread(text.fromId);
+        }
+        sayRef.current(`New text from ${text.fromUsername}: ${text.body}`);
+      }
+    }
+    // Public Chat: everyone is automatically in. New messages from
+    // other players announce themselves only when this player's
+    // public chat notifications are on. The backlog on first load
+    // never announces.
+    const latestChatId = data.publicChat.length > 0 ? data.publicChat[data.publicChat.length - 1]!.id : 0;
+    if (lastChatIdRef.current === null) {
+      lastChatIdRef.current = latestChatId;
+    } else if (latestChatId > lastChatIdRef.current) {
+      const fresh = data.publicChat.filter((m) => m.id > lastChatIdRef.current! && !m.mine);
+      lastChatIdRef.current = latestChatId;
+      if (chatNotifyRef.current) {
+        for (const m of fresh) {
+          sayRef.current(`Public Chat, ${m.username}${m.isCreator ? " · Creator badge" : ""}: ${m.body}`);
+        }
+      }
+    }
+    for (const person of data.people) {
+      const prev = prevRelationsRef.current.get(person.id);
+      if (prev === "requested" && person.relation === "friend") {
+        sayRef.current(`${person.username} accepted your friend request — you are friends now! Text or call ${person.username} from your Phone tab.`);
+      }
+      prevRelationsRef.current.set(person.id, person.relation);
+    }
+  };
+
+  // --- polling (isolated to this component, render only on change) --
+  const poll = async () => {
+    if (pollingRef.current) return;
+    pollingRef.current = true;
+    try {
+      const data = await api.phoneSync({
+        deviceSecret: secret(),
+        micOn: micOnRef.current,
+        audience: audienceRef.current,
+        sinceSignalId: sinceSignalRef.current,
+      });
+      sinceSignalRef.current = Math.max(sinceSignalRef.current, data.latestSignalId);
+      for (const signal of data.signals) {
+        void handleSignal(signal, data.people);
+      }
+      const json = JSON.stringify({ ...data, signals: [], latestSignalId: 0 });
+      if (json !== syncJsonRef.current) {
+        syncJsonRef.current = json;
+        syncRef.current = data;
+        setSync(data);
+        announceChanges(data);
+      } else {
+        syncRef.current = data;
+      }
+      reconcile(data);
+    } catch { /* offline moment; next poll tries again */ } finally {
+      pollingRef.current = false;
+    }
+  };
+  const pollRef = useRef(poll);
+  pollRef.current = poll;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        await api.phoneRegister({ deviceSecret: secret(), suggestedUsername: playerName });
+      } catch { /* sync will surface setup trouble */ }
+      if (!cancelled) void pollRef.current();
+    })();
+    const timer = window.setInterval(() => void pollRef.current(), 3000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // --- actions --------------------------------------------------------
+  const toggleMic = async (on: boolean) => {
+    if (on) {
+      try {
+        await ensureStream();
+      } catch {
+        micOnRef.current = false;
+        setMicOn(false);
+        setVoiceStatus("Microphone blocked. The game could not open your microphone.");
+        sayRef.current(
+          "Your microphone could not be opened — the browser blocked it. Check that microphone permission is allowed for this site, then turn the microphone on again. Until then, nobody can hear you, even on Everyone.",
+        );
+        return;
+      }
+      setTrackEnabled(true);
+      micOnRef.current = true;
+      setMicOn(true);
+      sayRef.current(
+        `Microphone on — really on this time. You are set to talk to ${audienceRef.current === "everyone" ? "everyone" : "friends only"}. When another player also has their microphone on, your phones connect and you hear each other.`,
+      );
+      void pollRef.current();
+    } else {
+      micOnRef.current = false;
+      setMicOn(false);
+      if (!syncRef.current?.activeCall) setTrackEnabled(false);
+      for (const [key, peer] of [...peersRef.current.entries()]) {
+        if (peer.room === "voice") closePeer(key);
+      }
+      setVoiceStatus("Microphone off. Nobody can hear you until you turn it back on.");
+      sayRef.current("Microphone off. No one can hear you until you turn it back on.");
+      void pollRef.current();
+    }
+  };
+
+  const changeAudience = (next: "everyone" | "friends") => {
+    setAudience(next);
+    audienceRef.current = next;
+    try {
+      window.localStorage.setItem(VOICE_KEY, JSON.stringify({ micOn: micOnRef.current, audience: next }));
+    } catch { /* settings just won't persist */ }
+    sayRef.current(
+      next === "everyone"
+        ? "Voice chat set to Everyone — anyone in the game with their microphone on can hear you, and you can hear them."
+        : "Voice chat set to Friends only — only your friends with their microphone on can hear you, and you can hear them.",
+    );
+    void pollRef.current();
+  };
+
+  const saveUsername = async () => {
+    const wanted = usernameInput.trim();
+    if (!wanted) {
+      setUsernameError("Type your new username first.");
+      return;
+    }
+    setUsernameError("");
+    try {
+      const result = await api.phoneRegister({ deviceSecret: secret(), username: wanted });
+      setUsernameInput("");
+      sayRef.current(result.narration);
+      void pollRef.current();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "That username did not save — try another.";
+      setUsernameError(message);
+      sayRef.current(message);
+    }
+  };
+
+  const addFriend = async (person: Person) => {
+    try {
+      const result = await api.sendFriendRequest({ deviceSecret: secret(), toId: person.id });
+      await playChime().catch(() => undefined);
+      sayRef.current(result.narration);
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : "That friend request did not send — try again.");
+    }
+    void pollRef.current();
+  };
+
+  const respondRequest = async (requestId: number, accept: boolean) => {
+    try {
+      const result = await api.respondFriendRequest({ deviceSecret: secret(), requestId, accept });
+      sayRef.current(result.narration);
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : "That did not work — try again.");
+    }
+    void pollRef.current();
+  };
+
+  const loadThread = async (withId: string) => {
+    try {
+      const result = await api.getTexts({ deviceSecret: secret(), withId });
+      if (conversationRef.current === withId) setThread(result);
+    } catch { /* thread stays as it was */ }
+  };
+
+  const openConversation = (person: Person) => {
+    setConversationId(person.id);
+    conversationRef.current = person.id;
+    setThread(null);
+    setDraftError("");
+    onOpenTab("phone");
+    sayRef.current(`Texting ${person.username}. ${person.unread > 0 ? `You have ${person.unread} new text${person.unread === 1 ? "" : "s"} from ${person.username}. ` : ""}The conversation and the message box are in the Phone tab.`);
+    void loadThread(person.id);
+  };
+
+  const sendDraft = async () => {
+    if (!conversationId) return;
+    const body = draft.trim();
+    if (!body) {
+      setDraftError("Type your text first, then tap Send text.");
+      return;
+    }
+    setDraftError("");
+    try {
+      const result = await api.sendText({ deviceSecret: secret(), toId: conversationId, body });
+      setDraft("");
+      sayRef.current(result.narration);
+      await loadThread(conversationId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "That text did not send — try again.";
+      setDraftError(message);
+      sayRef.current(message);
+    }
+    void pollRef.current();
+  };
+
+  const sendPublicChat = async () => {
+    const body = chatDraft.trim();
+    if (!body) {
+      setChatError("Type your Public Chat message first, then tap Send to Public Chat.");
+      return;
+    }
+    setChatError("");
+    try {
+      const result = await api.postPublicChat({ deviceSecret: secret(), body });
+      setChatDraft("");
+      sayRef.current(result.narration);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "That Public Chat message did not send — try again.";
+      setChatError(message);
+      sayRef.current(message);
+    }
+    void pollRef.current();
+  };
+
+  const toggleChatNotify = (on: boolean) => {
+    setChatNotify(on);
+    chatNotifyRef.current = on;
+    try { window.localStorage.setItem(CHAT_NOTIFY_KEY, on ? "on" : "off"); } catch { /* setting just won't persist */ }
+    sayRef.current(on
+      ? "Public chat notifications on. New Public Chat messages from other players will be announced as they arrive."
+      : "Public chat notifications off. Public Chat messages will wait quietly in the Public Chat tab until you open it.");
+  };
+
+  const callPerson = async (person: Person) => {
+    try {
+      await ensureStream();
+      setTrackEnabled(true);
+    } catch {
+      sayRef.current("Your microphone could not be opened, so the call cannot start. Allow microphone permission for this site, then try calling again.");
+      return;
+    }
+    try {
+      const result = await api.startCall({ deviceSecret: secret(), toId: person.id });
+      sayRef.current(result.narration);
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : "That call did not start — try again.");
+    }
+    void pollRef.current();
+  };
+
+  const respondToCall = async (callId: number, action: "answer" | "decline" | "end") => {
+    if (action === "answer") {
+      try {
+        await ensureStream();
+        setTrackEnabled(true);
+      } catch {
+        sayRef.current("Your microphone could not be opened, so you cannot answer with your voice. Allow microphone permission for this site, then answer again.");
+        return;
+      }
+    }
+    try {
+      const result = await api.respondCall({ deviceSecret: secret(), callId, action });
+      sayRef.current(result.narration);
+      if (action !== "answer") {
+        const call = syncRef.current?.activeCall;
+        if (call) closePeer(`call:${call.id}:${call.withId}`);
+        prevActiveCallRef.current = null;
+        if (!micOnRef.current) setTrackEnabled(false);
+      }
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : "That did not work — try again.");
+    }
+    void pollRef.current();
+  };
+
+  // --- rendering --------------------------------------------------------
+  const people = sync?.people ?? [];
+  const incomingRequest = sync?.incomingRequests[0];
+  const incomingCall = sync?.incomingCall;
+  const activeCall = sync?.activeCall;
+  const conversationPerson = people.find((p) => p.id === conversationId);
+
+  const voiceControls = (
+    <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+      <h3 className="font-display text-xl font-semibold">Voice chat — talk with your real voice</h3>
+      <p className="mt-1 text-base text-[var(--dim)]">
+        Turn your microphone on and pick Everyone or Friends only. When another player also has their
+        microphone on, your phones connect and you hear each other for real.
+      </p>
+      <label className="mt-3 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-xl font-semibold">
+        <input
+          type="checkbox"
+          className="h-7 w-7 shrink-0"
+          checked={micOn}
+          aria-label="Microphone on — talk with your real voice"
+          onChange={(e) => void toggleMic(e.target.checked)}
+        />
+        Microphone {micOn ? "on — players can hear you" : "off — tap to turn it on and talk"}
+      </label>
+      <fieldset className="mt-2">
+        <legend className="text-lg font-medium">Who can hear me?</legend>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          {(
+            [
+              ["everyone", "Everyone"],
+              ["friends", "Friends only"],
+            ] as const
+          ).map(([value, label]) => (
+            <label
+              key={value}
+              className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-center text-lg has-checked:border-[var(--accent)] has-checked:bg-[var(--accent-soft)]"
+            >
+              <input
+                type="radio"
+                name="voice-audience-phone"
+                className="sr-only"
+                value={value}
+                checked={audience === value}
+                onChange={() => changeAudience(value)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <p className="mt-3 text-base">{voiceStatus}</p>
+    </div>
+  );
+
+  const personButtons = (person: Person) => (
+    <div className="mt-2 flex flex-wrap gap-2">
+      {person.relation === "none" && (
+        <button
+          type="button"
+          onClick={() => void addFriend(person)}
+          aria-label={`Add ${person.username}${person.isCreator ? ", Creator badge," : ""} as a friend — sends them a chime and a friend request popup`}
+          className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--on-accent)]"
+        >
+          Add
+        </button>
+      )}
+      {person.relation === "requested" && (
+        <button
+          type="button"
+          onClick={() => sayRef.current(`Your friend request to ${person.username} is sent. It pops up on their screen, and they can accept or decline it.`)}
+          aria-label={`Friend request to ${person.username} already sent`}
+          className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium"
+        >
+          Request sent
+        </button>
+      )}
+      {person.relation === "incoming" && (
+        <span className="px-1 py-2 text-base font-medium">{person.username} wants to be your friend — use the popup at the top of the screen.</span>
+      )}
+      <button
+        type="button"
+        onClick={() => openConversation(person)}
+        aria-label={`Text ${person.username}${person.unread > 0 ? `, ${person.unread} new texts` : ""}`}
+        className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium"
+      >
+        Text{person.unread > 0 ? ` (${person.unread} new)` : ""}
+      </button>
+      <button
+        type="button"
+        onClick={() => void callPerson(person)}
+        aria-label={`Call ${person.username} on your phone`}
+        className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium"
+      >
+        Call
+      </button>
+    </div>
+  );
+
+  const personLine = (person: Person) => (
+    <li key={person.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+      <span className="text-lg font-medium">{person.username}{person.isCreator ? " · Creator badge" : ""}</span>
+      <span className="block text-sm text-[var(--dim)]">
+        {person.online ? "In Marina Coast now" : "Not in Marina Coast right now"}
+        {person.micOn ? " · microphone on" : " · microphone off"}
+        {person.relation === "friend" ? " · your friend" : ""}
+        {person.unread > 0 ? ` · ${person.unread} new text${person.unread === 1 ? "" : "s"}` : ""}
+      </span>
+      {personButtons(person)}
+    </li>
+  );
+
+  return (
+    <div>
+      <div ref={audioBoxRef} aria-hidden="true" className="hidden" />
+
+      {incomingRequest && (
+        <section
+          role="alertdialog"
+          aria-label={`Friend request from ${incomingRequest.fromUsername}`}
+          className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4"
+        >
+          <h2 className="font-display text-xl font-semibold">Friend request</h2>
+          <p className="mt-1 text-lg">
+            {incomingRequest.fromUsername}{incomingRequest.fromIsCreator ? " · Creator badge" : ""} has added you. Do you want to be friends with {incomingRequest.fromUsername}?
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void respondRequest(incomingRequest.id, true)}
+              aria-label={`Accept ${incomingRequest.fromUsername}'s friend request`}
+              className="min-h-12 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              onClick={() => void respondRequest(incomingRequest.id, false)}
+              aria-label={`Decline ${incomingRequest.fromUsername}'s friend request`}
+              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+            >
+              Decline
+            </button>
+          </div>
+        </section>
+      )}
+
+      {incomingCall && (
+        <section
+          role="alertdialog"
+          aria-label={`Incoming call from ${incomingCall.fromUsername}`}
+          className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4"
+        >
+          <h2 className="font-display text-xl font-semibold">Incoming call</h2>
+          <p className="mt-1 text-lg">{incomingCall.fromUsername} is calling your Marina Coast 18 Pro phone.</p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={() => void respondToCall(incomingCall.id, "answer")}
+              aria-label={`Answer ${incomingCall.fromUsername}'s call`}
+              className="min-h-12 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
+            >
+              Answer
+            </button>
+            <button
+              type="button"
+              onClick={() => void respondToCall(incomingCall.id, "decline")}
+              aria-label={`Decline ${incomingCall.fromUsername}'s call`}
+              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+            >
+              Decline
+            </button>
+          </div>
+        </section>
+      )}
+
+      {activeCall && !incomingCall && (
+        <section aria-label={`Call with ${activeCall.withUsername}`} className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+          <p className="text-lg font-medium">
+            {activeCall.status === "ringing"
+              ? `Calling ${activeCall.withUsername}… ringing.`
+              : `On a call with ${activeCall.withUsername}. Your microphone is ${callMuted ? "muted" : "on"} for this call.`}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-3">
+            {activeCall.status === "accepted" && (
+              <button
+                type="button"
+                aria-pressed={callMuted}
+                onClick={() => {
+                  const next = !callMuted;
+                  setCallMuted(next);
+                  setTrackEnabled(!next);
+                  sayRef.current(next ? "You are muted on this call — they cannot hear you." : "You are unmuted — they can hear you again.");
+                }}
+                aria-label={callMuted ? "Unmute my microphone on this call" : "Mute my microphone on this call"}
+                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
+              >
+                {callMuted ? "Unmute" : "Mute"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void respondToCall(activeCall.id, "end")}
+              aria-label={`End the call with ${activeCall.withUsername}`}
+              className="min-h-12 flex-1 rounded-xl bg-[var(--danger)] px-4 py-3 text-lg font-medium text-white"
+            >
+              End call
+            </button>
+          </div>
+        </section>
+      )}
+
+      {activeTab === "people" && (
+        <section aria-labelledby="people-heading" className="mt-6">
+          <h2 id="people-heading" className="font-display text-2xl font-semibold">Friends — every player</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Everyone in Marina Coast gets a Marina Coast 18 Pro phone automatically — including you
+            {sync ? `, ${sync.me.username}${sync.me.isCreator ? " · Creator badge" : ""}` : ""}. Here is
+            every player in the game: their username, and Add right next to it. Tap Add and a chime
+            and a friend request popup go to that player automatically, and they can accept or
+            decline. You can also text and call people from here, or from the Phone tab at the top.
+          </p>
+          <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+            <p className="text-lg">Your username: <span className="font-semibold">{sync?.me.username ?? "setting up…"}{sync?.me.isCreator ? " · Creator badge" : ""}</span></p>
+            <label htmlFor="phone-username" className="mt-3 block text-base font-medium">Change your username</label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="phone-username"
+                type="text"
+                {...FIELDS.phoneRegister.username}
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                aria-label="New username"
+                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
+              />
+              <button
+                type="button"
+                onClick={() => void saveUsername()}
+                aria-label="Save my new username"
+                className="min-h-12 rounded-xl bg-[var(--accent)] px-4 py-2 text-lg font-medium text-[var(--on-accent)]"
+              >
+                Save
+              </button>
+            </div>
+            {usernameError && <p className="mt-2 text-base text-[var(--danger)]">{usernameError}</p>}
+          </div>
+
+          {voiceControls}
+
+          <h3 className="font-display mt-6 text-xl font-semibold">All players</h3>
+          {people.length === 0 ? (
+            <p className="mt-2 text-base text-[var(--dim)]">
+              No other players yet. When a friend opens Marina Coast, they pop up here with their
+              username and an Add button next to it — and you pop up on their Friends tab the same way.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">{people.map(personLine)}</ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === "chat" && (
+        <section aria-labelledby="public-chat-heading" className="mt-6">
+          <h2 id="public-chat-heading" className="font-display text-2xl font-semibold">Public Chat — everyone is in</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Everyone in Marina Coast is automatically in Public Chat — no joining, no invites.
+            Talk to all the players here, constantly. You are chatting as{" "}
+            <span className="font-semibold">{sync?.me.username ?? "setting up…"}{sync?.me.isCreator ? " · Creator badge" : ""}</span>.
+          </p>
+          <label className="mt-4 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-xl font-semibold">
+            <input
+              type="checkbox"
+              className="h-7 w-7 shrink-0"
+              checked={chatNotify}
+              aria-label="Public chat notifications"
+              onChange={(e) => toggleChatNotify(e.target.checked)}
+            />
+            Public chat notifications {chatNotify ? "on" : "off"}
+          </label>
+          <p className="mt-2 text-base text-[var(--dim)]">
+            {chatNotify
+              ? "New Public Chat messages are announced as they arrive."
+              : "Public Chat stays quiet until you open this tab. Your setting is saved on this phone."}
+          </p>
+
+          {voiceControls}
+
+          <h3 className="font-display mt-6 text-xl font-semibold">Messages</h3>
+          {(sync?.publicChat.length ?? 0) === 0 ? (
+            <p className="mt-2 text-base text-[var(--dim)]">
+              No Public Chat messages yet — say hello below and every player will see it.
+            </p>
+          ) : (
+            <ol className="mt-3 space-y-2" aria-label="Public Chat messages">
+              {sync!.publicChat.map((m) => (
+                <li key={m.id} className={`rounded-xl px-3 py-2 text-base ${m.mine ? "bg-[var(--accent-soft)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}>
+                  <span className="font-semibold">{m.mine ? "You" : m.username}{m.isCreator ? " · Creator badge" : ""}: </span>
+                  {m.body}
+                </li>
+              ))}
+            </ol>
+          )}
+          <label htmlFor="public-chat-box" className="mt-4 block text-base font-medium">
+            Message everyone in Public Chat
+          </label>
+          <textarea
+            id="public-chat-box"
+            {...FIELDS.postPublicChat.body}
+            value={chatDraft}
+            rows={3}
+            onChange={(e) => setChatDraft(e.target.value)}
+            aria-label="Public Chat message to everyone"
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
+          />
+          {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
+          <button
+            type="button"
+            onClick={() => void sendPublicChat()}
+            aria-label="Send to Public Chat — everyone sees it"
+            className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-xl font-semibold text-[var(--on-accent)]"
+          >
+            Send to Public Chat
+          </button>
+        </section>
+      )}
+
+      {activeTab === "phone" && (
+        <section aria-labelledby="phone-heading" className="mt-6">
+          <h2 id="phone-heading" className="font-display text-2xl font-semibold">Phone — your Marina Coast 18 Pro</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Your iPhone-style phone, given to you automatically like every player. Text people, call
+            them and hear their real voice, and talk in voice chat.
+          </p>
+
+          {voiceControls}
+
+          <h3 className="font-display mt-6 text-xl font-semibold">Messages</h3>
+          {people.length === 0 ? (
+            <p className="mt-2 text-base text-[var(--dim)]">
+              Nobody to text yet — when another player opens Marina Coast, they show up here and in the Friends tab.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">{people.map(personLine)}</ul>
+          )}
+
+          {conversationId && (
+            <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+              <h3 className="font-display text-xl font-semibold">
+                Conversation with {thread?.withUsername ?? conversationPerson?.username ?? "…"}
+              </h3>
+              {thread && thread.messages.length > 0 ? (
+                <ol className="mt-3 space-y-2" aria-label={`Texts with ${thread.withUsername}`}>
+                  {thread.messages.map((m) => (
+                    <li key={m.id} className={`rounded-xl px-3 py-2 text-base ${m.mine ? "bg-[var(--accent-soft)]" : "bg-[var(--bg)]"}`}>
+                      <span className="font-medium">{m.mine ? "You" : thread.withUsername}: </span>
+                      {m.body}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-2 text-base text-[var(--dim)]">No texts yet — send the first one below.</p>
+              )}
+              <label htmlFor="phone-text-box" className="mt-4 block text-base font-medium">
+                Text {thread?.withUsername ?? conversationPerson?.username ?? ""}
+              </label>
+              <textarea
+                id="phone-text-box"
+                {...FIELDS.sendText.body}
+                value={draft}
+                rows={3}
+                onChange={(e) => setDraft(e.target.value)}
+                aria-label={`Message to ${thread?.withUsername ?? conversationPerson?.username ?? "them"}`}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
+              />
+              {draftError && <p className="mt-2 text-base text-[var(--danger)]">{draftError}</p>}
+              <button
+                type="button"
+                onClick={() => void sendDraft()}
+                aria-label={`Send text to ${thread?.withUsername ?? conversationPerson?.username ?? "them"}`}
+                className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
+              >
+                Send text
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

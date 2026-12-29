@@ -89,7 +89,6 @@ import balconyDoorUrl from "./assets/sounds/sliding-door-5.mp3";
 import heelsUrl from "./assets/sounds/heels-1.mp3";
 import sneakersUrl from "./assets/sounds/sneakers-8.mp3";
 import sandalsUrl from "./assets/sounds/sandals-4.mp3";
-import mirrorVoiceUrl from "./assets/sounds/princess-voice-5.mp3";
 import hotTubUrl from "./assets/sounds/bubbles-10.mp3";
 import showerUrl from "./assets/sounds/shower-1.mp3";
 import toiletUrl from "./assets/sounds/toilet-8.mp3";
@@ -486,15 +485,11 @@ export function playCar(): Promise<void> {
   return playRecording(carUrl, 2000);
 }
 
-/** The talking mirror speaking in its elegant princess voice. The
- *  recording is about 10.4 seconds and MUST play to completion — an
- *  earlier build trimmed it at 4 seconds and the mirror cut off
- *  mid-sentence. No trim, no interruption: this resolves only on the
- *  clip's natural end (or a load error), and the caller's announcement
- *  waits for it. */
-export function playMirrorVoice(): Promise<void> {
-  return playRecording(mirrorVoiceUrl);
-}
+// The talking mirror has NO fixed recorded voice line: a prerecorded
+// sentence named specific clothes (a pink skirt) no matter what the
+// player had equipped, so the mirror seemed to judge clothes that
+// were not being worn. The mirror now chimes, then announces a
+// verdict about exactly the equipped outfit.
 
 // --- The apartment clock loop ----------------------------------------------
 //
