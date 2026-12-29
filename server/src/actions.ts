@@ -945,7 +945,7 @@ const cartShape = z.object({
   color: z.string(),
   priceCents: z.number(),
   section: z.enum(SECTIONS),
-  status: z.enum(["cart", "counter", "scanned", "paid", "bagged"]),
+  status: z.enum(["cart", "counter", "scanned", "paid", "bagged", "gift-basket", "gift-basket-paid"]),
   placement: z.string().nullable(),
 });
 
@@ -2571,10 +2571,127 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [row] = await db.select().from(schema.cartItems).where(eq(schema.cartItems.id, args.id));
       if (!row) throw new Error("That item is not in your cart anymore.");
-      if (row.status !== "cart") throw new Error("That item is already at checkout, so it can't be put back now.");
+      if (row.status === "gift-basket-paid") throw new Error("That basket is already paid for — send it to a player from Send a basket, and it will go to their mailbox.");
+      if (row.status !== "cart" && row.status !== "gift-basket") throw new Error("That item is already at checkout, so it can't be put back now.");
       await db.delete(schema.cartItems).where(eq(schema.cartItems.id, args.id));
       ctx.invalidateQueries();
-      return { narration: `You put the ${row.color ? `${row.color} ${row.name.toLowerCase()}` : row.name.toLowerCase()} back on the rack.` };
+      return { narration: row.status === "gift-basket"
+        ? `You take the ${row.color ? `${row.color} ${row.name.toLowerCase()}` : row.name.toLowerCase()} out of your gift basket and put it back.`
+        : `You put the ${row.color ? `${row.color} ${row.name.toLowerCase()}` : row.name.toLowerCase()} back on the rack.` };
+    },
+  }),
+
+  // Send a basket from any store (Selena, 2026-12-29): instead of
+  // the grocery cart, a basket you fill with anything in the store
+  // — food, groceries, clothing, anything — pick which player it
+  // is for, pay, and it sends automatically to their mailbox by
+  // their front door. These rows live in this player's OWN save
+  // (cart_items with a gift-basket status), never in the shared
+  // database, so every account's cart and basket stay separate.
+  addToGiftBasket: defineAction({
+    description: "Puts store items into your Send a basket gift basket — as many kinds as you like from any store, food, groceries, clothing, or anything — ready to pay for and send to a player you pick. Your regular shopping cart is untouched.",
+    request: z.object({
+      name: z.string().min(1).max(200),
+      type: z.string().min(1).max(80),
+      category: z.enum(CATEGORIES),
+      color: z.string().max(60),
+      priceCents: z.number().int().min(0).max(3000000),
+      section: z.enum(SECTIONS),
+      quantity: z.number().int().min(1).max(12).optional(),
+    }),
+    response: z.object({ narration: z.string(), basketCount: z.number(), basketTotalCents: z.number() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const qty = args.quantity ?? 1;
+      const existing = (await db.select().from(schema.cartItems))
+        .filter((r) => r.status === "gift-basket" || r.status === "gift-basket-paid");
+      if (existing.length + qty > 24) {
+        throw new Error(`Your gift basket holds 24 things at most, and it already has ${existing.length}. Send this basket first, then fill another one.`);
+      }
+      for (let i = 0; i < qty; i += 1) {
+        await db.insert(schema.cartItems).values({
+          name: args.name, type: args.type, category: args.category,
+          color: args.color, priceCents: args.priceCents,
+          section: args.section, status: "gift-basket", placement: null,
+        });
+      }
+      const total = existing.reduce((sum, r) => sum + r.priceCents, 0) + qty * args.priceCents;
+      ctx.invalidateQueries();
+      return {
+        narration: `You put ${qty > 1 ? `${qty} of the ` : "the "}${args.color ? `${args.color} ` : ""}${args.name.toLowerCase()} in your gift basket. The basket now holds ${existing.length + qty} thing${existing.length + qty === 1 ? "" : "s"}, $${(total / 100).toFixed(2)} in all. Keep picking anything in this store, or go to Send a basket at the top, pick which player it is for, and pay — it sends automatically to their mailbox.`,
+        basketCount: existing.length + qty,
+        basketTotalCents: total,
+      };
+    },
+  }),
+
+  payForGiftBasket: defineAction({
+    description: "Pays for everything in your Send a basket gift basket and returns the contents ready to send to the player you picked. If the basket was already paid for, it returns the same contents without charging again, so a failed send can be retried.",
+    request: z.object({}),
+    response: z.object({
+      narration: z.string(),
+      totalCents: z.number(),
+      contents: z.array(z.object({
+        name: z.string(), type: z.string(),
+        category: z.enum(CATEGORIES), color: z.string(), priceCents: z.number(),
+      })),
+    }),
+    async handler(ctx) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const all = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
+      const unpaid = all.filter((r) => r.status === "gift-basket");
+      const alreadyPaid = all.filter((r) => r.status === "gift-basket-paid");
+      if (unpaid.length === 0 && alreadyPaid.length === 0) {
+        throw new Error("Your gift basket is empty — put something in it first with a Put in basket button in this store.");
+      }
+      // Groceries in a basket get today's lower Fresh and Go price,
+      // same as the regular cart at automatic scan.
+      const groceryPrices = new Map(placeStockFor("grocery").map((i) => [i.name, i.priceCents]));
+      const priced = unpaid.map((r) => ({
+        ...r,
+        priceCents: r.section === "grocery" ? (groceryPrices.get(r.name) ?? r.priceCents) : r.priceCents,
+      }));
+      const due = priced.reduce((sum, r) => sum + r.priceCents, 0);
+      if (due > p.moneyCents) {
+        throw new Error(`Your basket total is $${(due / 100).toFixed(2)} but you only have $${(p.moneyCents / 100).toFixed(2)}. Take something out of the basket, or earn a little more first — quests pay every day.`);
+      }
+      if (due > 0 || priced.length > 0) {
+        await db.update(schema.player)
+          .set({ moneyCents: p.moneyCents - due })
+          .where(eq(schema.player.id, p.id));
+        for (const r of priced) {
+          await db.update(schema.cartItems)
+            .set({ status: "gift-basket-paid", priceCents: r.priceCents })
+            .where(eq(schema.cartItems.id, r.id));
+        }
+      }
+      const contents = [...alreadyPaid, ...priced].map((r) => ({
+        name: r.name.slice(0, 120), type: r.type.slice(0, 60),
+        category: r.category, color: r.color.slice(0, 80), priceCents: r.priceCents,
+      }));
+      ctx.invalidateQueries();
+      return {
+        narration: due > 0
+          ? `You pay $${(due / 100).toFixed(2)} for the gift basket. Now it sends automatically to the player you picked.`
+          : "This gift basket is already paid for. Now it sends to the player you picked.",
+        totalCents: contents.reduce((sum, r) => sum + r.priceCents, 0),
+        contents,
+      };
+    },
+  }),
+
+  clearGiftBasket: defineAction({
+    description: "After a paid Send a basket gift basket has actually been sent to the player, clears it out of your save. Unpaid basket items are never touched.",
+    request: z.object({}),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      await db.delete(schema.cartItems).where(eq(schema.cartItems.status, "gift-basket-paid"));
+      ctx.invalidateQueries();
+      return { narration: "Your gift basket is on its way." };
     },
   }),
 

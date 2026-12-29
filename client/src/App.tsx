@@ -5,7 +5,7 @@ import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem, phoneDeviceSecret } from "./phone";
-import { ApartmentsPanel as SocialApartmentsPanel, NotificationsPanel, SocialAnnouncer, homeLabelFor } from "./social";
+import { ApartmentsPanel as SocialApartmentsPanel, MailboxPanel, NotificationsPanel, SocialAnnouncer, StoreBasketPanel, homeLabelFor } from "./social";
 import {
 ANNOUNCE_GAP_MS,
 getAudioStatus,
@@ -140,8 +140,11 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-home-labels";
+const UPDATE_VERSION = "2026-12-29-baskets-mailbox";
 const UPDATE_NOTES = [
+  "Send a basket works in every store now — grocery, restaurant, café, bakery, clothing, anywhere. Tap Send a basket at the top of the store, pick which player it is for, then put anything in the store in the basket with the Put in basket buttons, as many things as you like. Pay there and it sends automatically to their mailbox. Your regular cart stays separate, and your basket is only yours.",
+  "Tap someone's apartment or house in the Apartments tab and Send a basket to them is right there in the popup with Knock and Ring the doorbell — pick a basket and it goes straight to that player.",
+  "There is a mailbox by your front door now, at home and in the Apartments tab. When someone sends you a gift, you hear You have mail — tap Check mailbox to hear who sent it and what is inside, then Collect gift to bring it in.",
   "Every house and apartment is labeled correctly with the person living in it now. In the Apartments directory each home says who lives there — Apartment 3, Jess lives here; House 19, Phoenix, Creator, lives here — and the popup, Invite buttons, and gift buttons say it too. Your own home is in the list, marked this is you.",
   "The House 1 to House 40 list labels every house too: who lives there, or nobody lives here yet — available. A house with a resident is their home and is not for sale anymore; knock or ring their doorbell from the Apartments tab. Visiting a house tells you who lives there.",
   "The leasing office list is labeled as well: the empty apartments for rent say available, nobody lives here yet, with their kind, floor, and bedrooms, and your own home is labeled with you in it at the top. The Friends list also says where every player lives.",
@@ -1331,6 +1334,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   const scanned = cart.filter((c) => c.status === "scanned");
   const paid = cart.filter((c) => c.status === "paid");
   const bagged = cart.filter((c) => c.status === "bagged");
+  // Send a basket rows live in this player's own save beside the
+  // cart, with their own status, so checkout never touches them
+  // and no other player's basket can ever mix with yours.
+  const basketItems = cart.filter(
+    (c) => c.status === "gift-basket" || c.status === "gift-basket-paid",
+  );
   const cartHasItems = inCart.length > 0;
 
   // --- Travel -------------------------------------------------------------
@@ -2326,6 +2335,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <SocialApartmentsPanel
           player={player}
           wardrobe={wardrobe}
+          cart={cart}
           say={say}
           invalidate={invalidate}
           onGoPlace={() => setTopTab("map")}
@@ -2448,6 +2458,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           scanned={scanned}
           paid={paid}
           bagged={bagged}
+          basketItems={basketItems}
           section={section}
           onSectionChange={changeSection}
           say={say}
@@ -2465,6 +2476,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           scanned={scanned}
           paid={paid}
           bagged={bagged}
+          basketItems={basketItems}
           say={say}
           invalidate={invalidate}
           onLeave={() => leaveToOutside("the music shop", PLACES.music.pos)}
@@ -2481,6 +2493,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           scanned={scanned}
           paid={paid}
           bagged={bagged}
+          basketItems={basketItems}
           say={say}
           invalidate={invalidate}
           onLeave={() => leaveToOutside(PLACES[currentPlace].label, PLACES[currentPlace].pos)}
@@ -3721,6 +3734,7 @@ function HomePanel({
         </>
       )}
       <h3 className="font-display mt-8 text-xl font-semibold">Front door, building, and season</h3>
+      <MailboxPanel say={say} invalidate={invalidate} />
       <div className="mt-3 space-y-3">
         <button
           type="button"
@@ -4778,6 +4792,7 @@ function StorePanel(props: {
   scanned: CartItem[];
   paid: CartItem[];
   bagged: CartItem[];
+  basketItems: CartItem[];
   section: Section;
   onSectionChange: (section: Section) => void;
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
@@ -4853,6 +4868,25 @@ function StorePanel(props: {
     onError: errorSay,
     onSettled: invalidate,
   });
+  const addSelectedToBasket = async () => {
+    if (!selectedItem || addingRef.current) return;
+    addingRef.current = true;
+    const item = selectedItem;
+    try {
+      const result = await api.addToGiftBasket({
+        name: item.name, type: item.type, category: item.category,
+        color: chosenColors[item.key] ?? item.colors[0]!,
+        priceCents: item.priceCents, section,
+      });
+      say(result.narration);
+      closeItemDetail(item.key);
+    } catch (error) {
+      errorSay(error as Error);
+    } finally {
+      addingRef.current = false;
+      invalidate();
+    }
+  };
   const removeFromCart = useMutation({
     mutationFn: async (id: number) => await api.removeFromCart({ id }),
     onSuccess: (result) => say(result.narration),
@@ -5021,6 +5055,7 @@ function StorePanel(props: {
         onFinish={() => finish.mutate()}
         say={say}
       />
+      <StoreBasketPanel storeLabel="the clothing store" basketItems={props.basketItems} say={say} invalidate={invalidate} />
 
       <fieldset>
         <legend className="text-lg font-medium">Where do you want to check out first?</legend>
@@ -5126,6 +5161,14 @@ function StorePanel(props: {
             className="mt-4 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
           >
             Add the {chosenColors[selectedItem.key] ?? selectedItem.colors[0]!} {selectedItem.name} to my shopping cart
+          </button>
+          <button
+            type="button"
+            onClick={() => void addSelectedToBasket()}
+            aria-label={`Put the ${chosenColors[selectedItem.key] ?? selectedItem.colors[0]!} ${selectedItem.name} in my gift basket to send to a player`}
+            className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+          >
+            Put in basket — send it to a player
           </button>
           <button
             type="button"
@@ -5398,6 +5441,7 @@ function MusicShopPanel(props: {
   scanned: CartItem[];
   paid: CartItem[];
   bagged: CartItem[];
+  basketItems: CartItem[];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onLeave: () => void;
@@ -5456,6 +5500,25 @@ function MusicShopPanel(props: {
     );
   };
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
+  const addSelectedMusicToBasket = async () => {
+    if (!selectedMusic || musicAddingRef.current) return;
+    musicAddingRef.current = true;
+    const item = selectedMusic;
+    try {
+      const result = await api.addToGiftBasket({
+        name: item.name, type: item.type, category: item.category,
+        color: chosenFinishes[item.key] ?? item.colors[0]!,
+        priceCents: item.priceCents, section: "music",
+      });
+      say(result.narration);
+      closeMusicDetail(item.key);
+    } catch (error) {
+      errorSay(error as Error);
+    } finally {
+      musicAddingRef.current = false;
+      invalidate();
+    }
+  };
   const addToCart = useMutation({
     mutationFn: async (args: Parameters<typeof api.addToCart>[0]) => await api.addToCart(args),
     onSuccess: async (result) => { await playCartRoll(); await delay(ANNOUNCE_GAP_MS); say(`${result.narration} You hear your shopping cart rolling beside you in the music shop.`); },
@@ -5580,6 +5643,7 @@ function MusicShopPanel(props: {
         onFinish={() => finish.mutate()}
         say={say}
       />
+      <StoreBasketPanel storeLabel="the music shop" basketItems={props.basketItems} say={say} invalidate={invalidate} />
       <p className="mt-1 text-base text-[var(--dim)]">
         Instruments and music things to browse and buy. The shop restocks every three minutes, so there is always something new.
         {stock.data ? ` Fresh stock arrives in about ${Math.ceil(stock.data.secondsLeft / 60)} minute${stock.data.secondsLeft > 90 ? "s" : ""}.` : ""}
@@ -5654,6 +5718,14 @@ function MusicShopPanel(props: {
             className="mt-4 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
           >
             Add the {chosenFinishes[selectedMusic.key] ?? selectedMusic.colors[0]!} {selectedMusic.name} to my shopping cart
+          </button>
+          <button
+            type="button"
+            onClick={() => void addSelectedMusicToBasket()}
+            aria-label={`Put the ${chosenFinishes[selectedMusic.key] ?? selectedMusic.colors[0]!} ${selectedMusic.name} in my gift basket to send to a player`}
+            className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+          >
+            Put in basket — send it to a player
           </button>
           <button
             type="button"
@@ -8858,12 +8930,13 @@ interface OrderItem { key: string; name: string; type: string; category: "top" |
 /** Grouped tray/order picker (Selena, 2026-12-29): donuts with donuts.
  *  Tap a group and its popup list opens; pick an item, choose how
  *  many, add that many to your tray or order. */
-function GroupedOrderPicker({ title, groups, items, addLabel, onAdd, say }: {
+function GroupedOrderPicker({ title, groups, items, addLabel, onAdd, onAddToBasket, say }: {
   title: string;
   groups: { key: string; label: string }[];
   items: OrderItem[];
   addLabel: string;
   onAdd: (item: OrderItem, qty: number) => Promise<void>;
+  onAddToBasket?: (item: OrderItem, qty: number) => Promise<void>;
   say: (text: string) => void;
 }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
@@ -8911,6 +8984,14 @@ function GroupedOrderPicker({ title, groups, items, addLabel, onAdd, say }: {
                           className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
                           {busyKey === item.key ? "Adding…" : `${addLabel}: ${q} × ${item.name}`}
                         </button>
+                        {onAddToBasket && (
+                          <button type="button" disabled={busyKey === item.key}
+                            aria-label={`Put in basket: ${q} of the ${item.name}, ${money(q * item.priceCents)}, to send to a player`}
+                            onClick={async () => { setBusyKey(item.key); try { await onAddToBasket(item, q); } finally { setBusyKey(null); } }}
+                            className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium">
+                            Put in basket: {q} × {item.name} — send to a player
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -8934,6 +9015,7 @@ function GenericPlacePanel(props: {
   scanned: CartItem[];
   paid: CartItem[];
   bagged: CartItem[];
+  basketItems: CartItem[];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onLeave: () => void;
@@ -9305,6 +9387,55 @@ function GenericPlacePanel(props: {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
     }
   };
+  const addGroupedToBasket = async (item: OrderItem, qty: number) => {
+    try {
+      const result = await api.addToGiftBasket({
+        name: item.name, type: item.type, category: item.category,
+        color: item.colors[0] ?? "", priceCents: item.priceCents,
+        section: placeKey, quantity: qty,
+      });
+      say(result.narration);
+      invalidate();
+    } catch (error) {
+      say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
+    }
+  };
+  const addGroceryToBasket = async (item: PlaceItemT) => {
+    if (addingKey !== null) return;
+    setAddingKey(item.key);
+    try {
+      const result = await api.addToGiftBasket({
+        name: item.name, type: item.type, category: item.category,
+        color: "", priceCents: item.priceCents,
+        section: placeKey, quantity: groceryQty,
+      });
+      say(result.narration);
+      invalidate();
+    } catch (error) {
+      say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
+    } finally {
+      setAddingKey(null);
+    }
+  };
+  const addSelectedPlaceToBasket = async () => {
+    if (!selectedItem || addingRef.current) return;
+    addingRef.current = true;
+    const item = selectedItem;
+    try {
+      const result = await api.addToGiftBasket({
+        name: item.name, type: item.type, category: item.category,
+        color: chosenColors[item.key] ?? item.colors[0] ?? "",
+        priceCents: item.priceCents, section: placeKey,
+      });
+      say(result.narration);
+      closeItemDetail(item.key);
+    } catch (error) {
+      errorSay(error as Error);
+    } finally {
+      addingRef.current = false;
+      invalidate();
+    }
+  };
   const scannedTotal = props.scanned.reduce((sum, c) => sum + c.priceCents, 0);
   const checkoutBusy = busy || scanItem.isPending || pay.isPending || bagItem.isPending || moveToCounter.isPending;
   const visibleItems = (stock.data?.items ?? []).filter(
@@ -9344,6 +9475,9 @@ function GenericPlacePanel(props: {
             onFinish={() => finish.mutate()}
             say={say}
           />
+      )}
+      {["grocery","cafe","restaurant","bakery","bookstore","library","bath","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) && (
+        <StoreBasketPanel storeLabel={details.heading} basketItems={props.basketItems} say={say} invalidate={invalidate} />
       )}
       <p className="mt-3 text-base leading-relaxed">{details.description}</p>
 
@@ -9424,7 +9558,7 @@ function GenericPlacePanel(props: {
           {orderOpen && (
             <GroupedOrderPicker title={placeKey === "restaurant" ? "Restaurant menu — pick a group" : "Café menu — pick a group"}
               groups={PLACE_MENU_GROUPS[placeKey] ?? []} items={stock.data?.items ?? []}
-              addLabel="Add to my order" onAdd={addGroupedToTray} say={say} />
+              addLabel="Add to my order" onAdd={addGroupedToTray} onAddToBasket={addGroupedToBasket} say={say} />
           )}
           <button type="button"
             aria-label="Sit in a booth and enjoy my food"
@@ -9469,7 +9603,7 @@ function GenericPlacePanel(props: {
           </button>
           {trayOpen && (
             <GroupedOrderPicker title="Your tray — pick a pastry group" groups={PLACE_MENU_GROUPS.bakery ?? []}
-              items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} say={say} />
+              items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} onAddToBasket={addGroupedToBasket} say={say} />
           )}
         </div>
       )}
@@ -9762,6 +9896,15 @@ function GenericPlacePanel(props: {
                 ? "Adding…"
                 : `Add ${groceryQty} of the ${currentGroceryItem.name} to my shopping cart — ${money(groceryQty * currentGroceryItem.priceCents)}`}
             </button>
+            <button
+              type="button"
+              id="grocery-put-in-basket"
+              aria-label={`Put ${groceryQty} of the ${currentGroceryItem.name} in my gift basket to send to a player`}
+              onClick={() => void addGroceryToBasket(currentGroceryItem)}
+              className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+            >
+              Put {groceryQty} in basket — send to a player — {money(groceryQty * currentGroceryItem.priceCents)}
+            </button>
           </div>
         ) : (
           <p className="mt-3 text-base">No foods are on the shelves right now — please try again in a moment.</p>
@@ -9862,6 +10005,14 @@ function GenericPlacePanel(props: {
             {selectedItem.category === "furniture"
               ? `Add the ${itemLabel(chosenColors[selectedItem.key] ?? selectedItem.colors[0] ?? "", selectedItem.name)} to my cart — deliver it to the ${chosenPlacement}`
               : `Add the ${itemLabel(chosenColors[selectedItem.key] ?? selectedItem.colors[0] ?? "", selectedItem.name)} to my shopping cart`}
+          </button>
+          <button
+            type="button"
+            onClick={() => void addSelectedPlaceToBasket()}
+            aria-label={`Put the ${itemLabel(chosenColors[selectedItem.key] ?? selectedItem.colors[0] ?? "", selectedItem.name)} in my gift basket to send to a player`}
+            className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+          >
+            Put in basket — send it to a player
           </button>
           <button
             type="button"

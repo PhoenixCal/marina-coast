@@ -557,7 +557,7 @@ export const socialActions = {
 
   sendGift: defineAction({
     description:
-      "Sends a gift to another player: a basket of goodies, a random basket, chocolate and a teddy bear, a decorative mug, another cute combo, or your own customized gift basket with anything you put in it. It waits by their front door for Collect gift.",
+      "Sends a gift to another player you pick: a basket of goodies, a random basket, chocolate and a teddy bear, a decorative mug, another cute combo, your own customized gift basket, or a basket filled in any store. It goes into their mailbox by their front door — You have mail, Check mailbox, Collect gift.",
     request: z.object({
       deviceSecret,
       toId: publicId,
@@ -568,6 +568,7 @@ export const socialActions = {
     async handler(ctx, args) {
       const me = await requireProfile(ctx, args.deviceSecret);
       const them = await profileById(ctx, args.toId);
+      if (them.publicId === me.publicId) throw new Error("Pick a different player — a gift basket cannot be sent to yourself.");
       const db = ctx.db<typeof schema>();
       const [row] = await db
         .insert(schema.playerGifts)
@@ -581,18 +582,18 @@ export const socialActions = {
         .returning({ id: schema.playerGifts.id });
       await sendPushTo(ctx, them.publicId, {
         title: "Marina Coast",
-        body: `${me.username} sent you a gift — it is waiting by your front door.`,
+        body: `You have mail! ${me.username} sent you a gift — check your mailbox by your front door.`,
         tag: "marina-gift",
       });
       return {
-        narration: `Your ${args.title} is on its way to ${them.username} at ${homeOf(them).homeLabel}, where ${them.username} lives. It will wait right by their front door, and they tap Collect gift to bring everything inside.`,
+        narration: `Your ${args.title} is on its way to ${them.username} at ${homeOf(them).homeLabel}, where ${them.username} lives. It goes right into their mailbox by their front door — they will hear You have mail, tap Check mailbox, and Collect gift to bring everything inside.`,
         giftId: row!.id,
       };
     },
   }),
 
   listGifts: defineAction({
-    description: "Gifts waiting by this player's front door to collect, plus recently collected ones.",
+    description: "Mail waiting in this player's mailbox by their front door: gifts other players sent, with who sent each one and what is inside.",
     request: z.object({ deviceSecret }),
     response: z.object({
       waiting: z.array(
@@ -630,7 +631,7 @@ export const socialActions = {
 
   collectGift: defineAction({
     description:
-      "Collects a gift waiting by your front door and puts everything inside it in your supplies closet.",
+      "Collects a gift from your mailbox by your front door and puts everything inside it in your supplies closet.",
     request: z.object({ deviceSecret, giftId: z.number().int().positive() }),
     response: z.object({
       narration: z.string(),
@@ -646,7 +647,7 @@ export const socialActions = {
         .where(eq(schema.playerGifts.id, args.giftId))
         .limit(1);
       if (!gift || gift.toPublicId !== me.publicId || gift.status !== "waiting") {
-        throw new Error("That gift is not waiting by your front door anymore.");
+        throw new Error("That gift is not in your mailbox anymore.");
       }
       await db
         .update(schema.playerGifts)
@@ -654,7 +655,7 @@ export const socialActions = {
         .where(eq(schema.playerGifts.id, gift.id));
       const contents = JSON.parse(gift.contents) as z.infer<typeof giftItem>[];
       return {
-        narration: `You collect the ${gift.title} from ${gift.fromUsername} by your front door. Inside: ${contents.map((i) => i.name).join(", ")}. Everything goes into your supplies closet.`,
+        narration: `You open your mailbox by your front door and collect the ${gift.title} from ${gift.fromUsername}. Inside: ${contents.map((i) => i.name).join(", ")}. Everything goes into your supplies closet.`,
         title: gift.title,
         contents,
       };

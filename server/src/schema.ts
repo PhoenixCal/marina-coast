@@ -235,8 +235,14 @@ export const cartItems = sqliteTable("cart_items", {
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
   section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
+  // "gift-basket" / "gift-basket-paid" are the Send a basket rows
+  // (Selena, 2026-12-29): a separate basket in this player's OWN
+  // save, never the shared database, so one player's cart and
+  // basket can never mix with another player's. Paid basket rows
+  // stay put until the gift actually sends, so a failed send can
+  // be retried without paying twice.
   status: text("status", {
-    enum: ["cart", "counter", "scanned", "paid", "bagged"],
+    enum: ["cart", "counter", "scanned", "paid", "bagged", "gift-basket", "gift-basket-paid"],
   })
     .notNull()
     .default("cart"),
