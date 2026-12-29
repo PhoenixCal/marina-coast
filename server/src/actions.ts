@@ -689,12 +689,12 @@ function placeStockFor(place: PlaceKey2): StockItem[] {
     name: item.name,
     type: place === "grocery" ? groceryAisleFor(item) : item.type,
     category: item.category,
-    // Selena (2026-12-28): tester said Fresh and Go — grocery store
-    // prices were a little too high, so every grocery price comes
-    // down about 15% across every aisle (rounded to a friendly
-    // price ending in 9). Other places keep their prices.
+    // Selena (2026-12-29): Fresh and Go prices came down again —
+    // about 30% under the original catalog across every aisle
+    // (rounded to a friendly price ending in 9). Other places keep
+    // their prices.
     priceCents: place === "grocery" && item.priceCents > 0
-      ? Math.max(49, Math.round((item.priceCents * 0.85) / 10) * 10 - 1)
+      ? Math.max(39, Math.round((item.priceCents * 0.7) / 10) * 10 - 1)
       : item.priceCents,
     colors: item.colors,
     detail: item.detail,
@@ -2628,7 +2628,7 @@ export const Actions = {
   }),
 
   scanAll: defineAction({
-    description: "Scans every item on the checkout counter at once (automatic scanning) and returns the items in scan order with the total.",
+    description: "Automatic scan for everybody: scans everything in the cart (and any legacy counter items) at once, repricing groceries to today lower Fresh and Go prices, and returns items with the total so Pay is next.",
     request: z.object({}),
     response: z.object({
       items: z.array(z.object({ name: z.string(), color: z.string(), priceCents: z.number() })),
@@ -2636,20 +2636,26 @@ export const Actions = {
     }),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.cartItems)
-        .where(eq(schema.cartItems.status, "counter"))
-        .orderBy(asc(schema.cartItems.id));
-      if (rows.length === 0) throw new Error("There is nothing on the counter to scan.");
-      await db
-        .update(schema.cartItems)
-        .set({ status: "scanned" })
-        .where(eq(schema.cartItems.status, "counter"));
+      // Automatic scan for everybody (Selena, 2026-12-29): checkout
+      // at the top scans straight from the cart — no counter step,
+      // no manual scanning choice. Legacy counter items scan too.
+      const all = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
+      const rows = all.filter((r) => r.status === "cart" || r.status === "counter");
+      if (rows.length === 0) throw new Error("Your shopping cart is empty — add something first, then checkout at the top.");
+      // Groceries already in a cart get today's lower Fresh and Go
+      // price too (idempotent: new items already carry it).
+      const groceryPrices = new Map(placeStockFor("grocery").map((i) => [i.name, i.priceCents]));
+      const priced = rows.map((r) => ({
+        ...r,
+        priceCents: r.section === "grocery" ? (groceryPrices.get(r.name) ?? r.priceCents) : r.priceCents,
+      }));
+      for (const r of priced) {
+        await db.update(schema.cartItems).set({ status: "scanned", priceCents: r.priceCents }).where(eq(schema.cartItems.id, r.id));
+      }
       ctx.invalidateQueries();
       return {
-        items: rows.map((r) => ({ name: r.name, color: r.color, priceCents: r.priceCents })),
-        totalCents: rows.reduce((sum, r) => sum + r.priceCents, 0),
+        items: priced.map((r) => ({ name: r.name, color: r.color, priceCents: r.priceCents })),
+        totalCents: priced.reduce((sum, r) => sum + r.priceCents, 0),
       };
     },
   }),
@@ -2678,7 +2684,7 @@ export const Actions = {
       return {
         totalCents: total,
         balanceCents: balance,
-        narration: `You tap your card on the card machine. It beeps happily: payment approved. You paid $${(total / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. Now, who is bagging these up?`,
+        narration: `You tap your card on the card machine. It beeps happily: payment approved. You paid $${(total / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. Tap Bag everything and take it home — groceries go straight to your kitchen to arrange.`,
       };
     },
   }),

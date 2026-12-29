@@ -140,8 +140,9 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-mirror-accuracy";
+const UPDATE_VERSION = "2026-12-29-checkout-top-autoscan";
 const UPDATE_NOTES = [
+  "Checkout moved to the top of every store, right under Leave and the store name — no more hunting at the bottom. Scanning is automatic for everybody: tap Checkout, listen to the beeps, then Pay. After you pay, one tap bags everything and takes it home, and groceries go straight to your kitchen to arrange in the pantry, cabinets, fridge, or counter. Fresh and Go prices came down again.",
   "Talking mirror fixed for accuracy: it now judges exactly what you are wearing — shoes and bows included — and pink with blue jeans matches like it should. The fixed sample voice only plays in Settings now, never before a verdict.",
   "Bakery: checkout is right under your tray now, and the prep and back-room stuff only shows when you clock in to work — grabbing a tray as a customer stays simple.",
   "Apartments tab at the top, under Harbor Complex: see who lives in which apartment or house, knock or ring the doorbell, and they can open the door or say not now. Invite players over from the top of the directory.",
@@ -226,7 +227,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
   },
   grocery: {
     heading: "Fresh and Go — grocery store",
-    description: "Fresh and Go — grocery store, open 24 hours, with prices brought down a bit across every aisle. Set up by aisles like a real grocery store, everything categorized where it belongs: the produce aisle, the meat aisle, the seafood aisle, dairy and eggs, bread, the deli, frozen, pantry, the cereal aisle, baking, Mexican ingredients, spices and sauces, drinks, the candy aisle, snacks, the basket aisle with gift baskets and shell baskets you can grab and take with you to the beach, and small, medium, and large casting nets for the pier and the Casting Dock to the beach, and cleaning and laundry supplies. There is no long list: you browse ONE item at a time, like a slider. Use Previous aisle and Next aisle to move between aisles, Previous item and Next item to slide through the items in an aisle, the minus and plus buttons to choose how many, and Add to put it straight in your cart — the same cart as everywhere else.",
+    description: "Fresh and Go — grocery store, open 24 hours, with prices brought down again across every aisle, and checkout is at the top right under Leave with automatic scanning for everybody. Set up by aisles like a real grocery store, everything categorized where it belongs: the produce aisle, the meat aisle, the seafood aisle, dairy and eggs, bread, the deli, frozen, pantry, the cereal aisle, baking, Mexican ingredients, spices and sauces, drinks, the candy aisle, snacks, the basket aisle with gift baskets and shell baskets you can grab and take with you to the beach, and small, medium, and large casting nets for the pier and the Casting Dock to the beach, and cleaning and laundry supplies. There is no long list: you browse ONE item at a time, like a slider. Use Previous aisle and Next aisle to move between aisles, Previous item and Next item to slide through the items in an aisle, the minus and plus buttons to choose how many, and Add to put it straight in your cart — the same cart as everywhere else.",
     services: [],
   },
   furniture: {
@@ -4916,7 +4917,7 @@ function StorePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Ready to pay when you are.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -4938,7 +4939,8 @@ function StorePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say("All bagged. Your bags are ready to take home.");
+      const done = await api.finishCheckout({});
+      say(done.narration);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -4988,6 +4990,26 @@ function StorePanel(props: {
       >
         Leave the clothing store — go back outside
       </button>
+      <CartAndCheckout
+        inCart={props.inCart}
+        onCounter={props.onCounter}
+        scanned={props.scanned}
+        paid={props.paid}
+        bagged={props.bagged}
+        scannedTotal={scannedTotal}
+        busy={checkoutBusy}
+        tryOnIds={tryOnIds}
+        setTryOnIds={setTryOnIds}
+        onRemove={(id) => removeFromCart.mutate(id)}
+        onMoveToCounter={() => moveToCounter.mutate()}
+        onScanItem={(id) => scanItem.mutate(id)}
+        onAutoScan={autoScan}
+        onPay={() => pay.mutate()}
+        onBagItem={(id) => bagItem.mutate(id)}
+        onCashierBag={cashierBag}
+        onFinish={() => finish.mutate()}
+        say={say}
+      />
 
       <fieldset>
         <legend className="text-lg font-medium">Where do you want to check out first?</legend>
@@ -5104,26 +5126,6 @@ function StorePanel(props: {
         </div>
       )}
 
-      <CartAndCheckout
-        inCart={props.inCart}
-        onCounter={props.onCounter}
-        scanned={props.scanned}
-        paid={props.paid}
-        bagged={props.bagged}
-        scannedTotal={scannedTotal}
-        busy={checkoutBusy}
-        tryOnIds={tryOnIds}
-        setTryOnIds={setTryOnIds}
-        onRemove={(id) => removeFromCart.mutate(id)}
-        onMoveToCounter={() => moveToCounter.mutate()}
-        onScanItem={(id) => scanItem.mutate(id)}
-        onAutoScan={autoScan}
-        onPay={() => pay.mutate()}
-        onBagItem={(id) => bagItem.mutate(id)}
-        onCashierBag={cashierBag}
-        onFinish={() => finish.mutate()}
-        say={say}
-      />
 
       {props.inCart.filter((c) => c.category !== "instrument").length > 0 && (
         <section aria-labelledby="mirror-heading" className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
@@ -5234,10 +5236,10 @@ function CartAndCheckout(props: {
     return (
       <section aria-labelledby="cart-heading" className="mt-8">
         <h3 id="cart-heading" className="font-display text-xl font-semibold">
-          Your shopping cart
+          Checkout — your shopping cart
         </h3>
         <p className="mt-1 text-base text-[var(--dim)]">
-          Your shopping cart is empty. It rolls along with you wherever you go in the store.
+          Checkout is right here at the top. Your shopping cart is empty — add something and checkout will be right here, with automatic scanning for everybody.
         </p>
       </section>
     );
@@ -5247,8 +5249,9 @@ function CartAndCheckout(props: {
   return (
     <section aria-labelledby="cart-heading" className="mt-8">
       <h3 id="cart-heading" className="font-display text-xl font-semibold">
-        Your shopping cart
+        Checkout — your shopping cart
       </h3>
+      <p className="mt-1 text-base text-[var(--dim)]">Checkout is right here at the top, under Leave. Scanning is automatic for everybody.</p>
 
       {inCart.length > 0 && (
         <>
@@ -5284,10 +5287,10 @@ function CartAndCheckout(props: {
           <button
             type="button"
             disabled={props.busy}
-            onClick={props.onMoveToCounter}
+            onClick={props.onAutoScan}
             className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
           >
-            Take everything to the checkout counter
+            Checkout — automatic scan everything, then pay
           </button>
         </>
       )}
@@ -5302,35 +5305,18 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-base">How do you want to scan them?</p>
           <button
             type="button"
             disabled={props.busy}
             onClick={props.onAutoScan}
             className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
           >
-            Automatic scanning — the cashier scans them all
+            Checkout — automatic scan everything, then pay
           </button>
-          <p className="mt-3 text-base">Or scan each one yourself:</p>
-          <ul className="mt-2 space-y-2">
-            {onCounter.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() => props.onScanItem(item.id)}
-                  className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg"
-                  aria-label={`Scan the ${item.color} ${item.name.toLowerCase()}, ${money(item.priceCents)}`}
-                >
-                  Scan the {item.color} {item.name.toLowerCase()} — {money(item.priceCents)}
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
 
-      {scanned.length > 0 && onCounter.length === 0 && (
+      {scanned.length > 0 && (
         <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h4 className="text-lg font-semibold">Scanned — total {money(props.scannedTotal)}</h4>
           <ul className="mt-2 list-disc space-y-1 pl-6 text-base">
@@ -5361,31 +5347,14 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-base">Who's bagging?</p>
           <button
             type="button"
             disabled={props.busy}
             onClick={props.onCashierBag}
             className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
           >
-            Have the cashier bag them for me
+            Bag everything and take it home — groceries go to my kitchen
           </button>
-          <p className="mt-3 text-base">Or bag each one yourself:</p>
-          <ul className="mt-2 space-y-2">
-            {paid.map((item) => (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  disabled={props.busy}
-                  onClick={() => props.onBagItem(item.id)}
-                  className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg"
-                  aria-label={`Put the ${item.color} ${item.name.toLowerCase()} in a bag`}
-                >
-                  Bag the {item.color} {item.name.toLowerCase()}
-                </button>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
 
@@ -5541,7 +5510,7 @@ function MusicShopPanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Ready to pay when you are.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -5560,7 +5529,8 @@ function MusicShopPanel(props: {
         await delay(900);
       }
       await delay(400);
-      say("All packed. Your music is ready to take home.");
+      const done = await api.finishCheckout({});
+      say(done.narration);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -5579,6 +5549,26 @@ function MusicShopPanel(props: {
       >
         Leave the music shop — go back outside
       </button>
+      <CartAndCheckout
+        inCart={props.inCart}
+        onCounter={props.onCounter}
+        scanned={props.scanned}
+        paid={props.paid}
+        bagged={props.bagged}
+        scannedTotal={scannedTotal}
+        busy={checkoutBusy}
+        tryOnIds={[]}
+        setTryOnIds={() => () => []}
+        onRemove={(id) => removeFromCart.mutate(id)}
+        onMoveToCounter={() => moveToCounter.mutate()}
+        onScanItem={(id) => scanItem.mutate(id)}
+        onAutoScan={autoScan}
+        onPay={() => pay.mutate()}
+        onBagItem={(id) => bagItem.mutate(id)}
+        onCashierBag={cashierBag}
+        onFinish={() => finish.mutate()}
+        say={say}
+      />
       <p className="mt-1 text-base text-[var(--dim)]">
         Instruments and music things to browse and buy. The shop restocks every three minutes, so there is always something new.
         {stock.data ? ` Fresh stock arrives in about ${Math.ceil(stock.data.secondsLeft / 60)} minute${stock.data.secondsLeft > 90 ? "s" : ""}.` : ""}
@@ -5664,26 +5654,6 @@ function MusicShopPanel(props: {
         </div>
       )}
 
-      <CartAndCheckout
-        inCart={props.inCart}
-        onCounter={props.onCounter}
-        scanned={props.scanned}
-        paid={props.paid}
-        bagged={props.bagged}
-        scannedTotal={scannedTotal}
-        busy={checkoutBusy}
-        tryOnIds={[]}
-        setTryOnIds={() => () => []}
-        onRemove={(id) => removeFromCart.mutate(id)}
-        onMoveToCounter={() => moveToCounter.mutate()}
-        onScanItem={(id) => scanItem.mutate(id)}
-        onAutoScan={autoScan}
-        onPay={() => pay.mutate()}
-        onBagItem={(id) => bagItem.mutate(id)}
-        onCashierBag={cashierBag}
-        onFinish={() => finish.mutate()}
-        say={say}
-      />
       <section aria-labelledby="collection-heading" className="mt-8">
         <h3 id="collection-heading" className="font-display text-xl font-semibold">Your music collection</h3>
         {collection.length === 0 ? (
@@ -9086,7 +9056,7 @@ function GenericPlacePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Ready to pay when you are.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -9105,7 +9075,8 @@ function GenericPlacePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say("All bagged and ready to take home.");
+      const done = await api.finishCheckout({});
+      say(done.narration);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -9299,7 +9270,7 @@ function GenericPlacePanel(props: {
       }
       await playKitchenSound("tray");
       await delay(ANNOUNCE_GAP_MS);
-      say(`On your tray: ${qty} of the ${item.name}, ${money(qty * item.priceCents)}. Keep picking groups, or pay at checkout below when you are ready.`);
+      say(`On your tray: ${qty} of the ${item.name}, ${money(qty * item.priceCents)}. Keep picking groups, or checkout is at the top, right under Leave.`);
       invalidate();
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
@@ -9323,6 +9294,28 @@ function GenericPlacePanel(props: {
       >
         Leave {PLACES[placeKey].label} — go back outside to Map and Walk step-by-step
       </button>
+      {(["grocery","cafe","restaurant","bakery","bookstore","library","bath","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) || props.inCart.length + props.onCounter.length + props.scanned.length + props.paid.length + props.bagged.length > 0) && (
+        <CartAndCheckout
+            inCart={props.inCart}
+            onCounter={props.onCounter}
+            scanned={props.scanned}
+            paid={props.paid}
+            bagged={props.bagged}
+            scannedTotal={scannedTotal}
+            busy={checkoutBusy}
+            tryOnIds={[]}
+            setTryOnIds={() => () => []}
+            onRemove={(id) => removeFromCart.mutate(id)}
+            onMoveToCounter={() => moveToCounter.mutate()}
+            onScanItem={(id) => scanItem.mutate(id)}
+            onAutoScan={autoScan}
+            onPay={() => pay.mutate()}
+            onBagItem={(id) => bagItem.mutate(id)}
+            onCashierBag={cashierBag}
+            onFinish={() => finish.mutate()}
+            say={say}
+          />
+      )}
       <p className="mt-3 text-base leading-relaxed">{details.description}</p>
 
       {placeKey === "beach" && (
@@ -9411,7 +9404,7 @@ function GenericPlacePanel(props: {
               await playEat();
               await delay(ANNOUNCE_GAP_MS);
               say(mine.length > 0
-                ? `You slide into a cozy booth with your order: ${mine.map((c) => c.name).join(", ")}. Take your time and enjoy every bite — the booth is yours as long as you like. Pay at checkout below when you are ready.`
+                ? `You slide into a cozy booth with your order: ${mine.map((c) => c.name).join(", ")}. Take your time and enjoy every bite — the booth is yours as long as you like. Checkout is at the top, right under Leave.`
                 : "You slide into a cozy booth. Order something above first, and it will be brought right here to your booth to enjoy.");
             }}
             className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left">
@@ -9431,7 +9424,7 @@ function GenericPlacePanel(props: {
             the pastry groups pop up right here — donuts with donuts, churros, conchas and pan
             dulce, pies, cookies, cakes, croissants, éclairs, tres leches, flan, cupcakes,
             cinnamon rolls, bagels, and bread. Open a group, pick what you want, choose how
-            many, and put them on your tray. Pay at checkout below.
+            many, and put them on your tray. Checkout is at the top, right under Leave.
           </p>
           <button type="button" aria-expanded={trayOpen}
             aria-label="Grab a tray and pick what you want from the bakery racks"
@@ -9449,31 +9442,6 @@ function GenericPlacePanel(props: {
             <GroupedOrderPicker title="Your tray — pick a pastry group" groups={PLACE_MENU_GROUPS.bakery ?? []}
               items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} say={say} />
           )}
-          <h4 className="font-display mt-6 text-xl font-semibold">Bakery checkout — pay for your tray</h4>
-          <p className="mt-1 text-base text-[var(--dim)]">
-            Checkout is right here under your tray. Put your tray on the counter, scan, pay,
-            and bag — no beeps at the bakery, just the bag rustling.
-          </p>
-          <CartAndCheckout
-            inCart={props.inCart}
-            onCounter={props.onCounter}
-            scanned={props.scanned}
-            paid={props.paid}
-            bagged={props.bagged}
-            scannedTotal={scannedTotal}
-            busy={checkoutBusy}
-            tryOnIds={[]}
-            setTryOnIds={() => () => []}
-            onRemove={(id) => removeFromCart.mutate(id)}
-            onMoveToCounter={() => moveToCounter.mutate()}
-            onScanItem={(id) => scanItem.mutate(id)}
-            onAutoScan={autoScan}
-            onPay={() => pay.mutate()}
-            onBagItem={(id) => bagItem.mutate(id)}
-            onCashierBag={cashierBag}
-            onFinish={() => finish.mutate()}
-            say={say}
-          />
         </div>
       )}
       {placeKey === "bakery" && (
@@ -9876,28 +9844,6 @@ function GenericPlacePanel(props: {
         </div>
       )}
       </>
-      )}
-      {!["beach", "pier", "castingdock", "houses", "seashop", "atm"].includes(placeKey) && (
-      <CartAndCheckout
-        inCart={props.inCart}
-        onCounter={props.onCounter}
-        scanned={props.scanned}
-        paid={props.paid}
-        bagged={props.bagged}
-        scannedTotal={scannedTotal}
-        busy={checkoutBusy}
-        tryOnIds={[]}
-        setTryOnIds={() => () => []}
-        onRemove={(id) => removeFromCart.mutate(id)}
-        onMoveToCounter={() => moveToCounter.mutate()}
-        onScanItem={(id) => scanItem.mutate(id)}
-        onAutoScan={autoScan}
-        onPay={() => pay.mutate()}
-        onBagItem={(id) => bagItem.mutate(id)}
-        onCashierBag={cashierBag}
-        onFinish={() => finish.mutate()}
-        say={say}
-      />
       )}
     </section>
   );
