@@ -14,6 +14,7 @@ playActivitySound,
 playBeep,
 playCartRoll,
 playChime,
+playMirrorChime,
 playDoorbell,
 playKeyDoor,
 playClick,
@@ -22,6 +23,7 @@ setClockLoop,
 setClockVolume,
 setWavesEnabled,
 setWavesVolume,
+setMirrorVolume,
 duckWaves,
 duckFireplace,
 setFireplaceLit,
@@ -461,9 +463,10 @@ interface SoundSettings {
   clockVol: number;
   wavesOn: boolean;
   wavesVol: number;
+  mirrorVol: number;
 }
 function loadSoundSettings(): SoundSettings {
-  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, clockOn: true, clockVol: 30, wavesOn: true, wavesVol: 40 };
+  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, clockOn: true, clockVol: 30, wavesOn: true, wavesVol: 40, mirrorVol: 90 };
   try {
     const raw = window.localStorage.getItem(SOUND_SETTINGS_KEY);
     if (!raw) return fallback;
@@ -483,6 +486,9 @@ function loadSoundSettings(): SoundSettings {
       // on/off is respected, and waves start at their soft default.
       wavesOn: bool(parsed.wavesOn, bool(parsed.weatherOn, fallback.wavesOn)),
       wavesVol: pct(parsed.wavesVol, fallback.wavesVol),
+      // Mirror loudness defaults to a decent, clearly audible 90;
+      // older saved settings have no mirrorVol and get the default.
+      mirrorVol: pct(parsed.mirrorVol, fallback.mirrorVol),
     };
   } catch {
     return fallback;
@@ -823,6 +829,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   const [clockVol, setClockVol] = useState(initialSettings.clockVol);
   const [wavesOn, setWavesOn] = useState(initialSettings.wavesOn);
   const [wavesVol, setWavesVol] = useState(initialSettings.wavesVol);
+  const [mirrorVol, setMirrorVol] = useState(initialSettings.mirrorVol);
   // The fireplace (luxury apartments only): lit or not.
   const [fireplaceLit, setFireplaceLitState] = useState(false);
   // The ice cream truck: not here, passing (call it within ~15
@@ -980,18 +987,22 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     setWavesVolume(wavesVol / 100);
   }, [wavesVol]);
 
+  useEffect(() => {
+    setMirrorVolume(mirrorVol / 100);
+  }, [mirrorVol]);
+
   // Save the sound settings on this device whenever they change, so
   // the loudness Selena chose is still set next time she plays.
   useEffect(() => {
     try {
       window.localStorage.setItem(
         SOUND_SETTINGS_KEY,
-        JSON.stringify({ soundOn, musicOn, musicVol, volume, clockOn, clockVol, wavesOn, wavesVol, balanceVersion: SOUND_BALANCE_VERSION }),
+        JSON.stringify({ soundOn, musicOn, musicVol, volume, clockOn, clockVol, wavesOn, wavesVol, mirrorVol, balanceVersion: SOUND_BALANCE_VERSION }),
       );
     } catch {
       // Storage unavailable — settings just won't persist this time.
     }
-  }, [soundOn, musicOn, musicVol, volume, clockOn, clockVol, wavesOn, wavesVol]);
+  }, [soundOn, musicOn, musicVol, volume, clockOn, clockVol, wavesOn, wavesVol, mirrorVol]);
 
   // One status refresh on arrival. After that, say() keeps the
   // snapshot current — there is deliberately NO polling interval
@@ -1464,7 +1475,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
-              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, clock loudness, waves loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
+              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, clock loudness, waves loudness, mirror loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
             ] as const
           ).map(([tab, label, ariaLabel, announcement]) => (
             <button
@@ -1842,6 +1853,86 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             quieter and Waves louder buttons. Each slider step changes the waves by 5
             percent, each button tap by 10 percent.
             This is only for the beach waves — it changes nothing else, and your choice is
+            saved on this phone.
+          </p>
+        </div>
+        <div className="mt-3">
+          <p className="text-lg">Mirror loudness: {mirrorVol} percent</p>
+          <div className="mt-2 flex gap-4">
+            <input
+              type="range"
+              className="loudness-slider"
+              min={0}
+              max={100}
+              step={5}
+              value={mirrorVol}
+              aria-label="Mirror loudness slider"
+              aria-orientation="vertical"
+              aria-valuetext={`${mirrorVol} percent`}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setMirrorVol(next);
+                setMirrorVolume(next / 100);
+              }}
+            />
+            <div className="flex flex-1 flex-col gap-3">
+            <button
+              type="button"
+              aria-label="Mirror quieter"
+              onClick={() => {
+                const next = Math.max(0, mirrorVol - 10);
+                setMirrorVol(next);
+                setMirrorVolume(next / 100);
+                say(
+                  next === mirrorVol
+                    ? `Mirror loudness is already at ${mirrorVol} percent — that is the quietest it goes.`
+                    : `Mirror loudness: ${next} percent.`,
+                  { noDuck: true },
+                );
+              }}
+              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+            >
+              − Mirror quieter
+            </button>
+            <button
+              type="button"
+              aria-label="Mirror louder"
+              onClick={() => {
+                const next = Math.min(100, mirrorVol + 10);
+                setMirrorVol(next);
+                setMirrorVolume(next / 100);
+                say(
+                  next === mirrorVol
+                    ? `Mirror loudness is already at ${mirrorVol} percent — that is the loudest it goes.`
+                    : `Mirror loudness: ${next} percent.`,
+                  { noDuck: true },
+                );
+              }}
+              className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+            >
+              + Mirror louder
+            </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Hear the talking mirror"
+            onClick={async () => {
+              unlockAudio();
+              await playMirrorChime();
+              await delay(ANNOUNCE_GAP_MS);
+              say(`That was the talking mirror at ${mirrorVol} percent.`);
+            }}
+            className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+          >
+            Hear the talking mirror
+          </button>
+          <p className="mt-1 text-sm text-[var(--dim)]">
+            Slide the Mirror loudness slider up for louder and down for quieter — with VoiceOver,
+            focus the slider and swipe up or down, and it tells you the percent. Or use the Mirror
+            quieter and Mirror louder buttons. Each slider step changes the talking mirror by 5
+            percent, each button tap by 10 percent. Tap Hear the talking mirror to check it.
+            This is only for the talking mirror — it changes nothing else, and your choice is
             saved on this phone.
           </p>
         </div>
@@ -2592,7 +2683,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string) => vo
     const v = askMirror(wornPieces(outfit), player.season, "home");
     const detail = v.detail;
     setVerdictState({ outfitKey, verdict: v });
-    await playChime();
+    await playMirrorChime();
     await delay(ANNOUNCE_GAP_MS);
     say(
       `The talking mirror, between your bedroom and your materials closet, looks at exactly what you have equipped and are wearing: ${wearing.join(", ")}. It says: ${v.headline} ${detail}`,
@@ -4231,7 +4322,7 @@ function StorePanel(props: {
               setVerdict(v);
               // A short chime, then the announcement — the mirror
               // only ever names the pieces being tried on here.
-              await playChime();
+              await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               say(`The talking mirror looks at exactly what you are trying on and says: ${v.headline} ${v.detail}`);
             }}
@@ -8475,7 +8566,7 @@ function WardrobePanel({
       // only the outfit you are actually wearing now.
       const v = askMirror(wornPieces(result.outfit), player.season, "home");
       const detail = v.detail;
-      await playChime();
+      await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ")} — and says: ${v.headline} ${detail}`);
     },
@@ -8495,7 +8586,7 @@ function WardrobePanel({
       await playShortStep(result.shoeSound);
       await delay(ANNOUNCE_GAP_MS);
       const v = askMirror(wornPieces(result.outfit), player.season, "home");
-      await playChime();
+      await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       say(`${result.narration} The talking mirror between your bedroom and your materials closet looks at exactly what you are wearing — ${wornList(result.outfit).join(", ") || "nothing yet"} — and says: ${v.headline} ${v.detail}`);
     },

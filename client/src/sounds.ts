@@ -490,6 +490,21 @@ export function playCar(): Promise<void> {
 // player had equipped, so the mirror seemed to judge clothes that
 // were not being worn. The mirror now chimes, then announces a
 // verdict about exactly the equipped outfit.
+//
+// Mirror loudness: its OWN level (0..1), default 0.9 — decent and
+// clearly audible (Selena: the mirror was perfect but she could not
+// hear it) — set by the Mirror loudness slider/steppers in Settings,
+// separate from every other channel.
+let mirrorVolumeLevel = 0.9;
+
+/** The Mirror loudness slider/steppers in the UI (0..1). Mirror only. */
+export function setMirrorVolume(v: number) {
+  mirrorVolumeLevel = Math.max(0, Math.min(1, v));
+}
+
+export function getMirrorVolume() {
+  return mirrorVolumeLevel;
+}
 
 // --- The apartment clock loop ----------------------------------------------
 //
@@ -2029,6 +2044,7 @@ function tone(
   type: OscillatorType,
   gainPeak: number,
   freqEnd?: number,
+  levelScale?: number,
 ) {
   const osc = ac.createOscillator();
   const gain = ac.createGain();
@@ -2036,7 +2052,7 @@ function tone(
   osc.frequency.setValueAtTime(freq, start);
   if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, start + dur);
   gain.gain.setValueAtTime(0, start);
-  gain.gain.linearRampToValueAtTime(gainPeak * synthLevel(), start + 0.01);
+  gain.gain.linearRampToValueAtTime(gainPeak * (levelScale ?? synthLevel()), start + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   osc.connect(gain).connect(ac.destination);
   osc.start(start);
@@ -2097,6 +2113,18 @@ export function playChime(): Promise<void> {
   const t = ac.currentTime;
   tone(ac, t, 880, 0.18, "sine", 0.16);
   tone(ac, t + 0.14, 1318, 0.3, "sine", 0.16);
+  return wait(550);
+}
+
+/** The talking mirror's chime, at Mirror loudness only. Stronger
+ *  than the general chime so it is clearly audible at the 90%
+ *  default, and it finishes before the verdict announcement. */
+export function playMirrorChime(): Promise<void> {
+  const ac = audio();
+  if (!ac) return Promise.resolve();
+  const t = ac.currentTime;
+  tone(ac, t, 880, 0.18, "sine", 0.3, undefined, mirrorVolumeLevel);
+  tone(ac, t + 0.14, 1318, 0.3, "sine", 0.3, undefined, mirrorVolumeLevel);
   return wait(550);
 }
 
