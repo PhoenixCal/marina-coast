@@ -90,10 +90,18 @@ export function PhoneSystem({
   const [usernameError, setUsernameError] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [thread, setThread] = useState<{ withUsername: string; messages: TextRow[] } | null>(null);
-  const [draft, setDraft] = useState("");
+  // Message boxes are deliberately UNcontrolled (refs, not state):
+  // iOS dictation composes text inside the field, and a controlled
+  // value re-rendered by the 3-second poll wiped it mid-sentence
+  // (Selena, 2026-12-28: dictation "not even typing anything").
+  // The DOM holds the words; refs mirror them so tab switches and
+  // polls can never lose a half-dictated message.
+  const draftByConversationRef = useRef(new Map<string, string>());
+  const draftBoxRef = useRef<HTMLTextAreaElement | null>(null);
   const [draftError, setDraftError] = useState("");
   const [callMuted, setCallMuted] = useState(false);
-  const [chatDraft, setChatDraft] = useState("");
+  const chatDraftRef = useRef("");
+  const chatBoxRef = useRef<HTMLTextAreaElement | null>(null);
   const [chatError, setChatError] = useState("");
   const [chatNotify, setChatNotify] = useState<boolean>(() => {
     try { return window.localStorage.getItem(CHAT_NOTIFY_KEY) !== "off"; } catch { return true; }
@@ -542,7 +550,7 @@ export function PhoneSystem({
 
   const sendDraft = async () => {
     if (!conversationId) return;
-    const body = draft.trim();
+    const body = (draftBoxRef.current?.value ?? draftByConversationRef.current.get(conversationId) ?? "").trim();
     if (!body) {
       setDraftError("Type your text first, then tap Send text.");
       return;
@@ -550,7 +558,8 @@ export function PhoneSystem({
     setDraftError("");
     try {
       const result = await api.sendText({ deviceSecret: secret(), toId: conversationId, body });
-      setDraft("");
+      draftByConversationRef.current.delete(conversationId);
+      if (draftBoxRef.current) draftBoxRef.current.value = "";
       sayRef.current(result.narration);
       await loadThread(conversationId);
     } catch (error) {
@@ -562,7 +571,7 @@ export function PhoneSystem({
   };
 
   const sendPublicChat = async () => {
-    const body = chatDraft.trim();
+    const body = (chatBoxRef.current?.value ?? chatDraftRef.current).trim();
     if (!body) {
       setChatError("Type your Public Chat message first, then tap Send to Public Chat.");
       return;
@@ -570,7 +579,8 @@ export function PhoneSystem({
     setChatError("");
     try {
       const result = await api.postPublicChat({ deviceSecret: secret(), body });
-      setChatDraft("");
+      chatDraftRef.current = "";
+      if (chatBoxRef.current) chatBoxRef.current.value = "";
       sayRef.current(result.narration);
     } catch (error) {
       const message = error instanceof Error ? error.message : "That Public Chat message did not send — try again.";
@@ -947,10 +957,15 @@ export function PhoneSystem({
           </label>
           <textarea
             id="public-chat-box"
+            ref={chatBoxRef}
             {...FIELDS.postPublicChat.body}
-            value={chatDraft}
+            defaultValue={chatDraftRef.current}
             rows={3}
-            onChange={(e) => setChatDraft(e.target.value)}
+            autoCapitalize="sentences"
+            autoCorrect="on"
+            spellCheck={true}
+            onInput={(e) => { chatDraftRef.current = e.currentTarget.value; }}
+            onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; }}
             aria-label="Public Chat message to everyone"
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
           />
@@ -1006,11 +1021,17 @@ export function PhoneSystem({
                 Text {thread?.withUsername ?? conversationPerson?.username ?? ""}
               </label>
               <textarea
+                key={conversationId}
                 id="phone-text-box"
+                ref={draftBoxRef}
                 {...FIELDS.sendText.body}
-                value={draft}
+                defaultValue={draftByConversationRef.current.get(conversationId) ?? ""}
                 rows={3}
-                onChange={(e) => setDraft(e.target.value)}
+                autoCapitalize="sentences"
+                autoCorrect="on"
+                spellCheck={true}
+                onInput={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
+                onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
                 aria-label={`Message to ${thread?.withUsername ?? conversationPerson?.username ?? "them"}`}
                 className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
               />
