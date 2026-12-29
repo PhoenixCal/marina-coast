@@ -147,8 +147,11 @@ export function AuthGate({ children }: { children: ReactNode }) {
         pets, job, and things — will be right where you left it.
       </p>
       <p className="mt-3 text-lg">
-        New here? Choose Create account, pick a username and a PIN of 4 to 8 numbers, then pick
-        your character and move in. Remember your PIN — it is how you get back into your town.
+        New here? Choose Create account, pick a kind, clean username and a PIN of 4 to 8 numbers,
+        then pick your character and move in. Remember your PIN — it is how you get back into
+        your town. Marina Coast rules: be kind to each other, no bullying, harassment, or hate,
+        no sexual content or asking personal info, no cheating or scamming, and keep Public Chat
+        friendly for everyone.
       </p>
 
       <section aria-labelledby="walkthrough-heading" className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5">

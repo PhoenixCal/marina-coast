@@ -393,6 +393,12 @@ export const phoneProfiles = sqliteTable("phone_profiles", {
   username: text("username").notNull(),
   usernameLower: text("username_lower").notNull().unique(),
   micOn: integer("mic_on").notNull().default(0),
+  // Creator moderation (Selena, 2026-12-28): muted players cannot
+  // talk (mic forced off, no Public Chat/texts/calls); kicked
+  // players are off the social server entirely until Phoenix lets
+  // them back in. Their town save is never touched.
+  muted: integer("muted").notNull().default(0),
+  kicked: integer("kicked").notNull().default(0),
   audience: text("audience", { enum: ["everyone", "friends"] }).notNull().default("everyone"),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),

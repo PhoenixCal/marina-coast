@@ -18,6 +18,7 @@
 import { defineAction, z, type Ctx } from "./sdk-shim";
 import { and, asc, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema";
+import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
 // Standalone hosting: the creator username comes from the host's
 // CREATOR_USERNAME env (live value: Phoenix, already registered).
@@ -31,6 +32,9 @@ const isCreatorName = (usernameLower: string | undefined) =>
 const ONLINE_MS = 45_000;
 const RING_MS = 60_000;
 const SIGNAL_KEEP_MS = 120_000;
+// Messages clear after two days (Selena, 2026-12-28) so Public Chat
+// and texts never eat the database storage.
+const MESSAGE_KEEP_MS = 2 * 24 * 60 * 60 * 1000;
 
 type Profile = typeof schema.phoneProfiles.$inferSelect;
 
@@ -91,7 +95,30 @@ async function areFriends(ctx: Ctx, a: string, b: string): Promise<boolean> {
   return Boolean(row);
 }
 
-/** Ringing calls nobody answered become missed; old signals age out. */
+const isMuted = (profile: Profile) => profile.muted === 1;
+const isKicked = (profile: Profile) => profile.kicked === 1;
+
+/** Creator moderation, enforced on the server for every social
+ *  action (Selena, 2026-12-28): a muted player's mic is forced off
+ *  and they cannot post, text, or call; a kicked player is off the
+ *  social server until Phoenix lets them back in. */
+function assertCanTalk(me: Profile) {
+  if (isKicked(me)) {
+    throw new Error("You were kicked off the Marina Coast server by Phoenix, the Creator, for breaking the rules. Your town save is safe. You cannot chat, text, call, or use voice chat unless Phoenix lets you back in.");
+  }
+  if (isMuted(me)) {
+    throw new Error("Phoenix, the Creator, muted you for breaking the rules. Your microphone is off and you cannot post in Public Chat, send texts, or call until Phoenix unmutes you.");
+  }
+}
+
+function assertTargetReachable(them: Profile) {
+  if (isKicked(them)) {
+    throw new Error(`${them.username} was kicked off the Marina Coast server and cannot be reached right now.`);
+  }
+}
+
+/** Ringing calls nobody answered become missed; old signals age out;
+ *  Public Chat messages and texts older than two days are cleared. */
 async function tidyPhone(ctx: Ctx) {
   const db = ctx.db<typeof schema>();
   const now = Date.now();
@@ -110,6 +137,13 @@ async function tidyPhone(ctx: Ctx) {
   await db
     .delete(schema.callSignals)
     .where(lt(schema.callSignals.createdAt, new Date(now - SIGNAL_KEEP_MS)));
+  const messageCutoff = new Date(now - MESSAGE_KEEP_MS);
+  await db
+    .delete(schema.publicChatMessages)
+    .where(lt(schema.publicChatMessages.createdAt, messageCutoff));
+  await db
+    .delete(schema.textMessages)
+    .where(lt(schema.textMessages.createdAt, messageCutoff));
 }
 
 const personShape = z.object({
@@ -121,6 +155,9 @@ const personShape = z.object({
   audience: z.enum(["everyone", "friends"]),
   relation: z.enum(["friend", "requested", "incoming", "none"]),
   unread: z.number(),
+  // Moderation state, only filled in for the Creator's own list.
+  muted: z.boolean(),
+  kicked: z.boolean(),
 });
 
 export const phoneActions = {
@@ -147,7 +184,11 @@ export const phoneActions = {
         // registered the unique-username rule keeps everyone else
         // from taking it. Only typing it explicitly claims it, and
         // only while it is still free.
+        if (args.username && isInappropriateUsername(args.username)) {
+          throw new Error(INAPPROPRIATE_USERNAME_MESSAGE);
+        }
         const suggested = isCreatorName(args.suggestedUsername?.trim().toLowerCase())
+          || (args.suggestedUsername && isInappropriateUsername(args.suggestedUsername))
           ? "Player"
           : args.suggestedUsername;
         const wanted = args.username ?? suggested ?? "Player";
@@ -172,6 +213,9 @@ export const phoneActions = {
         .set({ lastSeenAt: new Date() })
         .where(eq(schema.phoneProfiles.publicId, existing.publicId));
       if (args.username && args.username !== existing.username) {
+        if (isInappropriateUsername(args.username)) {
+          throw new Error(INAPPROPRIATE_USERNAME_MESSAGE);
+        }
         if (await usernameTakenByOther(ctx, args.username, existing.publicId)) {
           throw new Error(`The username ${args.username} is already taken by another player — pick a different one.`);
         }
@@ -200,7 +244,7 @@ export const phoneActions = {
       sinceSignalId: z.number().int().min(0),
     }),
     response: z.object({
-      me: z.object({ id: z.string(), username: z.string(), isCreator: z.boolean() }),
+      me: z.object({ id: z.string(), username: z.string(), isCreator: z.boolean(), muted: z.boolean(), kicked: z.boolean() }),
       people: z.array(personShape),
       incomingRequests: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), fromIsCreator: z.boolean() })),
       incomingCall: z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string() }).nullable(),
@@ -233,9 +277,10 @@ export const phoneActions = {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
       await tidyPhone(ctx);
+      const silenced = isMuted(me) || isKicked(me);
       await db
         .update(schema.phoneProfiles)
-        .set({ lastSeenAt: new Date(), micOn: args.micOn ? 1 : 0, audience: args.audience })
+        .set({ lastSeenAt: new Date(), micOn: !silenced && args.micOn ? 1 : 0, audience: args.audience })
         .where(eq(schema.phoneProfiles.publicId, me.publicId));
 
       const profiles = await db
@@ -292,6 +337,8 @@ export const phoneActions = {
                 ? "requested"
                 : "none") as "friend" | "requested" | "incoming" | "none",
           unread: unreadByFrom.get(p.publicId) ?? 0,
+          muted: isCreatorName(me.usernameLower) ? isMuted(p) : false,
+          kicked: isCreatorName(me.usernameLower) ? isKicked(p) : false,
         }));
 
       const myCalls = await db
@@ -352,7 +399,7 @@ export const phoneActions = {
       }));
 
       return {
-        me: { id: me.publicId, username: me.username, isCreator: isCreatorName(me.usernameLower) },
+        me: { id: me.publicId, username: me.username, isCreator: isCreatorName(me.usernameLower), muted: isMuted(me), kicked: isKicked(me) },
         publicChat,
         people,
         incomingRequests: incoming.map((r) => ({
@@ -384,9 +431,11 @@ export const phoneActions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
+      assertCanTalk(me);
       if (args.toId === me.publicId) throw new Error("That is you — you cannot add yourself.");
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      assertTargetReachable(them);
       if (await areFriends(ctx, me.publicId, them.publicId)) {
         return { narration: `You and ${them.username} are already friends.` };
       }
@@ -461,9 +510,11 @@ export const phoneActions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
+      assertCanTalk(me);
       if (args.toId === me.publicId) throw new Error("That is your own number — pick someone else to text.");
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      assertTargetReachable(them);
       const [row] = await db
         .insert(schema.textMessages)
         .values({ fromPublicId: me.publicId, toPublicId: them.publicId, body: args.body })
@@ -517,9 +568,12 @@ export const phoneActions = {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
       await tidyPhone(ctx);
+      assertCanTalk(me);
       if (args.toId === me.publicId) throw new Error("That is your own number — pick someone else to call.");
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      assertTargetReachable(them);
+      if (isMuted(them)) throw new Error(`${them.username} is muted by Phoenix, the Creator, and cannot take calls right now.`);
       const busy = await db
         .select()
         .from(schema.phoneCalls)
@@ -568,6 +622,7 @@ export const phoneActions = {
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, otherId)).limit(1);
       const name = them?.username ?? "the other player";
       if (args.action === "answer") {
+        assertCanTalk(me);
         if (call.status !== "ringing" || call.calleePublicId !== me.publicId) {
           throw new Error("That call is not ringing anymore.");
         }
@@ -593,6 +648,7 @@ export const phoneActions = {
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
+      assertCanTalk(me);
       const [row] = await db
         .insert(schema.publicChatMessages)
         .values({ fromPublicId: me.publicId, username: me.username, body: args.body })
@@ -617,6 +673,10 @@ export const phoneActions = {
       const me = await requireProfile(ctx, args.deviceSecret);
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      assertCanTalk(me);
+      if (isMuted(them) || isKicked(them)) {
+        throw new Error("Voice chat is not open with that player right now.");
+      }
       // A voice signal is only ever passed when the connection is
       // one both players agreed to: an accepted phone call between
       // exactly these two, or open voice chat where BOTH have their
@@ -650,6 +710,69 @@ export const phoneActions = {
       });
       ctx.invalidateQueries();
       return { ok: true };
+    },
+  }),
+
+  moderatePlayer: defineAction({
+    description:
+      "Creator-only moderation (Phoenix): mute a player (microphone forced off, no Public Chat, texts, or calls), unmute them, kick them off the social server, or let them back in. Nobody else can call this, and the Creator cannot be muted or kicked.",
+    request: z.object({
+      deviceSecret,
+      toId: publicId,
+      action: z.enum(["mute", "unmute", "kick", "unkick"]),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      if (!isCreatorName(me.usernameLower)) {
+        throw new Error("Only Phoenix, the Creator, can mute or kick players.");
+      }
+      if (args.toId === me.publicId) throw new Error("That is you, Phoenix — you cannot mute or kick yourself.");
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      if (isCreatorName(them.usernameLower)) {
+        throw new Error("The Creator cannot be muted or kicked.");
+      }
+      const silencing = args.action === "mute" || args.action === "kick";
+      await db
+        .update(schema.phoneProfiles)
+        .set({
+          ...(args.action === "mute" ? { muted: 1 } : {}),
+          ...(args.action === "unmute" ? { muted: 0 } : {}),
+          ...(args.action === "kick" ? { kicked: 1 } : {}),
+          ...(args.action === "unkick" ? { kicked: 0 } : {}),
+          ...(silencing ? { micOn: 0 } : {}),
+        })
+        .where(eq(schema.phoneProfiles.publicId, them.publicId));
+      if (silencing) {
+        // End any live/ringing call they are in, right now.
+        const calls = await db
+          .select()
+          .from(schema.phoneCalls)
+          .where(
+            and(
+              or(eq(schema.phoneCalls.callerPublicId, them.publicId), eq(schema.phoneCalls.calleePublicId, them.publicId)),
+              or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")),
+            ),
+          );
+        for (const call of calls) {
+          await db
+            .update(schema.phoneCalls)
+            .set({ status: "ended", endedAt: new Date() })
+            .where(eq(schema.phoneCalls.id, call.id));
+        }
+      }
+      ctx.invalidateQueries();
+      const narration =
+        args.action === "mute"
+          ? `${them.username} is muted. Their microphone is turned off, and they cannot post in Public Chat, send texts, or call until you unmute them.`
+          : args.action === "unmute"
+            ? `${them.username} is unmuted. They can talk, chat, text, and call again.`
+            : args.action === "kick"
+              ? `${them.username} is kicked off the Marina Coast server. Their microphone is off, any call ended, and they cannot chat, text, call, or use voice chat. Their town save is safe, and you can let them back in any time.`
+              : `${them.username} is let back in. They can chat, text, call, and use voice chat again.`;
+      return { narration };
     },
   }),
 };

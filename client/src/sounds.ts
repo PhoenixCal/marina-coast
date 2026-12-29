@@ -118,7 +118,25 @@ const effectVolume = () => masterVolume * EFFECT_LEVEL;
 // level the moment the call ends or the mic turns off.
 let callDucking = false;
 const CALL_DUCK_FACTOR = 0.12;
-const callDuckFactor = () => (callDucking ? CALL_DUCK_FACTOR : 1);
+// Dictation quiet (Selena, 2026-12-28): while a chat/text box is
+// focused and she is dictating, ALL game background sound turns
+// off completely so dictation and VoiceOver own her ears; it comes
+// back at its exact chosen level the moment she leaves the box.
+let dictationQuiet = false;
+const callDuckFactor = () => (dictationQuiet ? 0 : callDucking ? CALL_DUCK_FACTOR : 1);
+
+/** Turn dictation quiet on/off (phone.tsx drives this from chat
+ *  and text box focus). Reapplies every background channel. */
+export function setDictationQuiet(on: boolean) {
+  if (dictationQuiet === on) return;
+  dictationQuiet = on;
+  applyClockVolume();
+  applyWavesVolume();
+  applyFireplaceVolume();
+  applyCuddlyVolume();
+  applyCafeVolume();
+  applyGeneralBackgroundVolume();
+}
 
 /** Turn call ducking on/off (phone.tsx drives this from call + mic
  *  state). Reapplies every background channel at once. */
@@ -1038,7 +1056,7 @@ let fireplaceDuckTimer: number | undefined;
 const FIREPLACE_DUCK_RATIO = 0.3;
 
 function fireplaceBaseVolume() {
-  return effectVolume() * 0.85 * (fireplaceDucked ? FIREPLACE_DUCK_RATIO : 1);
+  return effectVolume() * 0.85 * (fireplaceDucked ? FIREPLACE_DUCK_RATIO : 1) * (dictationQuiet ? 0 : 1);
 }
 
 function applyFireplaceVolume() {

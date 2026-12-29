@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
-import { playChime, playPhoneRing, setCallDucking } from "./sounds";
+import { playChime, playPhoneRing, setCallDucking, setDictationQuiet } from "./sounds";
 
 type Sync = ApiResponse<typeof api, "phoneSync">;
 type Person = Sync["people"][number];
@@ -129,6 +129,22 @@ export function PhoneSystem({
   const prevActiveCallRef = useRef<Sync["activeCall"]>(null);
   const conversationRef = useRef<string | null>(null);
   conversationRef.current = conversationId;
+  // Dictation focus guard (Selena, 2026-12-28): while a message box
+  // is focused, game sound is off and poll re-renders/announcements
+  // are held, so dictation lands in a normal, still text field she
+  // can swipe back to and read with VoiceOver. Leaving the box
+  // restores sound and catches everything up at once.
+  const composingRef = useRef(false);
+  const announcedSilencedRef = useRef("");
+  const startComposing = () => {
+    composingRef.current = true;
+    setDictationQuiet(true);
+  };
+  const stopComposing = () => {
+    composingRef.current = false;
+    setDictationQuiet(false);
+    void pollRef.current();
+  };
 
   const secret = () => secretRef.current;
 
@@ -335,6 +351,25 @@ export function PhoneSystem({
   };
 
   const announceChanges = (data: Sync) => {
+    const silencedNow = data.me.kicked ? "kicked" : data.me.muted ? "muted" : "";
+    if (silencedNow && announcedSilencedRef.current !== silencedNow) {
+      announcedSilencedRef.current = silencedNow;
+      // The Creator muted/kicked me: my mic really turns off here,
+      // not just on the server.
+      micOnRef.current = false;
+      setMicOn(false);
+      setTrackEnabled(false);
+      for (const [key, peer] of [...peersRef.current.entries()]) closePeer(key);
+      setVoiceStatus(silencedNow === "kicked"
+        ? "You were kicked off the Marina Coast server by Phoenix, the Creator. Your microphone is off."
+        : "Phoenix, the Creator, muted you. Your microphone is off.");
+      sayRef.current(silencedNow === "kicked"
+        ? "You were kicked off the Marina Coast server by Phoenix, the Creator, for breaking the rules. Your town save is safe. You cannot chat, text, call, or use voice chat unless Phoenix lets you back in."
+        : "Phoenix, the Creator, muted you for breaking the rules. Your microphone is off, and you cannot post in Public Chat, send texts, or call until Phoenix unmutes you.");
+    } else if (!silencedNow && announcedSilencedRef.current) {
+      announcedSilencedRef.current = "";
+      sayRef.current("Phoenix, the Creator, let you back in. You can chat, text, call, and use voice chat again.");
+    }
     for (const req of data.incomingRequests) {
       if (!announcedRequestsRef.current.has(req.id)) {
         announcedRequestsRef.current.add(req.id);
@@ -411,7 +446,13 @@ export function PhoneSystem({
         void handleSignal(signal, data.people);
       }
       const json = JSON.stringify({ ...data, signals: [], latestSignalId: 0 });
-      if (json !== syncJsonRef.current) {
+      if (composingRef.current && !data.incomingCall) {
+        // Hold the screen perfectly still while she dictates: no
+        // re-render shifting the box, no announcement talking over
+        // dictation. syncJsonRef is left untouched, so the first
+        // poll after she leaves the box announces everything fresh.
+        syncRef.current = data;
+      } else if (json !== syncJsonRef.current) {
         syncJsonRef.current = json;
         syncRef.current = data;
         setSync(data);
@@ -439,6 +480,7 @@ export function PhoneSystem({
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      setDictationQuiet(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -650,6 +692,36 @@ export function PhoneSystem({
     void pollRef.current();
   };
 
+  const moderate = async (person: Person, action: "mute" | "unmute" | "kick" | "unkick") => {
+    try {
+      const result = await api.moderatePlayer({ deviceSecret: secret(), toId: person.id, action });
+      sayRef.current(result.narration);
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : "That did not work — try again.");
+    }
+    void pollRef.current();
+  };
+
+  // Marina Coast rules (approved by Selena, 2026-12-28).
+  const rulesSection = (
+    <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+      <h3 className="font-display text-xl font-semibold">Marina Coast rules</h3>
+      <ol className="mt-2 list-decimal space-y-1 pl-6 text-base leading-relaxed">
+        <li>Be kind to each other.</li>
+        <li>No bullying, harassment, or hate.</li>
+        <li>No sexual content or asking personal info.</li>
+        <li>No cheating, scamming, or stealing accounts.</li>
+        <li>Keep Public Chat friendly for everyone.</li>
+        <li>Listen to Phoenix, Creator, if she asks you to stop.</li>
+      </ol>
+      <p className="mt-2 text-base text-[var(--dim)]">
+        Phoenix, the Creator, can mute players (microphone off, no chat, texts, or calls) or kick
+        them off the server if they break these rules. Public Chat messages and texts clear
+        automatically after two days.
+      </p>
+    </div>
+  );
+
   // Call ducking (v37): while a call is ringing or connected, or the
   // voice-chat microphone is on, the music and beach waves
   // duck to a whisper so real voices are clear. Ending the call or
@@ -679,6 +751,7 @@ export function PhoneSystem({
           type="checkbox"
           className="h-7 w-7 shrink-0"
           checked={micOn}
+          disabled={Boolean(sync?.me.muted || sync?.me.kicked)}
           aria-label="Microphone on — talk with your real voice"
           onChange={(e) => void toggleMic(e.target.checked)}
         />
@@ -755,6 +828,30 @@ export function PhoneSystem({
       >
         Call
       </button>
+      {sync?.me.isCreator && !person.isCreator && (
+        <>
+          <button
+            type="button"
+            onClick={() => void moderate(person, person.muted ? "unmute" : "mute")}
+            aria-label={person.muted
+              ? `Unmute ${person.username} — Creator control`
+              : `Mute ${person.username} — turns their microphone off and stops their chat, texts, and calls. Creator control`}
+            className="min-h-11 rounded-lg border-2 border-[var(--danger)] px-4 py-2 text-base font-semibold"
+          >
+            {person.muted ? "Unmute" : "Mute"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void moderate(person, person.kicked ? "unkick" : "kick")}
+            aria-label={person.kicked
+              ? `Let ${person.username} back in to the server — Creator control`
+              : `Kick ${person.username} off the server — Creator control`}
+            className="min-h-11 rounded-lg bg-[var(--danger)] px-4 py-2 text-base font-semibold text-white"
+          >
+            {person.kicked ? "Let back in" : "Kick off server"}
+          </button>
+        </>
+      )}
     </div>
   );
 
@@ -765,6 +862,8 @@ export function PhoneSystem({
         {person.online ? "In Marina Coast now" : "Not in Marina Coast right now"}
         {person.micOn ? " · microphone on" : " · microphone off"}
         {person.relation === "friend" ? " · your friend" : ""}
+        {person.muted ? " · muted by you" : ""}
+        {person.kicked ? " · kicked off the server by you" : ""}
         {person.unread > 0 ? ` · ${person.unread} new text${person.unread === 1 ? "" : "s"}` : ""}
       </span>
       {personButtons(person)}
@@ -774,6 +873,16 @@ export function PhoneSystem({
   return (
     <div>
       <div ref={audioBoxRef} aria-hidden="true" className="hidden" />
+
+      {(sync?.me.muted || sync?.me.kicked) && (
+        <section aria-label="Creator moderation notice" className="mt-4 rounded-xl border-2 border-[var(--danger)] bg-[var(--surface)] px-4 py-4">
+          <p className="text-lg font-medium">
+            {sync.me.kicked
+              ? "You were kicked off the Marina Coast server by Phoenix, the Creator, for breaking the rules. Your town save is safe. You cannot chat, text, call, or use voice chat unless Phoenix lets you back in."
+              : "Phoenix, the Creator, muted you for breaking the rules. Your microphone is off, and you cannot post in Public Chat, send texts, or call until Phoenix unmutes you."}
+          </p>
+        </section>
+      )}
 
       {incomingRequest && (
         <section
@@ -891,6 +1000,8 @@ export function PhoneSystem({
                 {...FIELDS.phoneRegister.username}
                 value={usernameInput}
                 onChange={(e) => setUsernameInput(e.target.value)}
+                onFocus={startComposing}
+                onBlur={stopComposing}
                 aria-label="New username"
                 className="min-h-12 flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
               />
@@ -907,6 +1018,8 @@ export function PhoneSystem({
           </div>
 
           {voiceControls}
+
+          {rulesSection}
 
           <h3 className="font-display mt-6 text-xl font-semibold">All players</h3>
           {people.length === 0 ? (
@@ -946,7 +1059,10 @@ export function PhoneSystem({
 
           {voiceControls}
 
+          {rulesSection}
+
           <h3 className="font-display mt-6 text-xl font-semibold">Messages</h3>
+          <p className="mt-1 text-base text-[var(--dim)]">Messages clear automatically after two days.</p>
           {(sync?.publicChat.length ?? 0) === 0 ? (
             <p className="mt-2 text-base text-[var(--dim)]">
               No Public Chat messages yet — say hello below and every player will see it.
@@ -964,6 +1080,10 @@ export function PhoneSystem({
           <label htmlFor="public-chat-box" className="mt-4 block text-base font-medium">
             Message everyone in Public Chat
           </label>
+          <p className="mt-1 text-base text-[var(--dim)]">
+            Game sound turns off while you type or dictate here, and turns back on when you leave
+            the box. Swipe back to the box to read what you dictated.
+          </p>
           <textarea
             id="public-chat-box"
             ref={chatBoxRef}
@@ -974,7 +1094,8 @@ export function PhoneSystem({
             autoCorrect="on"
             spellCheck={true}
             onInput={(e) => { chatDraftRef.current = e.currentTarget.value; }}
-            onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; }}
+            onFocus={startComposing}
+            onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; stopComposing(); }}
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
           />
           {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
@@ -1036,6 +1157,11 @@ export function PhoneSystem({
               <label htmlFor="phone-text-box" className="mt-4 block text-base font-medium">
                 Text {thread?.withUsername ?? conversationPerson?.username ?? ""}
               </label>
+              <p className="mt-1 text-base text-[var(--dim)]">
+                Game sound turns off while you type or dictate here, and turns back on when you
+                leave the box. Swipe back to the box to read what you dictated. Texts clear
+                automatically after two days.
+              </p>
               <textarea
                 key={conversationId}
                 id="phone-text-box"
@@ -1047,7 +1173,8 @@ export function PhoneSystem({
                 autoCorrect="on"
                 spellCheck={true}
                 onInput={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
-                onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
+                onFocus={startComposing}
+                onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); stopComposing(); }}
                 className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
               />
               {draftError && <p className="mt-2 text-base text-[var(--danger)]">{draftError}</p>}

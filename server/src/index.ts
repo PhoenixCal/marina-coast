@@ -43,6 +43,7 @@ import { Actions } from "./actions";
 import { openPlayerGameDb } from "./game-db";
 import * as schema from "./schema";
 import type { Ctx } from "./sdk-shim";
+import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const DATABASE_URL = process.env.DATABASE_URL ?? "";
@@ -421,10 +422,15 @@ async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> 
   return parsed as Record<string, unknown>;
 }
 
-function cleanUsername(value: unknown): string {
+function cleanUsername(value: unknown, forRegister = false): string {
   const username = typeof value === "string" ? value.trim() : "";
   if (username.length < 2 || username.length > 30 || /[\u0000-\u001f<>]/.test(username)) {
     throw new Error("Pick a username between 2 and 30 characters.");
+  }
+  // New usernames must be clean (Selena, 2026-12-28). Logging in is
+  // never gated by this, so an existing account can always get in.
+  if (forRegister && isInappropriateUsername(username)) {
+    throw new Error(INAPPROPRIATE_USERNAME_MESSAGE);
   }
   return username;
 }
@@ -445,7 +451,7 @@ const isCreatorAccount = (account: Account) =>
 const PHONE_ACTIONS = new Set([
   "phoneRegister", "phoneSync", "sendFriendRequest", "respondFriendRequest",
   "sendText", "getTexts", "startCall", "respondCall", "postPublicChat",
-  "postSignal",
+  "postSignal", "moderatePlayer",
 ]);
 
 // A phone profile belongs to its account, not to a device: the secret
@@ -730,7 +736,7 @@ const server = createServer(async (req, res) => {
 
     if (route === "POST /api/register" || route === "POST /api/login") {
       const body = await readJson(req);
-      const username = cleanUsername(body.username);
+      const username = cleanUsername(body.username, route === "POST /api/register");
       const pin = cleanPin(body.pin);
       if (route === "POST /api/register") {
         const account = await store.createAccount(username, hashPin(pin));

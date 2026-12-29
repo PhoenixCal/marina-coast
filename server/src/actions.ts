@@ -10,6 +10,7 @@ import { asc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import { phoneActions } from "./phone";
+import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
 const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
@@ -2013,6 +2014,9 @@ export const Actions = {
     }),
     response: stateResponse,
     async handler(ctx, args) {
+      if (isInappropriateUsername(args.name)) {
+        throw new Error(INAPPROPRIATE_USERNAME_MESSAGE);
+      }
       const db = ctx.db<typeof schema>();
       // An existing save is NEVER erased here. A player who never got
       // the username/look prompt (their save has no look chosen) is

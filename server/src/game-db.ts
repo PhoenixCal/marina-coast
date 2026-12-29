@@ -202,6 +202,8 @@ CREATE TABLE IF NOT EXISTS phone_profiles (
   username TEXT NOT NULL,
   username_lower TEXT NOT NULL UNIQUE,
   mic_on INTEGER NOT NULL DEFAULT 0,
+  muted INTEGER NOT NULL DEFAULT 0,
+  kicked INTEGER NOT NULL DEFAULT 0,
   audience TEXT NOT NULL DEFAULT 'everyone',
   last_seen_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
@@ -298,6 +300,11 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("player", "room_customizations", "room_customizations TEXT NOT NULL DEFAULT '{}'");
   addColumnIfMissing("player", "starter_cookware_granted", "starter_cookware_granted INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("wardrobe_items", "home_place", "home_place TEXT NOT NULL DEFAULT ''");
+  // Creator moderation: existing shared phone profiles gain the
+  // mute/kick flags with safe defaults; nobody is muted or kicked
+  // by the migration itself.
+  addColumnIfMissing("phone_profiles", "muted", "muted INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("phone_profiles", "kicked", "kicked INTEGER NOT NULL DEFAULT 0");
 
   const runOne = (sql: string, params: unknown[], method: string) => {
     const stmt = sqlite.prepare(sql);
