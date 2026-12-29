@@ -18,6 +18,7 @@
 import { defineAction, z, type Ctx } from "./sdk-shim";
 import { and, asc, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema";
+import { homeLabelOf, repairApartmentNumbers } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 import { sendPushTo } from "./push";
 
@@ -170,6 +171,8 @@ const personShape = z.object({
   micOn: z.boolean(),
   audience: z.enum(["everyone", "friends"]),
   relation: z.enum(["friend", "requested", "incoming", "none"]),
+  // Where this person lives, labeled with them (Selena, 2026-12-29).
+  homeLabel: z.string(),
   unread: z.number(),
   // Moderation state, only filled in for the Creator's own list.
   muted: z.boolean(),
@@ -320,6 +323,9 @@ export const phoneActions = {
         .from(schema.phoneProfiles)
         .orderBy(desc(schema.phoneProfiles.lastSeenAt))
         .limit(500);
+      // Repair any missing/duplicated apartment numbers so every
+      // Friends-list home label is correct; writes only on change.
+      await repairApartmentNumbers(ctx, profiles);
       const byId = new Map(profiles.map((p) => [p.publicId, p]));
       const friendRows = await db
         .select()
@@ -368,6 +374,7 @@ export const phoneActions = {
               : requestedIds.has(p.publicId)
                 ? "requested"
                 : "none") as "friend" | "requested" | "incoming" | "none",
+          homeLabel: homeLabelOf(p),
           unread: unreadByFrom.get(p.publicId) ?? 0,
           muted: isCreatorName(me.usernameLower) ? isMuted(p) : false,
           kicked: isCreatorName(me.usernameLower) ? isKicked(p) : false,

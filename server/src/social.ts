@@ -65,12 +65,79 @@ async function profileById(ctx: Ctx, id: string): Promise<Profile> {
   return row;
 }
 
-const homeOf = (p: Profile) => ({
+/** Plain label for a player's home, always with its resident
+ *  reachable beside it: "Apartment 3 at Harbor Complex — basic,
+ *  floor 1, 1 bedroom" or "House 19 in Marina Bay — 4-bedroom
+ *  beach house". Never "Apartment ?" and never a bare unlabeled
+ *  "Apartment at Harbor Complex" (Selena, 2026-12-29). */
+export function homeLabelOf(p: Profile): string {
+  if (p.homeKind === "house" && p.houseNumber) {
+    return `House ${p.houseNumber} in Marina Bay — ${p.houseBedrooms || 1}-bedroom beach house`;
+  }
+  if (p.homeKind === "house") return `${p.username}'s beach house in Marina Bay`;
+  const kind = `${p.apartmentTier || "basic"}, floor ${p.apartmentFloor || 1}, ${p.apartmentBedrooms || 1} bedroom${(p.apartmentBedrooms || 1) === 1 ? "" : "s"}`;
+  return p.apartmentNumber
+    ? `Apartment ${p.apartmentNumber} at Harbor Complex — ${kind}`
+    : `${p.username}'s apartment at Harbor Complex — ${kind}`;
+}
+
+/** Every home labeled correctly: gives every player a unique
+ *  Harbor Complex apartment number. Missing numbers (registered
+ *  before the directory, or never synced) and duplicates (the old
+ *  floor+bedrooms unit doubled up) are repaired here — oldest
+ *  player keeps their number — and the repair is saved. Writes
+ *  only when a number actually changes, so polls stay quota-safe. */
+export async function repairApartmentNumbers(ctx: Ctx, profiles: Profile[]): Promise<void> {
+  const db = ctx.db<typeof schema>();
+  const ordered = [...profiles].sort((a, b) =>
+    a.createdAt.getTime() - b.createdAt.getTime() || a.usernameLower.localeCompare(b.usernameLower));
+  // Only apartment residents hold apartment numbers, so the
+  // directory has no gaps where a house resident sits.
+  let nextNumber = ordered.reduce((max, row) =>
+    row.homeKind === "house" ? max : Math.max(max, row.apartmentNumber ?? 0), 0) + 1;
+  const taken = new Set<number>();
+  for (const profile of ordered) {
+    if (profile.homeKind === "house") {
+      if (profile.apartmentNumber !== null) {
+        profile.apartmentNumber = null;
+        await db.update(schema.phoneProfiles)
+          .set({ apartmentNumber: null })
+          .where(eq(schema.phoneProfiles.publicId, profile.publicId));
+      }
+      continue;
+    }
+    // Never synced a home yet: don't consume a number (they may
+    // live in a house); syncMyHome assigns one when they arrive.
+    // Until then their label still names them as the resident.
+    if (!profile.homeLabel) continue;
+    if (!profile.apartmentNumber || taken.has(profile.apartmentNumber)) {
+      profile.apartmentNumber = nextNumber;
+      nextNumber += 1;
+      await db.update(schema.phoneProfiles)
+        .set({ apartmentNumber: profile.apartmentNumber })
+        .where(eq(schema.phoneProfiles.publicId, profile.publicId));
+    }
+    taken.add(profile.apartmentNumber);
+  }
+}
+
+async function allProfilesLabeled(ctx: Ctx): Promise<Profile[]> {
+  const db = ctx.db<typeof schema>();
+  const profiles = await db.select().from(schema.phoneProfiles)
+    .orderBy(asc(schema.phoneProfiles.createdAt), asc(schema.phoneProfiles.usernameLower));
+  await repairApartmentNumbers(ctx, profiles);
+  return profiles;
+}
+
+const homeOf = (p: Profile, meId = "") => ({
   id: p.publicId,
   username: p.username,
   isCreator: isCreatorName(p.usernameLower),
+  isMe: p.publicId === meId,
   homeKind: p.homeKind === "house" ? "house" : "apartment",
-  homeLabel: p.homeLabel || "Apartment at Harbor Complex",
+  homeLabel: homeLabelOf(p),
+  apartmentNumber: p.apartmentNumber,
+  houseNumber: p.homeKind === "house" ? p.houseNumber : null,
   homeDetail:
     p.homeDetail ||
     "A Harbor Complex apartment — living room, bedroom, talking mirror, materials closet, bathroom, aquarium, patio door, and kitchen, in that order.",
@@ -81,8 +148,11 @@ const homeShape = z.object({
   id: z.string(),
   username: z.string(),
   isCreator: z.boolean(),
+  isMe: z.boolean(),
   homeKind: z.string(),
   homeLabel: z.string(),
+  apartmentNumber: z.number().nullable(),
+  houseNumber: z.number().nullable(),
   homeDetail: z.string(),
   online: z.boolean(),
 });
@@ -94,27 +164,59 @@ export const socialActions = {
     request: z.object({
       deviceSecret,
       homeKind: z.enum(["apartment", "house"]),
-      homeLabel: z.string().trim().min(1).max(120),
+      homeLabel: z.string().trim().min(1).max(160),
       homeDetail: z.string().trim().max(600),
+      houseNumber: z.number().int().min(1).max(40).nullable().optional(),
+      houseBedrooms: z.number().int().min(0).max(10).optional(),
+      apartmentTier: z.enum(["basic", "luxury"]).optional(),
+      apartmentBedrooms: z.number().int().min(1).max(10).optional(),
+      apartmentFloor: z.number().int().min(1).max(20).optional(),
     }),
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args) {
-      const me = await requireProfile(ctx, args.deviceSecret);
+      const profiles = await allProfilesLabeled(ctx);
+      const me = profiles.find((p) => p.deviceSecret === args.deviceSecret);
+      if (!me) throw new Error("Your phone is still setting up — give it a second and try again.");
+      if (me.kicked === 1) {
+        throw new Error("You were kicked off the Marina Coast server by Phoenix, the Creator, for breaking the rules. Your town save is safe.");
+      }
+      // Older clients only sent a label: recover the house number
+      // from it. Apartment numbers are never taken from the old
+      // label — those doubled up; the repaired unique number wins.
+      const labelHouse = /House (\d+) in Marina Bay/.exec(args.homeLabel);
+      const next: Profile = {
+        ...me,
+        homeKind: args.homeKind,
+        houseNumber: args.homeKind === "house"
+          ? args.houseNumber ?? (labelHouse ? Number(labelHouse[1]) : me.houseNumber)
+          : me.houseNumber,
+        houseBedrooms: args.houseBedrooms ?? me.houseBedrooms,
+        apartmentTier: args.apartmentTier ?? me.apartmentTier,
+        apartmentBedrooms: args.apartmentBedrooms ?? me.apartmentBedrooms,
+        apartmentFloor: args.apartmentFloor ?? me.apartmentFloor,
+        homeDetail: args.homeDetail,
+      };
+      if (next.homeKind !== "house" && !next.apartmentNumber) {
+        next.apartmentNumber = profiles.reduce((max, row) =>
+          row.homeKind === "house" ? max : Math.max(max, row.apartmentNumber ?? 0), 0) + 1;
+      }
+      if (next.homeKind === "house") next.apartmentNumber = null;
+      next.homeLabel = homeLabelOf(next);
       // Write only on change: polls must never burn database quota.
       if (
-        me.homeKind !== args.homeKind ||
-        me.homeLabel !== args.homeLabel ||
-        me.homeDetail !== args.homeDetail
+        me.homeKind !== next.homeKind || me.homeLabel !== next.homeLabel ||
+        me.homeDetail !== next.homeDetail || me.houseNumber !== next.houseNumber ||
+        me.houseBedrooms !== next.houseBedrooms || me.apartmentTier !== next.apartmentTier ||
+        me.apartmentBedrooms !== next.apartmentBedrooms || me.apartmentFloor !== next.apartmentFloor ||
+        me.apartmentNumber !== next.apartmentNumber
       ) {
         const db = ctx.db<typeof schema>();
-        await db
-          .update(schema.phoneProfiles)
-          .set({
-            homeKind: args.homeKind,
-            homeLabel: args.homeLabel,
-            homeDetail: args.homeDetail,
-          })
-          .where(eq(schema.phoneProfiles.publicId, me.publicId));
+        await db.update(schema.phoneProfiles).set({
+          homeKind: next.homeKind, homeLabel: next.homeLabel, homeDetail: next.homeDetail,
+          houseNumber: next.houseNumber, houseBedrooms: next.houseBedrooms,
+          apartmentTier: next.apartmentTier, apartmentBedrooms: next.apartmentBedrooms,
+          apartmentFloor: next.apartmentFloor, apartmentNumber: next.apartmentNumber,
+        }).where(eq(schema.phoneProfiles.publicId, me.publicId));
       }
       return { ok: true as const };
     },
@@ -131,24 +233,24 @@ export const socialActions = {
       togetherName: z.string(),
     }),
     async handler(ctx, args) {
-      const me = await requireProfile(ctx, args.deviceSecret);
-      const db = ctx.db<typeof schema>();
-      const rows = await db
-        .select()
-        .from(schema.phoneProfiles)
-        .orderBy(asc(schema.phoneProfiles.usernameLower));
-      const homes = rows
-        .filter((p) => p.publicId !== me.publicId && p.kicked !== 1)
-        .map(homeOf)
-        .sort((a, b) =>
-          a.homeKind === b.homeKind
-            ? a.homeLabel.localeCompare(b.homeLabel, undefined, { numeric: true })
-            : a.homeKind === "apartment"
-              ? -1
-              : 1,
-        );
+      const profiles = await allProfilesLabeled(ctx);
+      const me = profiles.find((p) => p.deviceSecret === args.deviceSecret);
+      if (!me) throw new Error("Your phone is still setting up — give it a second and try again.");
+      if (me.kicked === 1) {
+        throw new Error("You were kicked off the Marina Coast server by Phoenix, the Creator, for breaking the rules. Your town save is safe.");
+      }
+      // Every house and apartment, labeled with who lives in it —
+      // including your own home, marked as you.
+      const homes = profiles
+        .filter((p) => p.kicked !== 1)
+        .map((p) => homeOf(p, me.publicId))
+        .sort((a, b) => {
+          if (a.homeKind !== b.homeKind) return a.homeKind === "apartment" ? -1 : 1;
+          if (a.homeKind === "apartment") return (a.apartmentNumber ?? 9999) - (b.apartmentNumber ?? 9999);
+          return (a.houseNumber ?? 9999) - (b.houseNumber ?? 9999);
+        });
       return {
-        me: homeOf(me),
+        me: homeOf(me, me.publicId),
         homes,
         togetherWith: me.togetherWith,
         togetherName: me.togetherName,
@@ -483,7 +585,7 @@ export const socialActions = {
         tag: "marina-gift",
       });
       return {
-        narration: `Your ${args.title} is on its way to ${them.username}. It will wait right by their front door, and they tap Collect gift to bring everything inside.`,
+        narration: `Your ${args.title} is on its way to ${them.username} at ${homeOf(them).homeLabel}, where ${them.username} lives. It will wait right by their front door, and they tap Collect gift to bring everything inside.`,
         giftId: row!.id,
       };
     },

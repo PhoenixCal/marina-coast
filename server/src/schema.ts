@@ -414,6 +414,16 @@ export const phoneProfiles = sqliteTable("phone_profiles", {
   homeKind: text("home_kind").notNull().default("apartment"),
   homeLabel: text("home_label").notNull().default(""),
   homeDetail: text("home_detail").notNull().default(""),
+  // Every home labeled correctly (Selena, 2026-12-29): a unique
+  // Harbor Complex apartment number for every player (repaired if
+  // missing/duplicated), plus the structured home facts the label
+  // is built from, so no home ever reads unlabeled or doubled.
+  apartmentNumber: integer("apartment_number"),
+  houseNumber: integer("house_number"),
+  houseBedrooms: integer("house_bedrooms").notNull().default(0),
+  apartmentTier: text("apartment_tier").notNull().default("basic"),
+  apartmentBedrooms: integer("apartment_bedrooms").notNull().default(1),
+  apartmentFloor: integer("apartment_floor").notNull().default(1),
   area: text("area").notNull().default(""),
   areaLabel: text("area_label").notNull().default(""),
   areaAt: integer("area_at", { mode: "timestamp_ms" }),

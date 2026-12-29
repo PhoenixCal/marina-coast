@@ -140,8 +140,11 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-checkout-top-autoscan";
+const UPDATE_VERSION = "2026-12-29-home-labels";
 const UPDATE_NOTES = [
+  "Every house and apartment is labeled correctly with the person living in it now. In the Apartments directory each home says who lives there — Apartment 3, Jess lives here; House 19, Phoenix, Creator, lives here — and the popup, Invite buttons, and gift buttons say it too. Your own home is in the list, marked this is you.",
+  "The House 1 to House 40 list labels every house too: who lives there, or nobody lives here yet — available. A house with a resident is their home and is not for sale anymore; knock or ring their doorbell from the Apartments tab. Visiting a house tells you who lives there.",
+  "The leasing office list is labeled as well: the empty apartments for rent say available, nobody lives here yet, with their kind, floor, and bedrooms, and your own home is labeled with you in it at the top. The Friends list also says where every player lives.",
   "Checkout moved to the top of every store, right under Leave and the store name — no more hunting at the bottom. Scanning is automatic for everybody: tap Checkout, listen to the beeps, then Pay. After you pay, one tap bags everything and takes it home, and groceries go straight to your kitchen to arrange in the pantry, cabinets, fridge, or counter. Fresh and Go prices came down again.",
   "Talking mirror fixed for accuracy: it now judges exactly what you are wearing — shoes and bows included — and pink with blue jeans matches like it should. The fixed sample voice only plays in Settings now, never before a verdict.",
   "Bakery: checkout is right under your tray now, and the prep and back-room stuff only shows when you clock in to work — grabbing a tray as a customer stays simple.",
@@ -4070,6 +4073,11 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
 
 function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const units = useQuery({ queryKey: ["apartments"], queryFn: () => api.viewApartments({}) });
+  const homes = useQuery({
+    queryKey: ["home-labels"],
+    queryFn: () => api.listHomes({ deviceSecret: phoneDeviceSecret() }),
+  });
+  const myHome = homes.data?.me;
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const move = useMutation({
     mutationFn: async (unitKey: "b1" | "b2" | "b3" | "l1" | "l2" | "l3") => await api.switchApartment({ unitKey }),
@@ -4087,6 +4095,9 @@ function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (te
     <div>
       <h3 className="font-display text-xl font-semibold">Harbor Complex — apartment complex</h3>
       <p className="mt-1 text-base leading-relaxed">
+        {myHome
+          ? <>Your home is labeled <strong>{myHome.homeLabel} — {myHome.username} lives here, this is you</strong>. </>
+          : <>Your home — {player.name} lives here, this is you. </>}
         Your apartment now: {player.apartmentDescription}
       </p>
       <button type="button" onClick={() => payRent.mutate()} className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
@@ -4112,14 +4123,14 @@ function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (te
         {units.data?.units.map((unit) => (
           <li key={unit.key} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
             <p className="text-lg font-medium capitalize">
-              {unit.tier} apartment — floor {unit.floor}, {unit.bedrooms} bedroom{unit.bedrooms === 1 ? "" : "s"}, {money(unit.rentCents)} a month
+              Available {unit.tier} apartment at Harbor Complex — floor {unit.floor}, {unit.bedrooms} bedroom{unit.bedrooms === 1 ? "" : "s"}, {money(unit.rentCents)} a month — nobody lives here yet
             </p>
             <p className="mt-1 text-base leading-relaxed">{unit.description}</p>
             <button
               type="button"
               onClick={() => move.mutate(unit.key as "b1" | "b2" | "b3" | "l1" | "l2" | "l3")}
               className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-              aria-label={`Move into this ${unit.tier} apartment on floor ${unit.floor} — deposit ${money(unit.rentCents)}`}
+              aria-label={`Move into this available ${unit.tier} apartment at Harbor Complex, floor ${unit.floor}, ${unit.bedrooms} bedroom${unit.bedrooms === 1 ? "" : "s"}, nobody lives here yet — deposit ${money(unit.rentCents)}`}
             >
               Move into this apartment — deposit {money(unit.rentCents)}
             </button>
@@ -8433,9 +8444,22 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
   const [sendNumber, setSendNumber] = useState("");
   const [sendError, setSendError] = useState("");
   const [bedroomFilter, setBedroomFilter] = useState(0);
+  const homes = useQuery({
+    queryKey: ["home-labels"],
+    queryFn: () => api.listHomes({ deviceSecret: phoneDeviceSecret() }),
+  });
+  const residentOf = (houseNumber: number) =>
+    (homes.data?.homes ?? []).find((h) => h.homeKind === "house" && h.houseNumber === houseNumber);
   const visit = useMutation({
     mutationFn: async (houseNumber: number) => await api.visitHouse({ houseNumber }),
-    onSuccess: (result) => say(result.narration),
+    onSuccess: (result, houseNumber) => {
+      const resident = residentOf(houseNumber);
+      say(resident && !resident.isMe
+        ? `${result.narration} ${resident.username}${resident.isCreator ? ", Creator," : ""} lives here — this is ${resident.username}'s home, so it isn't for sale. Knock or ring the doorbell from the Apartments tab and say hello.`
+        : resident?.isMe
+          ? `${result.narration} ${resident.username} lives here — this is you.`
+          : `${result.narration} Nobody lives here yet — available.`);
+    },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });
@@ -8614,10 +8638,12 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
           const yours = ownedHouses.some((h) => h.houseNumber === house.number)
             || (player.homeKind === "house" && player.houseNumber === house.number);
           const livingHere = player.homeKind === "house" && player.houseNumber === house.number;
+          const resident = residentOf(house.number);
+          const otherResident = resident && !resident.isMe ? resident : null;
           return (
             <li key={house.number} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
               <p className="text-lg font-medium">
-                House {house.number}{livingHere ? " — you live here" : yours ? " — one of your houses" : ""} — {money(house.priceCents)}
+                House {house.number} — {livingHere || resident?.isMe ? `${player.name} lives here, this is you` : otherResident ? `${otherResident.username}${otherResident.isCreator ? ", Creator," : ""} lives here` : yours ? "one of your houses" : "nobody lives here yet — available"}{!otherResident ? ` — ${money(house.priceCents)}` : ""}
                 <span className="block text-sm font-normal text-[var(--dim)]">
                   {house.bedrooms} bedroom{house.bedrooms === 1 ? "" : "s"}, {house.bedrooms} bathroom{house.bedrooms === 1 ? "" : "s"}, big kitchen, walk-in closets, washer and dryer, waves all the time.
                   {house.hasPorch && house.hasAquarium ? " Wraparound porch and massive outside aquarium with Care for all." : house.hasPorch ? " Wraparound porch, no massive outside aquarium." : house.hasAquarium ? " No wraparound porch, massive outside aquarium with Care for all." : " No wraparound porch, no massive outside aquarium."}
@@ -8625,11 +8651,11 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button type="button" disabled={visit.isPending} onClick={() => visit.mutate(house.number)}
-                  aria-label={`Auto Walk to House ${house.number} and visit`}
+                  aria-label={`Auto Walk to House ${house.number} and visit — ${otherResident ? `${otherResident.username} lives here` : livingHere || resident?.isMe ? "you live here" : "nobody lives here yet, available"}`}
                   className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
                   Auto Walk to House {house.number}
                 </button>
-                {!yours && (
+                {!yours && !otherResident && (
                   <>
                     <button type="button" disabled={buy.isPending} onClick={() => buy.mutate({ houseNumber: house.number })}
                       aria-label={`Buy House ${house.number} for ${money(house.priceCents)} and move in`}
@@ -8642,6 +8668,9 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
                       Buy with Harbor Bank loan — 10% down ({money(Math.round(house.priceCents * 0.1))})
                     </button>
                   </>
+                )}
+                {otherResident && !yours && (
+                  <span className="px-1 py-2 text-base">{otherResident.username}'s home — not for sale. Knock or ring the doorbell from the Apartments tab.</span>
                 )}
                 {yours && !livingHere && (
                   <button type="button" disabled={buy.isPending} onClick={() => buy.mutate({ houseNumber: house.number })}

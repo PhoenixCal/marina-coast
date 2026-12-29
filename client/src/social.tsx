@@ -34,23 +34,38 @@ export interface SocialPlayer {
   houseFlooring: string;
 }
 
-export function homeLabelFor(player: SocialPlayer): { homeKind: "apartment" | "house"; homeLabel: string; homeDetail: string } {
+export function homeLabelFor(player: SocialPlayer): {
+  homeKind: "apartment" | "house"; homeLabel: string; homeDetail: string;
+  houseNumber: number | null; houseBedrooms: number;
+  apartmentTier: "basic" | "luxury"; apartmentBedrooms: number; apartmentFloor: number;
+} {
   const rooms = Object.values(player.roomCustomizations)
     .map((r) => `${r.name}${r.wallColor ? ` painted ${r.wallColor}` : ""}${r.flooring ? ` with ${r.flooring} flooring` : ""}`)
     .join("; ");
   if (player.homeKind === "house" && player.houseNumber) {
     return {
       homeKind: "house",
-      homeLabel: `House ${player.houseNumber} in Marina Bay`,
+      houseNumber: player.houseNumber,
+      houseBedrooms: player.houseBedrooms,
+      apartmentTier: player.apartmentTier,
+      apartmentBedrooms: player.apartmentBedrooms,
+      apartmentFloor: player.apartmentFloor,
+      homeLabel: `House ${player.houseNumber} in Marina Bay — ${player.houseBedrooms}-bedroom beach house`,
       homeDetail: `A ${player.houseBedrooms}-bedroom Marina Bay beach house. Walls are ${player.houseWallColor}, floors are ${player.houseFlooring}.${rooms ? ` Rooms: ${rooms}.` : ""} Living room, bedroom, talking mirror, materials closet, bathroom, aquarium, patio door, and kitchen, in that order — decorations and all.`,
     };
   }
-  // Apartment number from floor + bedrooms so the directory reads
-  // like Apartment 1, Apartment 2... stable for the same home.
-  const unit = player.apartmentFloor * 10 + player.apartmentBedrooms;
+  // No apartment number from the client: floor + bedrooms doubled
+  // up (every basic 1-bedroom was "Apartment 11"). The server gives
+  // every player a unique number and builds the label from these
+  // facts, so every apartment is labeled with its resident.
   return {
     homeKind: "apartment",
-    homeLabel: `Apartment ${unit} at Harbor Complex`,
+    houseNumber: null,
+    houseBedrooms: player.houseBedrooms,
+    apartmentTier: player.apartmentTier,
+    apartmentBedrooms: player.apartmentBedrooms,
+    apartmentFloor: player.apartmentFloor,
+    homeLabel: `${player.name}'s apartment at Harbor Complex — ${player.apartmentTier}, floor ${player.apartmentFloor}, ${player.apartmentBedrooms} bedroom${player.apartmentBedrooms === 1 ? "" : "s"}`,
     homeDetail: `A ${player.apartmentTier} ${player.apartmentBedrooms}-bedroom Harbor Complex apartment on floor ${player.apartmentFloor}.${rooms ? ` Rooms: ${rooms}.` : ""} Living room, bedroom, talking mirror, materials closet, bathroom, aquarium, patio door, and kitchen, in that order — decorations and all.`,
   };
 }
@@ -127,6 +142,7 @@ export function ApartmentsPanel({
 
   const basketContents = wardrobe.filter((w) => w.homePlace === "gift-basket");
   const togetherName = visits?.togetherName || homes?.togetherName || "";
+  const others = (homes?.homes ?? []).filter((h) => !h.isMe);
   const apartments = (homes?.homes ?? []).filter((h) => h.homeKind === "apartment");
   const houses = (homes?.homes ?? []).filter((h) => h.homeKind === "house");
 
@@ -135,24 +151,28 @@ export function ApartmentsPanel({
       <button
         type="button"
         aria-expanded={openHomeId === home.id}
-        aria-label={`${home.homeLabel}. ${home.username} lives here${home.isCreator ? ", Creator badge" : ""}${home.online ? ", online now" : ""}. Double-tap for knock and doorbell.`}
+        aria-label={`${home.homeLabel}. ${home.username}${home.isCreator ? ", Creator," : ""} lives here${home.isMe ? ", this is you" : ""}${home.online ? ", online now" : ""}. ${home.isMe ? "Double-tap for your home." : "Double-tap for knock and doorbell."}`}
         onClick={() => {
           setOpenHomeId(openHomeId === home.id ? null : home.id);
           say(
             openHomeId === home.id
               ? `${home.homeLabel} closed.`
-              : `${home.homeLabel}. ${home.username} lives here. ${home.homeDetail} Knock, ring the doorbell, invite ${home.username} over, or send a gift — the buttons are right below.`,
+              : home.isMe
+                ? `${home.homeLabel}. ${home.username} lives here — this is you. ${home.homeDetail}`
+                : `${home.homeLabel}. ${home.username} lives here. ${home.homeDetail} Knock, ring the doorbell, invite ${home.username} over, or send a gift — the buttons are right below.`,
           );
         }}
         className="min-h-12 w-full text-left"
       >
         <span className="block text-lg font-semibold">{home.homeLabel}</span>
         <span className="block text-base text-[var(--dim)]">
-          {home.username}{home.isCreator ? " · Creator badge" : ""}{home.online ? " · online now" : ""}
+          {home.username}{home.isCreator ? " · Creator" : ""} lives here{home.isMe ? " — this is you" : ""}{home.online ? " · online now" : ""}
         </span>
       </button>
       {openHomeId === home.id && (
-        <div className="mt-3 space-y-2" role="group" aria-label={`Visit ${home.username} at ${home.homeLabel}`}>
+        <div className="mt-3 space-y-2" role="group" aria-label={home.isMe ? `Your home, ${home.homeLabel}` : `Visit ${home.username} at ${home.homeLabel}`}>
+          {home.isMe && <p className="text-base">{home.homeLabel} — {home.username} lives here, this is you. {home.homeDetail}</p>}
+          {!home.isMe && (<>
           <button type="button" disabled={busy}
             aria-label={`Knock on ${home.username}'s front door at ${home.homeLabel}`}
             onClick={() => void run(async () => {
@@ -174,13 +194,14 @@ export function ApartmentsPanel({
             Ring the doorbell
           </button>
           <button type="button" disabled={busy}
-            aria-label={`Invite ${home.username} over to your home`}
+            aria-label={`Invite ${home.username} over to your home, ${homes?.me.homeLabel ?? "your home"}, where you live — ${home.username} lives at ${home.homeLabel}`}
             onClick={() => void run(async () =>
               (await api.inviteToHome({ deviceSecret: secret, toId: home.id })).narration)}
             className="min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-left text-lg font-medium">
             Invite {home.username} over
           </button>
-          {player.isCreator && (
+          </>)}
+          {player.isCreator && !home.isMe && (
             <button type="button"
               aria-label={`Go inside ${home.username}'s home — Creator only`}
               onClick={() => say(`You go inside ${home.homeLabel}, where ${home.username} lives, Creator. ${home.homeDetail} You can explore their place and hear how it looks, decorations and all.`)}
@@ -199,10 +220,11 @@ export function ApartmentsPanel({
         Harbor Complex — apartment complex
       </h2>
       <p className="mt-1 text-base leading-relaxed">
-        Everyone's home is listed here, under Harbor Complex. Apartment number first, username
-        underneath. Tap a home, then knock or ring the doorbell — they get a notification and can
+        Every house and apartment is labeled with the person living in it. Apartment number first,
+        then who lives there underneath — your own home is in the list too, marked this is you.
+        Tap a home, then knock or ring the doorbell — they get a notification and can
         open the door or say not now. Marina Bay houses are listed too.
-        {homes ? ` You live at ${homes.me.homeLabel}.` : ""}
+        {homes ? ` Your home is labeled ${homes.me.homeLabel} — ${homes.me.username} lives here, this is you.` : ""}
       </p>
 
       {(visits?.pending ?? []).length > 0 && (
@@ -271,13 +293,13 @@ export function ApartmentsPanel({
         Invite anyone to your home. They get an Accept or Not now notification, and accepting
         tells them exactly where you are. They can bring a basket, and you can eat together.
       </p>
-      {(homes?.homes ?? []).length === 0 ? (
+      {others.length === 0 ? (
         <p className="mt-3 text-base text-[var(--dim)]">
           No other players yet. When friends join Marina Coast, they will live here in the directory.
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
-          {homes!.homes.map((home) => (
+          {others.map((home) => (
             <li key={`invite-${home.id}`}>
               <button type="button" disabled={busy}
                 aria-label={`Invite ${home.username} over to your home`}
@@ -285,7 +307,7 @@ export function ApartmentsPanel({
                   (await api.inviteToHome({ deviceSecret: secret, toId: home.id })).narration)}
                 className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
                 Invite {home.username} over
-                <span className="block text-sm font-normal text-[var(--dim)]">{home.homeLabel}</span>
+                <span className="block text-sm font-normal text-[var(--dim)]">{home.homeLabel} — {home.username} lives there</span>
               </button>
             </li>
           ))}
@@ -351,9 +373,9 @@ export function ApartmentsPanel({
         className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg"
       >
         <option value="">Pick a player</option>
-        {(homes?.homes ?? []).map((home) => (
+        {others.map((home) => (
           <option key={home.id} value={home.id}>
-            {home.username} — {home.homeLabel}
+            {home.username} — {home.homeLabel}, {home.username} lives here
           </option>
         ))}
       </select>
@@ -405,7 +427,7 @@ export function ApartmentsPanel({
 
       <h3 className="font-display mt-7 text-xl font-semibold">Harbor Complex apartments</h3>
       {apartments.length === 0 ? (
-        <p className="mt-2 text-base text-[var(--dim)]">No other players in Harbor Complex yet.</p>
+        <p className="mt-2 text-base text-[var(--dim)]">No players in Harbor Complex yet.</p>
       ) : (
         <ul className="mt-3 space-y-3">{apartments.map(renderHome)}</ul>
       )}

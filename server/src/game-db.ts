@@ -210,6 +210,12 @@ CREATE TABLE IF NOT EXISTS phone_profiles (
   home_kind TEXT NOT NULL DEFAULT 'apartment',
   home_label TEXT NOT NULL DEFAULT '',
   home_detail TEXT NOT NULL DEFAULT '',
+  apartment_number INTEGER,
+  house_number INTEGER,
+  house_bedrooms INTEGER NOT NULL DEFAULT 0,
+  apartment_tier TEXT NOT NULL DEFAULT 'basic',
+  apartment_bedrooms INTEGER NOT NULL DEFAULT 1,
+  apartment_floor INTEGER NOT NULL DEFAULT 1,
   area TEXT NOT NULL DEFAULT '',
   area_label TEXT NOT NULL DEFAULT '',
   area_at INTEGER,
@@ -368,6 +374,14 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("phone_profiles", "home_kind", "home_kind TEXT NOT NULL DEFAULT 'apartment'");
   addColumnIfMissing("phone_profiles", "home_label", "home_label TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("phone_profiles", "home_detail", "home_detail TEXT NOT NULL DEFAULT ''");
+  // Home labels (Selena, 2026-12-29): unique apartment number +
+  // structured home facts on every profile, additive only.
+  addColumnIfMissing("phone_profiles", "apartment_number", "apartment_number INTEGER");
+  addColumnIfMissing("phone_profiles", "house_number", "house_number INTEGER");
+  addColumnIfMissing("phone_profiles", "house_bedrooms", "house_bedrooms INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("phone_profiles", "apartment_tier", "apartment_tier TEXT NOT NULL DEFAULT 'basic'");
+  addColumnIfMissing("phone_profiles", "apartment_bedrooms", "apartment_bedrooms INTEGER NOT NULL DEFAULT 1");
+  addColumnIfMissing("phone_profiles", "apartment_floor", "apartment_floor INTEGER NOT NULL DEFAULT 1");
   addColumnIfMissing("phone_profiles", "area", "area TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("phone_profiles", "area_label", "area_label TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("phone_profiles", "area_at", "area_at INTEGER");

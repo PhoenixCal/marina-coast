@@ -818,7 +818,7 @@ export function PhoneSystem({
         <button
           type="button"
           onClick={() => void addFriend(person)}
-          aria-label={`Add ${person.username}${person.isCreator ? ", Creator badge," : ""} as a friend — sends them a chime and a friend request popup`}
+          aria-label={`Add ${person.username}${person.isCreator ? ", Creator badge," : ""} as a friend — ${person.username} lives at ${person.homeLabel}. Sends them a chime and a friend request popup`}
           className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-medium text-[var(--on-accent)]"
         >
           Add
@@ -840,7 +840,7 @@ export function PhoneSystem({
       <button
         type="button"
         onClick={() => openConversation(person)}
-        aria-label={`Text ${person.username}${person.unread > 0 ? `, ${person.unread} new texts` : ""}`}
+        aria-label={`Text ${person.username} — lives at ${person.homeLabel}${person.unread > 0 ? `, ${person.unread} new texts` : ""}`}
         className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium"
       >
         Text{person.unread > 0 ? ` (${person.unread} new)` : ""}
@@ -848,7 +848,7 @@ export function PhoneSystem({
       <button
         type="button"
         onClick={() => void callPerson(person)}
-        aria-label={`Call ${person.username} on your phone`}
+        aria-label={`Call ${person.username} on your phone — lives at ${person.homeLabel}`}
         className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium"
       >
         Call
@@ -883,6 +883,7 @@ export function PhoneSystem({
   const personLine = (person: Person) => (
     <li key={person.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
       <span className="text-lg font-medium">{person.username}{person.isCreator ? " · Creator badge" : ""}</span>
+      <span className="block text-base">Lives at {person.homeLabel}</span>
       <span className="block text-sm text-[var(--dim)]">
         {person.online ? "In Marina Coast now" : "Not in Marina Coast right now"}
         {person.micOn ? " · microphone on" : " · microphone off"}
