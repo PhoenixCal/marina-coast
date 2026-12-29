@@ -13,6 +13,7 @@ playBeep,
 playCartRoll,
 playChime,
 playMirrorChime,
+  playMirrorVoice,
   playEat,
 speakMirrorVerdict,
 primeMirrorVoice,
@@ -91,35 +92,35 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   home: { label: "your apartment building at Harbor Complex — apartment complex", pos: { x: 0, y: 0 }, enterLabel: "Go inside your apartment" },
   leasing: { label: "Harbor Leasing — leasing office", pos: { x: -1, y: -1 }, enterLabel: "Enter Harbor Leasing — leasing office" },
   cityhall: { label: "Job Center — job center", pos: { x: 2, y: -2 }, enterLabel: "Enter Job Center — job center" },
-  cafe: { label: "Snowflake Café — café", pos: { x: 1, y: 0 }, enterLabel: "Enter the Snowflake Café" },
-  bakery: { label: "the bakery", pos: { x: -1, y: 0 }, enterLabel: "Enter the bakery" },
-  park: { label: "the park", pos: { x: 0, y: 1 }, enterLabel: "Enter the park" },
+  cafe: { label: "Snowflake Café — café", pos: { x: 1, y: 0 }, enterLabel: "Enter Snowflake Café — café" },
+  bakery: { label: "the bakery — Mexican-style bakery", pos: { x: -1, y: 0 }, enterLabel: "Enter the bakery — Mexican-style bakery" },
+  park: { label: "the park — park", pos: { x: 0, y: 1 }, enterLabel: "Enter the park" },
   grocery: { label: "Fresh and Go — grocery store", pos: { x: 1, y: -1 }, enterLabel: "Enter Fresh and Go — grocery store" },
-  store: { label: "the clothing store", pos: { x: 1, y: 2 }, enterLabel: "Enter the clothing store" },
-  music: { label: "the music shop", pos: { x: 2, y: 1 }, enterLabel: "Enter the music shop" },
-  restaurant: { label: "the restaurant", pos: { x: 2, y: 2 }, enterLabel: "Enter the restaurant" },
+  store: { label: "the clothing store — clothing store", pos: { x: 1, y: 2 }, enterLabel: "Enter the clothing store" },
+  music: { label: "the music shop — music shop", pos: { x: 2, y: 1 }, enterLabel: "Enter the music shop" },
+  restaurant: { label: "the Pinewood Restaurant — restaurant", pos: { x: 2, y: 2 }, enterLabel: "Enter the Pinewood Restaurant — restaurant" },
   bookstore: { label: "Supreme Reads — bookstore", pos: { x: 2, y: 0 }, enterLabel: "Enter Supreme Reads — bookstore" },
-  library: { label: "the library", pos: { x: 2, y: -1 }, enterLabel: "Enter the library" },
+  library: { label: "the library — library", pos: { x: 2, y: -1 }, enterLabel: "Enter the library" },
   mall: { label: "the shops", pos: { x: 3, y: 2 }, enterLabel: "Enter the shops" },
   bath: { label: "All Things Bath — bath shop", pos: { x: 3, y: 2 }, enterLabel: "Enter All Things Bath — bath shop" },
-  shoestore: { label: "the shoe store", pos: { x: 3, y: 2 }, enterLabel: "Enter the shoe store" },
-  babystore: { label: "the baby store — babies, toddlers, and kids", pos: { x: 3, y: 3 }, enterLabel: "Enter the baby store" },
-  fancystore: { label: "the fancy clothing store — expensive clothing", pos: { x: 2, y: 2 }, enterLabel: "Enter the fancy clothing store" },
-  foodcourt: { label: "the food court — pretzels, pizza, and hot chocolate", pos: { x: 3, y: 1 }, enterLabel: "Enter the food court" },
+  shoestore: { label: "the shoe store — shoe store", pos: { x: 3, y: 2 }, enterLabel: "Enter the shoe store" },
+  babystore: { label: "the baby store — baby store, babies, toddlers, and kids", pos: { x: 3, y: 3 }, enterLabel: "Enter the baby store — baby store" },
+  fancystore: { label: "the fancy clothing store — fancy clothing store, expensive clothing", pos: { x: 2, y: 2 }, enterLabel: "Enter the fancy clothing store" },
+  foodcourt: { label: "the food court — food court, pretzels, pizza, and hot chocolate", pos: { x: 3, y: 1 }, enterLabel: "Enter the food court" },
   furniture: { label: "Comfort Overall — furniture shop", pos: { x: 3, y: 1 }, enterLabel: "Enter Comfort Overall — furniture shop" },
   bank: { label: "Harbor Bank — bank", pos: { x: 3, y: 0 }, enterLabel: "Enter Harbor Bank — bank" },
   atm: { label: "ATM — cash machine next to Harbor Bank", pos: { x: 3, y: 0 }, enterLabel: "Use the ATM — cash machine next to Harbor Bank" },
-  dmv: { label: "the DMV", pos: { x: 3, y: -1 }, enterLabel: "Enter the DMV" },
-  daycare: { label: "the daycare", pos: { x: 1, y: 3 }, enterLabel: "Enter the daycare" },
-  phone: { label: "the phone shop", pos: { x: 3, y: 3 }, enterLabel: "Enter the phone shop" },
-  carshop: { label: "the car shop", pos: { x: 4, y: 1 }, enterLabel: "Enter the car shop" },
-  antique: { label: "the antique shop", pos: { x: 4, y: 2 }, enterLabel: "Enter the antique shop" },
-  thrift: { label: "the thrift shop", pos: { x: 4, y: 0 }, enterLabel: "Enter the thrift shop" },
-  hospital: { label: "the hospital", pos: { x: 4, y: 3 }, enterLabel: "Enter the hospital" },
+  dmv: { label: "the DMV — driver license office", pos: { x: 3, y: -1 }, enterLabel: "Enter the DMV — driver license office" },
+  daycare: { label: "Little Snowflakes Daycare — daycare", pos: { x: 1, y: 3 }, enterLabel: "Enter Little Snowflakes Daycare — daycare" },
+  phone: { label: "the phone shop — phone shop", pos: { x: 3, y: 3 }, enterLabel: "Enter the phone shop" },
+  carshop: { label: "the car shop — car shop", pos: { x: 4, y: 1 }, enterLabel: "Enter the car shop" },
+  antique: { label: "the Dusty Attic Antique Shop — antique shop", pos: { x: 4, y: 2 }, enterLabel: "Enter the Dusty Attic Antique Shop — antique shop" },
+  thrift: { label: "Second Chance Thrift Shop — thrift shop", pos: { x: 4, y: 0 }, enterLabel: "Enter Second Chance Thrift Shop — thrift shop" },
+  hospital: { label: "Marina Coast Hospital — hospital", pos: { x: 4, y: 3 }, enterLabel: "Enter Marina Coast Hospital — hospital" },
   // the pet shop: Selena's name for it, exactly "the pet shop", always
   // with the plain "pet shop" label underneath, like Supreme Reads —
   // bookstore. It sits just west of the park, handy for dog walks.
-  cuddly: { label: "the pet shop", pos: { x: -1, y: 1 }, enterLabel: "Enter the pet shop" },
+  cuddly: { label: "the pet shop — pet shop", pos: { x: -1, y: 1 }, enterLabel: "Enter the pet shop — pet shop" },
   bulk: { label: "Bulk Supplies — bulk supplies store", pos: { x: -2, y: 0 }, enterLabel: "Enter Bulk Supplies — bulk supplies store" },
   // Harbor Bay area (Selena, Dec 2026): the beach, the pier, the
   // Casting Dock, the numbered Marina Bay houses, the Sea Shop, and
@@ -130,7 +131,7 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   houses: { label: "Marina Bay houses — numbered beach houses", pos: { x: -3, y: 3 }, enterLabel: "Enter Marina Bay houses — numbered beach houses" },
   seashop: { label: "Sea Shop — sea creature shop", pos: { x: -3, y: 0 }, enterLabel: "Enter Sea Shop — sea creature shop" },
   oddsends: { label: "Odds and Ends — odds-and-ends shop", pos: { x: -2, y: -1 }, enterLabel: "Enter Odds and Ends — odds-and-ends shop" },
-  adoption: { label: "Adoption Center — adoption center", pos: { x: 2, y: 3 }, enterLabel: "Enter the Adoption Center — adoption center" },
+  adoption: { label: "Family Starts Here — adoption center", pos: { x: 2, y: 3 }, enterLabel: "Enter Family Starts Here — adoption center" },
 };
 
 /** New-update popup (Selena, 2026-12-29): when a new version is
@@ -138,17 +139,14 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-bakery-bath-stores";
+const UPDATE_VERSION = "2026-12-29-look-jobs-family";
 const UPDATE_NOTES = [
-  "Bakery: grab a tray and the pastry groups pop up — donuts with donuts, churros, conchas, pies, and more. Pick what you want and how many, right on your tray.",
-  "Driver's license: a basic, friendly road test — what does a green light mean, what does a stop sign mean, easy questions like that.",
-  "The talking mirror speaks its verdict through VoiceOver now, with a Hear it again button.",
-  "Remodel Home: remodel every room — living room, kitchen, bathroom, bedrooms — and add rooms, remove rooms, or expand a room bigger.",
-  "Your apartment complex is Harbor Complex now, and the leasing office is Harbor Leasing.",
-  "Restaurant: all kinds of pizzas, burgers, mains, sides, desserts, and drinks. Order, then sit in a booth and enjoy your food. Café ordering works the same way.",
-  "New shop: All Things Bath — bath shop. Shampoos, conditioners, body washes, soap bars, scrubbers and loofahs, bath salts, bath bombs, bubble bath, aromatherapy, and bathroom decorations.",
-  "No more mall: every store is separate now, grouped by category on the Map — shopping stores together, food stores together.",
-  "Jobs: once you apply, the button says Clock in — at the café, bakery, restaurant, and every other job. No more confusing Apply buttons after you have the job.",
+  "Pick your look again: everyone chooses how their character looks one more time — hairstyles for everyone, men's hairstyles included, and a None choice for bows and brooches. Your username and all your progress stay exactly as they are.",
+  "The talking mirror talks in its picked voice again — Princess Voice 5, elegant and smooth — then tells you exactly what it judged.",
+  "Job Center is a tab at the top now, beside Quests, listing every job. The food court job is gone — no mall anymore.",
+  "Reading: lots more facts in every book — history, cooking, science, music, and gardening.",
+  "The Adoption Center is Family Starts Here now, with adoption center underneath, and every shop says plainly what it is underneath its name.",
+  "Messages: a Back button to get out, Send right next to the message box, and the tag buttons right next to Send.",
 ];
 
 /** Travel, organized the way Selena asked (Dec 2026): the Map button
@@ -181,36 +179,36 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   shoestore: {
-    heading: "The shoe store",
+    heading: "The shoe store — shoe store",
     description: "The shoe store, separate now — no mall. High heels, comfy flats, and fancy heel sandals, each with its own walking sound. Tap a pair, pick your color, and add it to your cart.",
     services: [],
   },
   babystore: {
-    heading: "The baby store — babies, toddlers, and kids",
+    heading: "The baby store — baby store",
     description: "The baby store, separate now — no mall. Everything for babies, toddlers, and kids: diapers, bottles, formula, cribs, strollers, car seats, clothes by age, shoes, toys, and books. Tap an item, pick your color or size, and add it to your cart.",
     services: [],
   },
   fancystore: {
-    heading: "The fancy clothing store — expensive clothing",
+    heading: "The fancy clothing store — fancy clothing store",
     description: "The fancy clothing store, separate now — no mall. The expensive one: sequin gowns, cashmere, silk, and designer handbags. Tap an item, pick your color, and add it to your cart.",
     services: [],
   },
   foodcourt: {
-    heading: "The food court — pretzels, pizza, and hot chocolate",
+    heading: "The food court — food court",
     description: "The food court, separate now — no mall. Warm cinnamon pretzels, hot chocolate, and pizza slices, with tables to sit at. Tap what you want and add it to your tray.",
     services: [
       { label: "Sit at a food court table and people-watch by ear", hint: "Free", narration: "You sit at a food court table with the smell of cinnamon pretzels and pizza all around, listening to trays clatter and friends laughing. The warmest corner of town.", feeCents: 0 },
     ],
   },
   cafe: {
-    heading: "The Snowflake Café",
+    heading: "Snowflake Café — café",
     description: "A cozy, pet-friendly café with steamed-up windows, soft chairs, and the smell of coffee and cinnamon — cats and dogs are welcome inside, with a water bowl by the door. The menu is big: all kinds of hot chocolates with toppings, coffees, boba teas, teas with honey and lemon and other add-ins, bagels with cream cheeses, sandwiches, pastries, and juices. Three songs take turns softly while you're here — Gymnopedie No. 1, Cool Vibes, and Vibing Over Venus — ducking down quiet whenever I announce something. The shop bell rings as customers come in. Order something warm, then sit a while — and you can apply for a café job and work shifts here.",
     services: [
       { label: "Sit by the window and watch the snow", hint: "Free · stay as long as you like", narration: "You sit by the café window with your warm drink, listening to cups clink and soft music while snow drifts past the glass outside. No one hurries you.", feeCents: 0 },
     ],
   },
   restaurant: {
-    heading: "The Pinewood Restaurant",
+    heading: "The Pinewood Restaurant — restaurant",
     description: "A sit-down restaurant with cloth napkins, a crackling fireplace, and a menu read aloud by your server, Sam, who is happy to describe every dish.",
     services: [
       { label: "Ask Sam about tonight's special", hint: "Free", narration: "Sam describes tonight's special in loving detail: herb-roasted chicken with cranberry glaze, garlic mashed potatoes, and honey carrots. \"The kitchen is proud of this one,\" Sam says.", feeCents: 0 },
@@ -244,7 +242,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   library: {
-    heading: "The Marina Coast Library",
+    heading: "The Marina Coast Library — library",
     description: "The library is FREE. Read books right here, borrow braille books and audiobooks, and get a library card — no money needed for any of it.",
     services: [
       { label: "Read a book here in the reading room", hint: "Free", narration: "You settle into a quiet corner of the reading room and read for a long, peaceful while. The library is warm, hushed, and smells like paper and wood polish.", feeCents: 0 },
@@ -254,7 +252,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   carshop: {
-    heading: "The Marina Coast Car Shop",
+    heading: "The Marina Coast Car Shop — car shop",
     description: "Real cars for sale — sedans, SUVs, hatchbacks, and trucks — each one described in detail, with prices. Tap a car, pick your color, and add it to your cart like anything else. Checkout works the same way.",
     services: [
       { label: "Take a test drive", hint: "Free · with a salesperson", narration: "You take a test drive around the block with the salesperson: the engine is smooth, the heater is strong, and the car feels steady on the snowy street. No pressure to buy.", feeCents: 0 },
@@ -272,7 +270,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     services: [],
   },
   dmv: {
-    heading: "The Marina Coast DMV",
+    heading: "The Marina Coast DMV — driver license office",
     description: "The DMV — friendlier than its reputation. Get a driver's license, a state ID, or a commercial license. Take a number, and they call you by name.",
     services: [
       { label: "Apply for a driver's license", hint: "$25 fee · written test today, road test booked", narration: "You apply for your driver's license: the clerk checks your documents, you take the written test, and your road test is booked. The $25 fee is paid. One step closer to your own car keys.", feeCents: 2500 },
@@ -281,28 +279,28 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   antique: {
-    heading: "The Dusty Attic Antique Shop",
+    heading: "The Dusty Attic Antique Shop — antique shop",
     description: "An antique shop full of collector items — old watches, dolls, music boxes, and lockets — every one with a story the owner, Mr. Alvarez, loves to tell.",
     services: [
       { label: "Ask Mr. Alvarez about the oldest item in the shop", hint: "Free", narration: "Mr. Alvarez leads you to a music box from 1911 and winds it with great ceremony. It plays a slow waltz, a little wobbly with age. \"Older than everyone in this town,\" he says proudly.", feeCents: 0 },
     ],
   },
   thrift: {
-    heading: "Second Chance Thrift Shop",
+    heading: "Second Chance Thrift Shop — thrift shop",
     description: "A thrift shop where everything is gently used, cleaned, checked, and priced low. Coats, sweaters, games, records — treasures for a few dollars.",
     services: [
       { label: "Browse the dollar rack", hint: "Free to browse", narration: "You browse the dollar rack by touch: scarves, gloves, a hat with a pom-pom. Everything on this rack is one dollar, and the volunteer restocks it every morning.", feeCents: 0 },
     ],
   },
   phone: {
-    heading: "The Marina Coast Phone Shop",
+    heading: "The Marina Coast Phone Shop — phone shop",
     description: "Modern phones — the newest smartphones with big screens and voice assistants, a simple flip phone, and cases. The staff will set a phone up with you, accessibility first.",
     services: [
       { label: "Get help setting up a phone with accessibility first", hint: "Free", narration: "A patient staff member sits with you and sets up a phone the accessible way: screen reader on from the very first screen, everything spoken, nothing rushed. This is how every setup should be.", feeCents: 0 },
     ],
   },
   daycare: {
-    heading: "Little Snowflakes Daycare",
+    heading: "Little Snowflakes Daycare — daycare",
     description: "A warm, cheerful daycare with tiny chairs, story corners, and teachers who sing the cleanup song. Enroll a little one for a day, tour the rooms, or ask about jobs.",
     services: [
       { label: "Tour the daycare", hint: "Free", narration: "A teacher walks you through the daycare: the play room with its soft mats, the story corner, the nap room with little cots, and the kitchen where lunch is cooking. It smells like crayons and warm milk, in the best way.", feeCents: 0 },
@@ -310,7 +308,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   hospital: {
-    heading: "Marina Coast Hospital",
+    heading: "Marina Coast Hospital — hospital",
     description: "The town hospital, open 24 hours: a gift shop by the entrance, friendly staff, real jobs — doctor, nurse, and cleaner — you can apply for right at the front desk, and the hospital pet area, where the veterinarian treats sick animals and gives shots. Animals sometimes get a minor illness like sneezing — nothing critical — and the game tells you when your pet's shots are due. The veterinarian job is posted at the Job Center, too.",
     services: [
       { label: "Apply for a doctor job", hint: "Free to apply", narration: "You apply for a doctor position at Marina Coast Hospital. The front desk takes your application and credentials, and the hiring team will review them and call you.", feeCents: 0 },
@@ -350,7 +348,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     ],
   },
   park: {
-    heading: "Marina Coast Park",
+    heading: "Marina Coast Park — park",
     description: "The beach town park: sandy paths, palm trees and tall pines, a duck pond, benches, and a little kiosk cart, with the ocean waves always somewhere in the background. It's outdoors and free — stay as long as you like.",
     services: [
       { label: "Playdate at the park with friends", hint: "Free · bring the kids", narration: "Playdate time! The kids race to the swings, someone produces a ball from nowhere, and the parents trade stories on the bench. To set up a playdate with a friend's kid — here at the park or at the beach — use Play together with a friend's kid in Your life at home, and you will always be told where your child is and who they are with. This is what the park is for.", feeCents: 0 },
@@ -392,10 +390,10 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     services: [],
   },
   adoption: {
-    heading: "Adoption Center — adoption center",
-    description: "Adoption Center — adoption center. Infants, toddlers, pre-teens, and teens are waiting here for a family, each one described plainly: their age, how they look, and their ethnicity. Meet them below, pick who fits your heart and your home, and tap Adopt — it is free, papers and hugs included. Kids 12 and older can get an allowance at home and will ask you yes or no before buying things. The baby store has everything for babies and kids, and the park and beach are ready for playdates with friends' kids.",
+    heading: "Family Starts Here — adoption center",
+    description: "Family Starts Here — adoption center. Infants, toddlers, pre-teens, and teens are waiting here for a family, each one described plainly: their age, how they look, and their ethnicity. Meet them below, pick who fits your heart and your home, and tap Adopt — it is free, papers and hugs included. Kids 12 and older can get an allowance at home and will ask you yes or no before buying things. The baby store has everything for babies and kids, and the park and beach are ready for playdates with friends' kids.",
     services: [
-      { label: "Ask the Adoption Center staff how adoption works", hint: "Free · honest answers", narration: "The staff walk you through it kindly: meet the infants, toddlers, pre-teens, and teens, hear each one's age, looks, and ethnicity, and adopt who you choose — free, same day, papers signed together. Your child comes home with you, and you always know where they are and who they are playing with. Allowance starts at age 12, set by you at home.", feeCents: 0 },
+      { label: "Ask the Family Starts Here staff how adoption works", hint: "Free · honest answers", narration: "The staff walk you through it kindly: meet the infants, toddlers, pre-teens, and teens, hear each one's age, looks, and ethnicity, and adopt who you choose — free, same day, papers signed together. Your child comes home with you, and you always know where they are and who they are playing with. Allowance starts at age 12, set by you at home.", feeCents: 0 },
     ],
   },
 };
@@ -585,7 +583,7 @@ export function App() {
           </p>
         )}
         {state.data &&
-          (state.data.player && state.data.player.name.trim() && state.data.player.lookDescription.trim() ? (
+          (state.data.player && state.data.player.name.trim() && state.data.player.lookDescription.trim() && state.data.player.lookRepickDone ? (
             <Game
               player={state.data.player}
               wardrobe={state.data.wardrobe}
@@ -613,6 +611,7 @@ export function App() {
             <CharacterCreator
               existing={state.data.player}
               starterQuestDone={state.data.completedQuestIds.includes("starter-welcome")}
+              repick={Boolean(state.data.player && state.data.player.name.trim() && state.data.player.lookDescription.trim() && !state.data.player.lookRepickDone)}
             />
           ))}
       </main>
@@ -620,7 +619,37 @@ export function App() {
   );
 }
 
-function CharacterCreator({ existing, starterQuestDone }: { existing: Player | null; starterQuestDone: boolean }) {
+/** Hairstyles and looks for everyone, men's hairstyles included
+ *  (Selena, 2026-12-29: "let's put in male hairstyles for men"). */
+const LOOK_OPTIONS_EVERYONE = [
+  "long wavy hair and a warm smile",
+  "short curly hair and bright eyes",
+  "long straight hair in a ponytail",
+  "a neat bob and freckles",
+  "braided hair with beads",
+  "short neat hair and a kind face",
+  "long hair with soft curls at the ends",
+  "hair in a bun with a bow",
+  "curly hair worn big and proud",
+  "shaved head and a bright smile",
+];
+const LOOK_OPTIONS_MEN = [
+  "men's short fade haircut and a kind face",
+  "men's buzz cut and a strong jaw",
+  "men's short spiky hair on top, neat at the sides",
+  "men's medium hair swept back",
+  "men's long hair tied back in a man bun",
+  "men's curly hair on top with short sides",
+  "men's neat side-part haircut",
+  "men's wavy medium-length hair",
+  "men's dreadlocks tied back",
+  "men's bald head with a neat beard",
+  "men's short hair with a full beard",
+  "men's shoulder-length straight hair",
+];
+const ALL_LOOK_OPTIONS = [...LOOK_OPTIONS_EVERYONE, ...LOOK_OPTIONS_MEN];
+
+function CharacterCreator({ existing, starterQuestDone, repick }: { existing: Player | null; starterQuestDone: boolean; repick: boolean }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(existing?.name ?? "");
   const [nameError, setNameError] = useState("");
@@ -628,11 +657,11 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
     (existing?.bodyType as "slim" | "average" | "curvy" | "plus-size" | "muscular" | undefined) ?? "average",
   );
   const [season, setSeason] = useState<Player["season"]>(existing?.season ?? "winter");
-  const [look, setLook] = useState("long wavy hair and a warm smile");
+  const [look, setLook] = useState(existing && ALL_LOOK_OPTIONS.includes(existing.lookDescription) ? existing.lookDescription : "long wavy hair and a warm smile");
   const [starterTop, setStarterTop] = useState("pink button-up shirt, soft and neat");
   const [starterBottom, setStarterBottom] = useState("blue jeans, comfy with deep pockets");
   const [starterShoes, setStarterShoes] = useState("white comfy flats, soft and cushioned");
-  const [starterAccessory, setStarterAccessory] = useState("sparkly pink hair bow that catches the light");
+  const [starterAccessory, setStarterAccessory] = useState(repick ? (existing?.wornAccessories.split(", ")[0] || "none") : "sparkly pink hair bow that catches the light");
   const starterItem = (label: string, type: string, category: "top" | "bottom" | "dress" | "shoes" | "outerwear" | "accessory") => {
     if (label.startsWith("sky blue ")) {
       return { color: "sky blue", name: label.slice("sky blue ".length), type, category };
@@ -653,7 +682,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
         starterItem(starterTop, starterTop.includes("dress") ? "dress" : starterTop.includes("suit") ? "suit" : "button-up shirt", starterTop.includes("dress") ? "dress" : starterTop.includes("suit") ? "outerwear" : "top"),
         ...(starterTop.includes("dress") ? [] : [starterItem(starterBottom, "jeans", "bottom" as const)]),
         starterItem(starterShoes, starterShoes.includes("heel") ? "round-toe heels" : starterShoes.includes("boot") ? "boots" : starterShoes.includes("dress shoes") ? "dress shoes" : "comfy flats", "shoes"),
-        starterItem(starterAccessory, starterAccessory.includes("brooch") ? "brooch" : "hair bow", "accessory"),
+        ...(starterAccessory === "none" ? [] : [starterItem(starterAccessory, starterAccessory.includes("brooch") ? "brooch" : "hair bow", "accessory" as const)]),
       ],
     }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
@@ -662,12 +691,25 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
       : "Something went wrong creating your character. Please try again."),
   });
 
+  const repickLook = useMutation({
+    mutationFn: async () => await api.repickLook({ bodyType, lookDescription: look, accessory: starterAccessory }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
+    onError: () => setNameError("Something went wrong saving your look. Your progress is safe — please try again."),
+  });
+
   return (
     <div>
-      <h1 className="font-display pt-8 text-4xl font-semibold">Welcome to Marina Coast</h1>
+      <h1 className="font-display pt-8 text-4xl font-semibold">{repick ? "Pick how your character looks" : "Welcome to Marina Coast"}</h1>
       <p className="mt-2 text-lg font-medium">Created by Selena.</p>
       <p className="mt-3 text-lg leading-relaxed">
-        {existing ? (
+        {repick ? (
+          <>
+            One quick thing, then you continue right where you left off: choose how your
+            character looks again — hairstyles for everyone, men's hairstyles included, and
+            None if you don't want a bow or a brooch. Your username stays {existing?.name},
+            and your progress, money, items, job, pets, and home are all kept, never erased.
+          </>
+        ) : existing ? (
           <>
             Before you go into town, pick your username and how your character looks — you never got
             asked before, so here it is now. Everything you have already earned and collected stays
@@ -692,6 +734,11 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
         className="mt-8 space-y-7"
         onSubmit={(event) => {
           event.preventDefault();
+          if (repick) {
+            setNameError("");
+            repickLook.mutate();
+            return;
+          }
           if (!name.trim()) {
             setNameError("Choose a username first.");
             return;
@@ -700,6 +747,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
           create.mutate();
         }}
       >
+        {!repick && (
         <div>
           <label htmlFor="char-name" className="text-lg font-medium">
             Choose your username — other players see it in the Friends tab
@@ -719,6 +767,10 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
             </p>
           )}
         </div>
+        )}
+        {nameError && repick && (
+          <p role="alert" className="text-base text-[var(--danger)]">{nameError}</p>
+        )}
 
         <fieldset>
           <legend className="text-lg font-medium">Body type — everything in Marina Coast fits everyone</legend>
@@ -750,6 +802,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
           </div>
         </fieldset>
 
+        {!repick && (
         <fieldset>
           <legend className="text-lg font-medium">Pick the season — you can change it any time</legend>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -771,19 +824,28 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
             ))}
           </div>
         </fieldset>
+        )}
 
         <div>
           <label htmlFor="char-look" className="text-lg font-medium">How do you look?</label>
           <select id="char-look" className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg" value={look} onChange={(event) => setLook(event.target.value)}>
-            {["long wavy hair and a warm smile", "short curly hair and bright eyes", "long straight hair in a ponytail", "a neat bob and freckles", "braided hair with beads", "short neat hair and a kind face", "long hair with soft curls at the ends", "hair in a bun with a bow"].map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
+            <optgroup label="Hairstyles for everyone">
+              {LOOK_OPTIONS_EVERYONE.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Men's hairstyles">
+              {LOOK_OPTIONS_MEN.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </optgroup>
           </select>
         </div>
 
         <fieldset>
-          <legend className="text-lg font-medium">Your starter outfit — it goes in your clothing closet, worn right away</legend>
+          <legend className="text-lg font-medium">{repick ? "Bow or brooch — or none" : "Your starter outfit — it goes in your clothing closet, worn right away"}</legend>
           <div className="mt-3 space-y-4">
+            {!repick && (<>
             <div>
               <label htmlFor="starter-top" className="text-base font-medium">Top or dress or suit</label>
               <select id="starter-top" className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg" value={starterTop} onChange={(event) => setStarterTop(event.target.value)}>
@@ -807,9 +869,11 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
                 {["white", "black", "brown", "navy", "gray", "tan"].map((c) => <option key={`dress-${c}`} value={`${c} dress shoes, polished to a shine`}>{c} dress shoes</option>)}
               </select>
             </div>
+            </>)}
             <div>
-              <label htmlFor="starter-accessory" className="text-base font-medium">Bow or brooch — no hair pins, brooches instead</label>
+              <label htmlFor="starter-accessory" className="text-base font-medium">Bow or brooch, or none — no hair pins, brooches instead</label>
               <select id="starter-accessory" className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg" value={starterAccessory} onChange={(event) => setStarterAccessory(event.target.value)}>
+                <option value="none">none — no bow, no brooch, no pin</option>
                 {["red", "pink", "blue", "purple", "white", "black"].map((c) => <option key={`bow-${c}`} value={`${c} hair bow, big and satiny`}>{c} hair bow</option>)}
                 {["red", "pink", "blue", "purple", "white", "black"].map((c) => <option key={`sparkly-${c}`} value={`${c} sparkly hair bow that catches the light`}>sparkly {c} hair bow</option>)}
                 <option value="sunset-orange butterfly brooch with wings edged in black">butterfly brooch — sunset-orange wings edged in black, like a monarch</option>
@@ -828,12 +892,14 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
 
         <button
           type="submit"
-          disabled={create.isPending}
+          disabled={create.isPending || repickLook.isPending}
           className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-6 py-4 text-xl font-semibold text-[var(--on-accent)]"
         >
-          {create.isPending
-            ? existing ? "Saving your character…" : "Moving in…"
-            : existing ? "Save my character and enter Marina Coast" : "Move into Marina Coast"}
+          {repick
+            ? repickLook.isPending ? "Saving your look…" : "Save my look and continue"
+            : create.isPending
+              ? existing ? "Saving your character…" : "Moving in…"
+              : existing ? "Save my character and enter Marina Coast" : "Move into Marina Coast"}
         </button>
       </form>
     </div>
@@ -876,7 +942,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "jobs" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
@@ -1675,12 +1741,13 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Front door — walk outside
           <span className="block text-sm font-normal opacity-90">Step outside, then pick a shop or place on the Map</span>
         </button>
-        <nav aria-label="Game, Map, Quests, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <nav aria-label="Game, Map, Quests, Job Center, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
               ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to a specific store — and the money is paid automatically when you complete it."],
+              ["jobs", "Job Center — all jobs", "Job Center tab — every job in Marina Coast, with pay and workplace", "Job Center tab. Every job in Marina Coast is listed here beside Quests: tap Apply and the job is yours, then its button says Clock in to work shifts and earn."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
@@ -1697,7 +1764,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
                 setTopTab(tab);
                 say(announcement);
               }}
-              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "quests" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "quests" || tab === "jobs" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
             >
               {label}
             </button>
@@ -2106,7 +2173,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             onClick={async () => {
               unlockAudio();
               primeMirrorVoice();
-              await playMirrorChime();
+              await playMirrorVoice();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `Hello, I am your talking mirror. This is my voice at ${mirrorVol} percent. Ask me at home and I will tell you honestly about exactly what you are wearing.`;
               say(spoken, { assertive: true });
@@ -2219,6 +2286,18 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               </div>
             </div>
           ))}
+        </section>
+      ) : topTab === "jobs" ? (
+        <section aria-labelledby="jobs-tab-heading" className="mt-6">
+          <h2 id="jobs-tab-heading" className="font-display text-2xl font-semibold">Job Center — job center</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Every job in Marina Coast, right here beside Quests. Tap Apply and the job is
+            yours — then Clock in to work shifts and earn. Your ID card and driver's license
+            are at the Job Center building on the Map.
+          </p>
+          <div className="mt-4">
+            <JobsPanel player={player} say={say} invalidate={invalidate} heading="All jobs in Marina Coast" />
+          </div>
         </section>
       ) : topTab === "quests" ? (
         <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} smallQuests={smallQuests} say={say} invalidate={invalidate} onGo={(place) => void goToQuestPlace(place)} />
@@ -2955,11 +3034,12 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
     // the clothing store.
     const v = askMirror(wornPieces(outfit), player.season, "home");
     const detail = v.detail;
-    // Chime FIRST, then the verdict announcement (assertive, so it is
-    // actually spoken), and only then the verdict card on the page.
+    // Her picked Princess Voice 5 speaks FIRST, in full, then the
+    // verdict announcement (assertive, so it is actually spoken),
+    // and only then the verdict card on the page.
     // Inserting the card before the announcement was swallowing the
     // polite live-region update on iOS — chime heard, verdict lost.
-    await playMirrorChime();
+    await playMirrorVoice();
     await delay(ANNOUNCE_GAP_MS);
     const spoken = `The talking mirror looks at exactly what you are wearing: ${wearing.join(", ")}. ${v.headline} ${detail}`;
               say(spoken, { assertive: true });
@@ -2992,7 +3072,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
           <button type="button"
             aria-label="Hear the talking mirror verdict again"
             onClick={async () => {
-              await playMirrorChime();
+              await playMirrorVoice();
               await delay(ANNOUNCE_GAP_MS);
               say(`The talking mirror says: ${verdict.headline} ${verdict.detail}`, { assertive: true });
             }}
@@ -3716,7 +3796,6 @@ const JOBS_CLIENT = [
   { id: "baker", label: "Baker", payCents: 6200, where: "the bakery", blurb: "Up before dawn at the Mexican-style bakery: conchas, churros, pan dulce, cakes to order, and the counter. Counter shifts pay $20.00 for every two customers you serve." },
   { id: "librarian", label: "Librarian", payCents: 6600, where: "the library", blurb: "Run the desk: check books in and out, run the braille shelves, recommend the perfect story." },
   { id: "bank-teller", label: "Bank teller", payCents: 7000, where: "Harbor Bank — bank", blurb: "Welcome customers at Harbor Bank, handle accounts and cards, and read every number aloud, carefully." },
-  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the food court", blurb: "Pretzels, hot chocolate, and pizza — the warmest corner of town." },
   { id: "music-assistant", label: "Music shop assistant", payCents: 5800, where: "the music shop", blurb: "Polish the brass, tune the strings, and help players find their instrument." },
   { id: "city-hall-clerk", label: "Job Center clerk", payCents: 7200, where: "Job Center — job center", blurb: "Keep Marina Coast working from the Job Center: job postings, ID cards, driver's licenses, and a friendly front desk for the whole beach town." },
   { id: "beach-cleaner", label: "Beach cleaner", payCents: 2500, where: "the beach at Harbor Bay", blurb: "Clean the beach at Harbor Bay — litter picked up, sand raked smooth, shore left beautiful. Pays $25.00 for every 10 minutes. Work it hands-on at the beach." },
@@ -4269,7 +4348,7 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
       <div className="mt-8">
         <h3 className="font-display text-xl font-semibold">Family and pets</h3>
         <p className="mt-1 text-base leading-relaxed">
-          Adopt infants, toddlers, pre-teens, and teens at the Adoption Center — adoption center on
+          Adopt infants, toddlers, pre-teens, and teens at the Family Starts Here — adoption center on
           the Map, in City services and family — each child described by age, looks, and ethnicity.
           Kids 12 and older can have an allowance and ask you yes or no before buying things. Kids
           can play together with friends' kids at the park or the beach, and you are always told
@@ -4292,7 +4371,7 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
           </div>
         )}
         {childList.length === 0 ? (
-          <p className="mt-2 text-base">No children yet. Family lives right here in the same city — the Adoption Center — adoption center, daycare for the little ones, playdates at the park and beach, all of it.</p>
+          <p className="mt-2 text-base">No children yet. Family lives right here in the same city — the Family Starts Here — adoption center, daycare for the little ones, playdates at the park and beach, all of it.</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {childList.map((c) => (
@@ -4379,7 +4458,7 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
         )}
         <p className="mt-3 text-base leading-relaxed">
           To adopt a pet, go to the pet shop on the Map — naming your pet happens there, when you
-          actually adopt. To welcome a child, go to the Adoption Center — adoption center on the
+          actually adopt. To welcome a child, go to the Family Starts Here — adoption center on the
           Map — naming happens there, when you actually adopt. Nothing to name pops up at home.
         </p>
       </div>
@@ -5044,7 +5123,7 @@ function StorePanel(props: {
               // A short chime, then the announcement (assertive, so
               // the verdict is actually spoken), then the card. The
               // mirror only ever names the pieces being tried on here.
-              await playMirrorChime();
+              await playMirrorVoice();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `The talking mirror looks at exactly what you are trying on. ${v.headline} ${v.detail}`;
               say(spoken, { assertive: true });
@@ -8564,7 +8643,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
   );
 }
 
-/** The Adoption Center — adoption center (v37): infants, toddlers,
+/** The Family Starts Here — adoption center (v37): infants, toddlers,
  *  pre-teens, and teens waiting for a family, each with age, looks,
  *  and ethnicity told plainly. Adopting is free. */
 function AdoptionCenterPanel({ say, invalidate }: {
@@ -8619,7 +8698,7 @@ function AdoptionCenterPanel({ say, invalidate }: {
                 checked={group === key}
                 onChange={() => {
                   setGroup(key);
-                  say(key === "all" ? "All ages at the Adoption Center — adoption center: infants, toddlers, pre-teens, and teens." : `${label} at the Adoption Center — adoption center. The list below shows just this age group.`);
+                  say(key === "all" ? "All ages at the Family Starts Here — adoption center: infants, toddlers, pre-teens, and teens." : `${label} at the Family Starts Here — adoption center. The list below shows just this age group.`);
                 }}
               />
               {label}

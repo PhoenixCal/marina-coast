@@ -94,6 +94,7 @@ import showerUrl from "./assets/sounds/shower-1.mp3";
 import toiletUrl from "./assets/sounds/toilet-8.mp3";
 import cartUrl from "./assets/sounds/cart-2.mp3";
 import carUrl from "./assets/sounds/car-7.mp3";
+import princessVoiceUrl from "./assets/sounds/princess-voice-5.mp3";
 
 let enabled = true;
 
@@ -346,7 +347,7 @@ function stopAllRecordings() {
  * Callers that must hear the WHOLE clip (the talking mirror's voice,
  * the doorbell) pass no maxMs: nothing cuts them off. Never rejects.
  */
-function playRecording(url: string, maxMs?: number): Promise<void> {
+function playRecording(url: string, maxMs?: number, level?: number): Promise<void> {
   if (!enabled) return Promise.resolve();
   const el = ensureEffectAudio();
   if (!el) return Promise.resolve();
@@ -381,7 +382,7 @@ function playRecording(url: string, maxMs?: number): Promise<void> {
     if (maxMs) trimTimer = window.setTimeout(done, maxMs);
     try {
       el.src = url;
-      setElementLevel(el, effectVolume());
+      setElementLevel(el, level ?? effectVolume());
       el.currentTime = 0;
       void el
         .play()
@@ -2174,6 +2175,19 @@ export function playMirrorChime(): Promise<void> {
   tone(ac, t, 880, 0.18, "sine", 0.3, undefined, mirrorVolumeLevel);
   tone(ac, t + 0.14, 1318, 0.3, "sine", 0.3, undefined, mirrorVolumeLevel);
   return wait(550);
+}
+
+/** The talking mirror's OWN picked voice (Selena, 2026-12-29: "do
+ *  we even have a voice picked out or did you just completely
+ *  scratch that"). Princess Voice 5 — elegant and smooth — is the
+ *  voice she chose, and it was sitting in the bundle unplayed while
+ *  only a chime and a text announcement happened. Now the mirror
+ *  speaks in her voice first, in full, at Mirror loudness, through
+ *  the same persistent unlocked audio element as every recording —
+ *  then the exact verdict is announced assertively, so what she
+ *  hears is her mirror talking, then precisely what it judged. */
+export function playMirrorVoice(): Promise<void> {
+  return playRecording(princessVoiceUrl, undefined, Math.max(0.05, mirrorVolumeLevel));
 }
 
 /** The talking mirror actually TALKS (Selena, 2026-12-28: "the

@@ -72,6 +72,11 @@ export const player = sqliteTable("player", {
   // bows and brooches, the starter aquarium breeding pairs grant,
   // beach-walking distance, and the Marina Bay beach house goal.
   lookDescription: text("look_description").notNull().default(""),
+  // 0 = this player still needs the one-time look re-pick (Selena,
+  // 2026-12-29: everyone chooses how their character looks again,
+  // username and progress untouched). New characters are created
+  // with 1; existing saves gain the column defaulting to 0.
+  lookRepickDone: integer("look_repick_done").notNull().default(0),
   wornAccessories: text("worn_accessories").notNull().default(""),
   seaStarterGranted: integer("sea_starter_granted").notNull().default(0),
   beachSteps: integer("beach_steps").notNull().default(0),

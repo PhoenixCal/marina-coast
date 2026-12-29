@@ -830,7 +830,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = `${req.method} ${url.pathname}`;
 
-    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-29-bakery-bath-stores" });
+    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-29-look-jobs-family" });
 
     if (route === "GET /api/me") {
       const account = await currentAccount(req);

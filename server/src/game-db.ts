@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS player (
   know_music INTEGER NOT NULL DEFAULT 0,
   know_gardening INTEGER NOT NULL DEFAULT 0,
   look_description TEXT NOT NULL DEFAULT '',
+  look_repick_done INTEGER NOT NULL DEFAULT 0,
   worn_accessories TEXT NOT NULL DEFAULT '',
   sea_starter_granted INTEGER NOT NULL DEFAULT 0,
   beach_steps INTEGER NOT NULL DEFAULT 0,
@@ -317,6 +318,14 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("player", "room_customizations", "room_customizations TEXT NOT NULL DEFAULT '{}'");
   addColumnIfMissing("player", "starter_cookware_granted", "starter_cookware_granted INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("wardrobe_items", "home_place", "home_place TEXT NOT NULL DEFAULT ''");
+  // Look re-pick (Selena, 2026-12-29): existing players choose how
+  // their character looks again once — username, progress, money,
+  // items, job, and home untouched. Default 0 = still to do.
+  addColumnIfMissing("player", "look_repick_done", "look_repick_done INTEGER NOT NULL DEFAULT 0");
+  // Food court job removed (Selena, 2026-12-29: no mall anymore).
+  // Anyone holding it is simply jobless until they apply elsewhere;
+  // money and progress are untouched.
+  try { sqlite.exec("UPDATE player SET current_job = NULL WHERE current_job = 'food-court-worker'"); } catch { /* no player table yet */ }
   // Creator moderation: existing shared phone profiles gain the
   // mute/kick flags with safe defaults; nobody is muted or kicked
   // by the migration itself.

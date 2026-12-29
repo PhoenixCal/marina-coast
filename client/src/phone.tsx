@@ -76,7 +76,7 @@ export function PhoneSystem({
   say: (text: string) => void;
   playerName: string;
   activeTab: "people" | "phone" | "chat" | null;
-  onOpenTab: (tab: "people" | "phone" | "chat") => void;
+  onOpenTab: (tab: "people" | "phone" | "chat" | "game") => void;
 }) {
   const sayRef = useRef(say);
   sayRef.current = say;
@@ -1005,6 +1005,23 @@ export function PhoneSystem({
         </section>
       )}
 
+      {activeTab !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            setConversationId(null);
+            setThread(null);
+            onOpenTab("game");
+            sayRef.current("Back to the game, right where you left off.");
+          }}
+          aria-label="Back — leave messages and go back to the game"
+          className="mt-4 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-semibold"
+        >
+          Back — back to the game
+          <span className="block text-sm font-normal text-[var(--dim)]">Get out of messages without closing Marina Coast</span>
+        </button>
+      )}
+
       {activeTab === "people" && (
         <section aria-labelledby="people-heading" className="mt-6">
           <h2 id="people-heading" className="font-display text-2xl font-semibold">Friends — every player</h2>
@@ -1103,7 +1120,7 @@ export function PhoneSystem({
           <h3 className="font-display mt-6 text-xl font-semibold">Messages</h3>
           <p className="mt-1 text-base text-[var(--dim)]">
             Each message says who it is from. Swipe to a message, then keep swiping for its
-            Reply and Report buttons. Tag people with the tag buttons under the message box,
+            Reply and Report buttons. Send is right next to the message box, with the tag buttons right next to Send.
             or type @everyone or @[username].
           </p>
           <p className="mt-1 text-base text-[var(--dim)]">Messages clear automatically after two days.</p>
@@ -1176,6 +1193,15 @@ export function PhoneSystem({
               </button>
             </p>
           )}
+          {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
+          <button
+            type="button"
+            onClick={() => void sendPublicChat()}
+            aria-label="Send to Public Chat — everyone sees it"
+            className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-xl font-semibold text-[var(--on-accent)]"
+          >
+            Send to Public Chat
+          </button>
           <div className="mt-3">
             <p className="text-base font-medium">Tag someone in your message</p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -1195,7 +1221,6 @@ export function PhoneSystem({
               ))}
             </div>
           </div>
-          {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
           <button
             type="button"
             onClick={() => readBack(chatBoxRef.current, "Public Chat message")}
@@ -1203,14 +1228,6 @@ export function PhoneSystem({
             className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-xl font-semibold"
           >
             Read back my message
-          </button>
-          <button
-            type="button"
-            onClick={() => void sendPublicChat()}
-            aria-label="Send to Public Chat — everyone sees it"
-            className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-xl font-semibold text-[var(--on-accent)]"
-          >
-            Send to Public Chat
           </button>
         </section>
       )}
@@ -1236,6 +1253,18 @@ export function PhoneSystem({
 
           {conversationId && (
             <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setConversationId(null);
+                  setThread(null);
+                  sayRef.current("Back to all your messages. Pick a person to open a conversation.");
+                }}
+                aria-label="Back — back to all messages"
+                className="mb-3 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-2 text-left text-lg font-semibold"
+              >
+                Back — all messages
+              </button>
               <h3 className="font-display text-xl font-semibold">
                 Conversation with {thread?.withUsername ?? conversationPerson?.username ?? "…"}
               </h3>
@@ -1309,19 +1338,19 @@ export function PhoneSystem({
               {draftError && <p className="mt-2 text-base text-[var(--danger)]">{draftError}</p>}
               <button
                 type="button"
-                onClick={() => readBack(draftBoxRef.current, "text message")}
-                aria-label="Read back my text message"
-                className="mt-3 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
-              >
-                Read back my text
-              </button>
-              <button
-                type="button"
                 onClick={() => void sendDraft()}
                 aria-label={`Send text to ${thread?.withUsername ?? conversationPerson?.username ?? "them"}`}
                 className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
               >
                 Send text
+              </button>
+              <button
+                type="button"
+                onClick={() => readBack(draftBoxRef.current, "text message")}
+                aria-label="Read back my text message"
+                className="mt-3 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+              >
+                Read back my text
               </button>
             </div>
           )}
