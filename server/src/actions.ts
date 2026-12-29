@@ -12,7 +12,7 @@ import * as schema from "./schema";
 import { phoneActions } from "./phone";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
-const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] as const;
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
 
@@ -207,7 +207,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -222,88 +222,88 @@ const SUPPLY_MENU = (type: string, priceCents: number, choices: string[], detail
 
 const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
   mall: [
-    PI("dress covered in red roses", "mall-clothing", "dress", 8400, ["red", "pink", "white"], "From the mall clothing store: a knee-length dress printed all over with big red roses, a fitted waist, and a skirt that twirls."),
-    PI("sweater with a big snowflake on the front", "mall-clothing", "top", 4900, ["cream", "red", "navy blue"], "From the mall clothing store: a thick, cozy Christmas sweater with one big snowflake knitted across the front."),
-    PI("pants with ruffles down both sides", "mall-clothing", "bottom", 5400, ["black", "purple", "cranberry red"], "From the mall clothing store: soft, swishy pants with ruffles down both sides — labeled exactly as: pants with ruffles."),
-    PI("ripped jeans with rips at both knees", "mall-clothing", "bottom", 5800, ["light blue", "black", "white"], "From the mall clothing store: ripped jeans with a real torn rip across each knee — labeled exactly as: ripped jeans."),
-    PI("shorts with soft lace trim", "mall-clothing", "bottom", 3200, ["white", "pink", "sky blue"], "From the mall clothing store: breezy shorts with soft lace trim — labeled exactly as: shorts."),
-    PI("high heel shoes with sparkly straps", "mall-shoes", "shoes", 6800, ["silver", "gold", "black"], "From the mall shoe store: elegant high heels with sparkly crystal straps — these make the heels walking sound."),
-    PI("comfy flats covered in glitter", "mall-shoes", "shoes", 5800, ["pink", "silver", "purple"], "From the mall shoe store: comfy flats covered in fine glitter with a soft padded sole — these make the soft comfy-flats walking sound."),
-    PI("fancy heel sandals with rhinestones", "mall-shoes", "shoes", 5900, ["gold", "silver", "red"], "From the mall shoe store: fancy heeled sandals edged in rhinestones — these make the sandals walking sound."),
-    PI("baby onesie with tiny snowflakes", "mall-baby", "top", 1800, ["white", "light pink", "sky blue"], "From the mall baby store: a soft baby onesie printed with tiny snowflakes, with easy snap buttons."),
-    PI("baby blanket, soft and fleecy", "mall-baby", "other", 2400, ["cream", "light pink", "mint green"], "From the mall baby store: a cloud-soft fleecy baby blanket, warm and light."),
-    PI("plush teddy bear that squeaks when hugged", "mall-baby", "toy", 2100, ["brown", "cream", "pink"], "From the mall baby store: a plush teddy bear that squeaks softly when you hug it."),
+    PI("dress covered in red roses", "mall-clothing", "dress", 8400, ["red", "pink", "white"], "From the clothing store: a knee-length dress printed all over with big red roses, a fitted waist, and a skirt that twirls."),
+    PI("sweater with a big snowflake on the front", "mall-clothing", "top", 4900, ["cream", "red", "navy blue"], "From the clothing store: a thick, cozy Christmas sweater with one big snowflake knitted across the front."),
+    PI("pants with ruffles down both sides", "mall-clothing", "bottom", 5400, ["black", "purple", "cranberry red"], "From the clothing store: soft, swishy pants with ruffles down both sides — labeled exactly as: pants with ruffles."),
+    PI("ripped jeans with rips at both knees", "mall-clothing", "bottom", 5800, ["light blue", "black", "white"], "From the clothing store: ripped jeans with a real torn rip across each knee — labeled exactly as: ripped jeans."),
+    PI("shorts with soft lace trim", "mall-clothing", "bottom", 3200, ["white", "pink", "sky blue"], "From the clothing store: breezy shorts with soft lace trim — labeled exactly as: shorts."),
+    PI("high heel shoes with sparkly straps", "mall-shoes", "shoes", 6800, ["silver", "gold", "black"], "From the shoe store: elegant high heels with sparkly crystal straps — these make the heels walking sound."),
+    PI("comfy flats covered in glitter", "mall-shoes", "shoes", 5800, ["pink", "silver", "purple"], "From the shoe store: comfy flats covered in fine glitter with a soft padded sole — these make the soft comfy-flats walking sound."),
+    PI("fancy heel sandals with rhinestones", "mall-shoes", "shoes", 5900, ["gold", "silver", "red"], "From the shoe store: fancy heeled sandals edged in rhinestones — these make the sandals walking sound."),
+    PI("baby onesie with tiny snowflakes", "mall-baby", "top", 1800, ["white", "light pink", "sky blue"], "From the baby store: a soft baby onesie printed with tiny snowflakes, with easy snap buttons."),
+    PI("baby blanket, soft and fleecy", "mall-baby", "other", 2400, ["cream", "light pink", "mint green"], "From the baby store: a cloud-soft fleecy baby blanket, warm and light."),
+    PI("plush teddy bear that squeaks when hugged", "mall-baby", "toy", 2100, ["brown", "cream", "pink"], "From the baby store: a plush teddy bear that squeaks softly when you hug it."),
     // The full baby store (v37): everything for babies, toddlers, and
     // kids — feeding, diapering, sleeping, riding, bathing, clothes
     // by age, shoes, toys, books, and safety.
-    PI("pack of newborn diapers, size newborn", "mall-baby", "other", 1299, ["newborn size", "size 1", "size 2", "size 3", "size 4", "size 5", "size 6"], "From the mall baby store: a big pack of soft disposable diapers — pick the size, newborn through size 6."),
-    PI("pack of cloth diapers with snap covers", "mall-baby", "other", 3499, ["white", "pastel rainbow", "ocean print"], "From the mall baby store: washable cloth diapers with adjustable snap covers, gentle on skin."),
-    PI("baby wipes, a big refill pack", "mall-baby", "other", 899, ["sensitive, unscented", "aloe"], "From the mall baby store: thick, soft baby wipes in a big refill pack."),
-    PI("diaper rash cream", "mall-baby", "other", 749, ["sensitive skin"], "From the mall baby store: soothing diaper rash cream for sore little bottoms."),
-    PI("changing pad with a washable cover", "mall-baby", "other", 2499, ["cream", "sky blue", "light pink", "sage green"], "From the mall baby store: a contoured changing pad with a soft washable cover."),
-    PI("diaper bag with lots of pockets", "mall-baby", "other", 5999, ["gray", "navy blue", "floral", "black"], "From the mall baby store: a roomy diaper bag with insulated bottle pockets and a changing mat inside."),
-    PI("baby bottles, a set of four anti-colic bottles", "mall-baby", "other", 2199, ["clear", "light pink", "sky blue"], "From the mall baby store: four anti-colic baby bottles with slow-flow nipples."),
-    PI("baby formula, one big can", "mall-baby", "food", 3299, ["gentle formula", "sensitive formula", "soy formula"], "From the mall baby store: a big can of baby formula — pick gentle, sensitive, or soy."),
-    PI("breast pump, quiet electric", "mall-baby", "other", 12999, ["white and gray"], "From the mall baby store: a quiet electric breast pump with a carrying case and storage bottles."),
-    PI("nursing pillow, crescent shaped", "mall-baby", "other", 3999, ["cream", "floral", "sky blue"], "From the mall baby store: a firm crescent nursing pillow that supports baby and arms."),
-    PI("bibs, a pack of eight soft bibs", "mall-baby", "other", 1499, ["rainbow colors", "pastels", "animals print"], "From the mall baby store: eight soft absorbent bibs with snap closures."),
-    PI("sippy cups, a set of three spill-proof cups", "mall-baby", "other", 1299, ["bright colors", "pastels"], "From the mall baby store: three spill-proof sippy cups for toddlers learning to drink."),
-    PI("baby food jars, a variety case", "mall-baby", "food", 1899, ["fruits", "vegetables", "mixed variety"], "From the mall baby store: a case of baby food jars — fruits, vegetables, or a mixed variety."),
-    PI("baby cereal, iron-fortified oat cereal", "mall-baby", "food", 499, ["oat", "rice", "multigrain"], "From the mall baby store: iron-fortified baby cereal, baby's first spoon food."),
-    PI("high chair that folds flat", "mall-baby", "furniture", 8999, ["gray", "cream", "wood"], "From the mall baby store: a sturdy high chair with a removable tray that folds flat for storage."),
-    PI("booster seat for the table", "mall-baby", "furniture", 3499, ["gray", "pink", "blue"], "From the mall baby store: a booster seat that straps onto a dining chair so toddlers sit at the table."),
-    PI("convertible crib that becomes a toddler bed", "mall-baby", "furniture", 24999, ["white", "natural wood", "gray"], "From the mall baby store: a convertible crib that grows with your child into a toddler bed."),
-    PI("crib mattress, firm and breathable", "mall-baby", "furniture", 7999, ["white"], "From the mall baby store: a firm, breathable crib mattress, waterproof on the toddler side."),
-    PI("crib sheets, a set of three fitted sheets", "mall-baby", "other", 2999, ["stars print", "pastels", "white", "ocean print"], "From the mall baby store: three soft fitted crib sheets."),
-    PI("bassinet that rocks gently", "mall-baby", "furniture", 11999, ["cream", "gray"], "From the mall baby store: a bedside bassinet that rocks gently and has a storage basket underneath."),
-    PI("swaddle blankets, a pack of three muslin swaddles", "mall-baby", "other", 2499, ["pastels", "animals print", "stars print"], "From the mall baby store: three breathable muslin swaddle blankets for snug wrapping."),
-    PI("sleep sack wearable blanket", "mall-baby", "other", 2799, ["0 to 6 months", "6 to 12 months", "12 to 18 months", "18 to 24 months"], "From the mall baby store: a wearable sleep-sack blanket — pick the age size, so baby stays covered and safe."),
-    PI("white noise machine with a night light", "mall-baby", "other", 3499, ["white"], "From the mall baby store: a white noise machine with ocean sounds and a soft night light for sleep."),
-    PI("baby monitor with a camera and sound", "mall-baby", "other", 9999, ["white"], "From the mall baby store: a baby monitor with a camera, clear sound, and a talk-back button."),
-    PI("stroller that folds with one hand", "mall-baby", "other", 17999, ["gray", "black", "navy blue", "sage green"], "From the mall baby store: a smooth-rolling stroller that folds with one hand and has a big storage basket."),
-    PI("double stroller for two kids", "mall-baby", "other", 29999, ["gray", "black"], "From the mall baby store: a double stroller, side by side, for twins or siblings close in age."),
-    PI("infant car seat with a stay-in-car base", "mall-baby", "other", 14999, ["gray", "black", "navy blue"], "From the mall baby store: a rear-facing infant car seat that clicks into its base."),
-    PI("convertible car seat, baby to big kid", "mall-baby", "other", 19999, ["gray", "black", "purple"], "From the mall baby store: a convertible car seat that rear-faces, forward-faces, and becomes a booster as your child grows."),
-    PI("baby carrier wrap, soft and stretchy", "mall-baby", "other", 4499, ["gray", "floral", "navy blue", "terracotta"], "From the mall baby store: a soft stretchy wrap carrier for wearing baby close, hands free."),
-    PI("structured baby carrier with hip seat", "mall-baby", "other", 8999, ["gray", "black", "denim blue"], "From the mall baby store: a structured carrier with a hip seat and padded straps, for babies and toddlers."),
-    PI("playpen play yard with a bassinet insert", "mall-baby", "furniture", 10999, ["gray", "cream", "navy blue"], "From the mall baby store: a folding play yard with a bassinet insert and a toy bar."),
-    PI("baby bouncer seat that vibrates gently", "mall-baby", "furniture", 5999, ["gray", "pastel rainbow"], "From the mall baby store: a bouncer seat with gentle vibration and hanging soft toys."),
-    PI("baby swing with music", "mall-baby", "furniture", 12999, ["cream", "gray"], "From the mall baby store: a baby swing that sways side to side and plays soft lullabies."),
-    PI("activity gym play mat with hanging toys", "mall-baby", "toy", 4999, ["ocean print", "rainbow", "woodland animals"], "From the mall baby store: a padded play mat with an arch of hanging toys for tummy time."),
-    PI("baby bathtub with a newborn sling", "mall-baby", "other", 2999, ["white", "sky blue", "light pink"], "From the mall baby store: a baby bathtub with a newborn sling and a drain plug."),
-    PI("hooded baby towels, a set of two", "mall-baby", "other", 1999, ["white with bear ears", "sky blue with duck", "light pink with bunny ears"], "From the mall baby store: two hooded towels, soft and thick, with cute animal hoods."),
-    PI("baby shampoo and wash, tear-free", "mall-baby", "other", 899, ["gentle lavender", "unscented"], "From the mall baby store: tear-free baby shampoo and body wash."),
-    PI("baby lotion, gentle moisturizing", "mall-baby", "other", 799, ["gentle", "oatmeal"], "From the mall baby store: gentle baby lotion for soft skin after bath."),
-    PI("baby thermometer, forehead and ear", "mall-baby", "other", 2499, ["white"], "From the mall baby store: a quick forehead-and-ear thermometer that beeps when the reading is done."),
-    PI("pacifiers, a pack of four", "mall-baby", "other", 999, ["0 to 6 months", "6 to 18 months"], "From the mall baby store: four orthodontic pacifiers — pick the age size."),
-    PI("teething rings, a set of three textured teethers", "mall-baby", "toy", 1199, ["bright colors", "pastels"], "From the mall baby store: three textured teething rings to soothe sore gums."),
-    PI("baby clothes set, five onesies and pants", "mall-baby", "top", 3499, ["newborn", "0 to 3 months", "3 to 6 months", "6 to 9 months", "9 to 12 months", "12 to 18 months", "18 to 24 months"], "From the mall baby store: a five-piece baby clothes set — onesies and soft pants, pick the age size."),
-    PI("toddler outfit, shirt and shorts set", "mall-baby", "top", 2499, ["2T", "3T", "4T", "5T"], "From the mall baby store: a toddler shirt-and-shorts outfit — pick 2T, 3T, 4T, or 5T."),
-    PI("toddler pajamas, two-piece snug fit", "mall-baby", "top", 1999, ["2T", "3T", "4T", "5T"], "From the mall baby store: soft two-piece toddler pajamas with stars all over."),
-    PI("kids outfit, shirt and jeans set", "mall-baby", "top", 3499, ["size 6", "size 7", "size 8", "size 10", "size 12"], "From the mall baby store: a big-kid shirt and jeans set — pick the size."),
-    PI("baby shoes, soft-sole first walkers", "mall-baby", "shoes", 2499, ["white", "light pink", "sky blue", "tan"], "From the mall baby store: soft-sole first-walker baby shoes that bend with tiny feet."),
-    PI("toddler sneakers with hook-and-loop straps", "mall-baby", "shoes", 3499, ["pink", "blue", "gray", "rainbow"], "From the mall baby store: sturdy toddler sneakers with easy hook-and-loop straps — no laces to tie."),
-    PI("kids rain boots with handles", "mall-baby", "shoes", 2999, ["yellow", "pink", "blue with sharks", "purple"], "From the mall baby store: kids rain boots with pull handles for puddle jumping."),
-    PI("stacking rings toy", "mall-baby", "toy", 1499, ["rainbow colors"], "From the mall baby store: classic stacking rings, big to small, on a wobbly base."),
-    PI("soft blocks, a set of twelve squishy blocks", "mall-baby", "toy", 2499, ["pastels", "bright colors"], "From the mall baby store: twelve squishy soft blocks with numbers and animals, safe to chew and throw."),
-    PI("musical plush toy that plays lullabies", "mall-baby", "toy", 2999, ["cream bunny", "gray elephant", "pink bear"], "From the mall baby store: a musical plush that plays gentle lullabies when hugged."),
-    PI("push walker toy with activities", "mall-baby", "toy", 3999, ["bright colors"], "From the mall baby store: a push walker with buttons, sounds, and a shape sorter for first steps."),
-    PI("board books for babies, a set of six", "mall-baby", "book", 2499, ["animals set", "first words set"], "From the mall baby store: six sturdy board books — animals or first words — made for little hands."),
-    PI("picture books for kids, a set of four", "mall-baby", "book", 2999, ["bedtime stories", "ocean adventures", "kindness stories"], "From the mall baby store: four picture books to read together at bedtime."),
-    PI("baby safety gate for stairs and doorways", "mall-baby", "other", 4999, ["white", "gray"], "From the mall baby store: a pressure-mounted safety gate for stairs and doorways."),
-    PI("outlet covers and cabinet locks, a safety kit", "mall-baby", "other", 1499, ["white"], "From the mall baby store: a home safety kit — outlet covers, cabinet locks, and corner guards."),
-    PI("potty training seat with steps", "mall-baby", "other", 3499, ["white and gray", "light pink", "sky blue"], "From the mall baby store: a potty seat with steps and handles so toddlers can climb up themselves."),
-    PI("training pants, a pack of six", "mall-baby", "other", 1599, ["2T to 3T", "3T to 4T", "4T to 5T"], "From the mall baby store: absorbent training pants for potty-learning toddlers."),
-    PI("kids backpack, small size for daycare and school", "mall-baby", "other", 2999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the mall baby store: a small kids backpack with a chest strap, sized for daycare and school."),
-    PI("kids lunch box with an ice pack", "mall-baby", "other", 1999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the mall baby store: an insulated kids lunch box with a reusable ice pack."),
-    PI("baby memory book, first year", "mall-baby", "book", 2799, ["cream", "sky blue", "light pink", "sage green"], "From the mall baby store: a first-year baby memory book with pages for milestones, photos, and handprints."),
-    PI("sequin evening gown that sparkles from top to bottom", "mall-fancy", "dress", 24900, ["silver", "gold", "cranberry red"], "From the mall's fancy clothing store — the expensive one: a floor-length evening gown completely covered in sequins, with a satin lining. Genuinely fancy, priced like it."),
-    PI("cashmere coat, soft as a cloud", "mall-fancy", "outerwear", 28900, ["cream", "camel", "charcoal gray"], "From the mall's fancy clothing store: a long cashmere coat, impossibly soft, with horn buttons and a silk lining."),
-    PI("silk scarf with hand-rolled edges", "mall-fancy", "other", 8900, ["burgundy", "navy blue", "emerald green"], "From the mall's fancy clothing store: a pure silk scarf with hand-rolled edges and a painterly swirl pattern."),
-    PI("designer handbag in smooth leather", "mall-fancy", "other", 19900, ["tan", "black", "cranberry red"], "From the mall's fancy clothing store: a structured designer handbag in smooth leather with gold hardware and a suede lining."),
-    PI("warm cinnamon pretzel from the food court", "mall-food", "food", 650, ["cinnamon sugar", "plain salted"], "From the mall food court: a warm, soft pretzel rolled in cinnamon sugar, fresh from the oven."),
-    PI("hot chocolate with whipped cream from the food court", "mall-food", "food", 550, ["classic", "peppermint"], "From the mall food court: rich hot chocolate with a swirl of whipped cream."),
-    PI("slice of pepperoni pizza from the food court", "mall-food", "food", 725, ["pepperoni", "cheese", "veggie"], "From the mall food court: a big slice of pizza with bubbling cheese and a crisp crust."),
+    PI("pack of newborn diapers, size newborn", "mall-baby", "other", 1299, ["newborn size", "size 1", "size 2", "size 3", "size 4", "size 5", "size 6"], "From the baby store: a big pack of soft disposable diapers — pick the size, newborn through size 6."),
+    PI("pack of cloth diapers with snap covers", "mall-baby", "other", 3499, ["white", "pastel rainbow", "ocean print"], "From the baby store: washable cloth diapers with adjustable snap covers, gentle on skin."),
+    PI("baby wipes, a big refill pack", "mall-baby", "other", 899, ["sensitive, unscented", "aloe"], "From the baby store: thick, soft baby wipes in a big refill pack."),
+    PI("diaper rash cream", "mall-baby", "other", 749, ["sensitive skin"], "From the baby store: soothing diaper rash cream for sore little bottoms."),
+    PI("changing pad with a washable cover", "mall-baby", "other", 2499, ["cream", "sky blue", "light pink", "sage green"], "From the baby store: a contoured changing pad with a soft washable cover."),
+    PI("diaper bag with lots of pockets", "mall-baby", "other", 5999, ["gray", "navy blue", "floral", "black"], "From the baby store: a roomy diaper bag with insulated bottle pockets and a changing mat inside."),
+    PI("baby bottles, a set of four anti-colic bottles", "mall-baby", "other", 2199, ["clear", "light pink", "sky blue"], "From the baby store: four anti-colic baby bottles with slow-flow nipples."),
+    PI("baby formula, one big can", "mall-baby", "food", 3299, ["gentle formula", "sensitive formula", "soy formula"], "From the baby store: a big can of baby formula — pick gentle, sensitive, or soy."),
+    PI("breast pump, quiet electric", "mall-baby", "other", 12999, ["white and gray"], "From the baby store: a quiet electric breast pump with a carrying case and storage bottles."),
+    PI("nursing pillow, crescent shaped", "mall-baby", "other", 3999, ["cream", "floral", "sky blue"], "From the baby store: a firm crescent nursing pillow that supports baby and arms."),
+    PI("bibs, a pack of eight soft bibs", "mall-baby", "other", 1499, ["rainbow colors", "pastels", "animals print"], "From the baby store: eight soft absorbent bibs with snap closures."),
+    PI("sippy cups, a set of three spill-proof cups", "mall-baby", "other", 1299, ["bright colors", "pastels"], "From the baby store: three spill-proof sippy cups for toddlers learning to drink."),
+    PI("baby food jars, a variety case", "mall-baby", "food", 1899, ["fruits", "vegetables", "mixed variety"], "From the baby store: a case of baby food jars — fruits, vegetables, or a mixed variety."),
+    PI("baby cereal, iron-fortified oat cereal", "mall-baby", "food", 499, ["oat", "rice", "multigrain"], "From the baby store: iron-fortified baby cereal, baby's first spoon food."),
+    PI("high chair that folds flat", "mall-baby", "furniture", 8999, ["gray", "cream", "wood"], "From the baby store: a sturdy high chair with a removable tray that folds flat for storage."),
+    PI("booster seat for the table", "mall-baby", "furniture", 3499, ["gray", "pink", "blue"], "From the baby store: a booster seat that straps onto a dining chair so toddlers sit at the table."),
+    PI("convertible crib that becomes a toddler bed", "mall-baby", "furniture", 24999, ["white", "natural wood", "gray"], "From the baby store: a convertible crib that grows with your child into a toddler bed."),
+    PI("crib mattress, firm and breathable", "mall-baby", "furniture", 7999, ["white"], "From the baby store: a firm, breathable crib mattress, waterproof on the toddler side."),
+    PI("crib sheets, a set of three fitted sheets", "mall-baby", "other", 2999, ["stars print", "pastels", "white", "ocean print"], "From the baby store: three soft fitted crib sheets."),
+    PI("bassinet that rocks gently", "mall-baby", "furniture", 11999, ["cream", "gray"], "From the baby store: a bedside bassinet that rocks gently and has a storage basket underneath."),
+    PI("swaddle blankets, a pack of three muslin swaddles", "mall-baby", "other", 2499, ["pastels", "animals print", "stars print"], "From the baby store: three breathable muslin swaddle blankets for snug wrapping."),
+    PI("sleep sack wearable blanket", "mall-baby", "other", 2799, ["0 to 6 months", "6 to 12 months", "12 to 18 months", "18 to 24 months"], "From the baby store: a wearable sleep-sack blanket — pick the age size, so baby stays covered and safe."),
+    PI("white noise machine with a night light", "mall-baby", "other", 3499, ["white"], "From the baby store: a white noise machine with ocean sounds and a soft night light for sleep."),
+    PI("baby monitor with a camera and sound", "mall-baby", "other", 9999, ["white"], "From the baby store: a baby monitor with a camera, clear sound, and a talk-back button."),
+    PI("stroller that folds with one hand", "mall-baby", "other", 17999, ["gray", "black", "navy blue", "sage green"], "From the baby store: a smooth-rolling stroller that folds with one hand and has a big storage basket."),
+    PI("double stroller for two kids", "mall-baby", "other", 29999, ["gray", "black"], "From the baby store: a double stroller, side by side, for twins or siblings close in age."),
+    PI("infant car seat with a stay-in-car base", "mall-baby", "other", 14999, ["gray", "black", "navy blue"], "From the baby store: a rear-facing infant car seat that clicks into its base."),
+    PI("convertible car seat, baby to big kid", "mall-baby", "other", 19999, ["gray", "black", "purple"], "From the baby store: a convertible car seat that rear-faces, forward-faces, and becomes a booster as your child grows."),
+    PI("baby carrier wrap, soft and stretchy", "mall-baby", "other", 4499, ["gray", "floral", "navy blue", "terracotta"], "From the baby store: a soft stretchy wrap carrier for wearing baby close, hands free."),
+    PI("structured baby carrier with hip seat", "mall-baby", "other", 8999, ["gray", "black", "denim blue"], "From the baby store: a structured carrier with a hip seat and padded straps, for babies and toddlers."),
+    PI("playpen play yard with a bassinet insert", "mall-baby", "furniture", 10999, ["gray", "cream", "navy blue"], "From the baby store: a folding play yard with a bassinet insert and a toy bar."),
+    PI("baby bouncer seat that vibrates gently", "mall-baby", "furniture", 5999, ["gray", "pastel rainbow"], "From the baby store: a bouncer seat with gentle vibration and hanging soft toys."),
+    PI("baby swing with music", "mall-baby", "furniture", 12999, ["cream", "gray"], "From the baby store: a baby swing that sways side to side and plays soft lullabies."),
+    PI("activity gym play mat with hanging toys", "mall-baby", "toy", 4999, ["ocean print", "rainbow", "woodland animals"], "From the baby store: a padded play mat with an arch of hanging toys for tummy time."),
+    PI("baby bathtub with a newborn sling", "mall-baby", "other", 2999, ["white", "sky blue", "light pink"], "From the baby store: a baby bathtub with a newborn sling and a drain plug."),
+    PI("hooded baby towels, a set of two", "mall-baby", "other", 1999, ["white with bear ears", "sky blue with duck", "light pink with bunny ears"], "From the baby store: two hooded towels, soft and thick, with cute animal hoods."),
+    PI("baby shampoo and wash, tear-free", "mall-baby", "other", 899, ["gentle lavender", "unscented"], "From the baby store: tear-free baby shampoo and body wash."),
+    PI("baby lotion, gentle moisturizing", "mall-baby", "other", 799, ["gentle", "oatmeal"], "From the baby store: gentle baby lotion for soft skin after bath."),
+    PI("baby thermometer, forehead and ear", "mall-baby", "other", 2499, ["white"], "From the baby store: a quick forehead-and-ear thermometer that beeps when the reading is done."),
+    PI("pacifiers, a pack of four", "mall-baby", "other", 999, ["0 to 6 months", "6 to 18 months"], "From the baby store: four orthodontic pacifiers — pick the age size."),
+    PI("teething rings, a set of three textured teethers", "mall-baby", "toy", 1199, ["bright colors", "pastels"], "From the baby store: three textured teething rings to soothe sore gums."),
+    PI("baby clothes set, five onesies and pants", "mall-baby", "top", 3499, ["newborn", "0 to 3 months", "3 to 6 months", "6 to 9 months", "9 to 12 months", "12 to 18 months", "18 to 24 months"], "From the baby store: a five-piece baby clothes set — onesies and soft pants, pick the age size."),
+    PI("toddler outfit, shirt and shorts set", "mall-baby", "top", 2499, ["2T", "3T", "4T", "5T"], "From the baby store: a toddler shirt-and-shorts outfit — pick 2T, 3T, 4T, or 5T."),
+    PI("toddler pajamas, two-piece snug fit", "mall-baby", "top", 1999, ["2T", "3T", "4T", "5T"], "From the baby store: soft two-piece toddler pajamas with stars all over."),
+    PI("kids outfit, shirt and jeans set", "mall-baby", "top", 3499, ["size 6", "size 7", "size 8", "size 10", "size 12"], "From the baby store: a big-kid shirt and jeans set — pick the size."),
+    PI("baby shoes, soft-sole first walkers", "mall-baby", "shoes", 2499, ["white", "light pink", "sky blue", "tan"], "From the baby store: soft-sole first-walker baby shoes that bend with tiny feet."),
+    PI("toddler sneakers with hook-and-loop straps", "mall-baby", "shoes", 3499, ["pink", "blue", "gray", "rainbow"], "From the baby store: sturdy toddler sneakers with easy hook-and-loop straps — no laces to tie."),
+    PI("kids rain boots with handles", "mall-baby", "shoes", 2999, ["yellow", "pink", "blue with sharks", "purple"], "From the baby store: kids rain boots with pull handles for puddle jumping."),
+    PI("stacking rings toy", "mall-baby", "toy", 1499, ["rainbow colors"], "From the baby store: classic stacking rings, big to small, on a wobbly base."),
+    PI("soft blocks, a set of twelve squishy blocks", "mall-baby", "toy", 2499, ["pastels", "bright colors"], "From the baby store: twelve squishy soft blocks with numbers and animals, safe to chew and throw."),
+    PI("musical plush toy that plays lullabies", "mall-baby", "toy", 2999, ["cream bunny", "gray elephant", "pink bear"], "From the baby store: a musical plush that plays gentle lullabies when hugged."),
+    PI("push walker toy with activities", "mall-baby", "toy", 3999, ["bright colors"], "From the baby store: a push walker with buttons, sounds, and a shape sorter for first steps."),
+    PI("board books for babies, a set of six", "mall-baby", "book", 2499, ["animals set", "first words set"], "From the baby store: six sturdy board books — animals or first words — made for little hands."),
+    PI("picture books for kids, a set of four", "mall-baby", "book", 2999, ["bedtime stories", "ocean adventures", "kindness stories"], "From the baby store: four picture books to read together at bedtime."),
+    PI("baby safety gate for stairs and doorways", "mall-baby", "other", 4999, ["white", "gray"], "From the baby store: a pressure-mounted safety gate for stairs and doorways."),
+    PI("outlet covers and cabinet locks, a safety kit", "mall-baby", "other", 1499, ["white"], "From the baby store: a home safety kit — outlet covers, cabinet locks, and corner guards."),
+    PI("potty training seat with steps", "mall-baby", "other", 3499, ["white and gray", "light pink", "sky blue"], "From the baby store: a potty seat with steps and handles so toddlers can climb up themselves."),
+    PI("training pants, a pack of six", "mall-baby", "other", 1599, ["2T to 3T", "3T to 4T", "4T to 5T"], "From the baby store: absorbent training pants for potty-learning toddlers."),
+    PI("kids backpack, small size for daycare and school", "mall-baby", "other", 2999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the baby store: a small kids backpack with a chest strap, sized for daycare and school."),
+    PI("kids lunch box with an ice pack", "mall-baby", "other", 1999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the baby store: an insulated kids lunch box with a reusable ice pack."),
+    PI("baby memory book, first year", "mall-baby", "book", 2799, ["cream", "sky blue", "light pink", "sage green"], "From the baby store: a first-year baby memory book with pages for milestones, photos, and handprints."),
+    PI("sequin evening gown that sparkles from top to bottom", "mall-fancy", "dress", 24900, ["silver", "gold", "cranberry red"], "From the fancy clothing store — the expensive one: a floor-length evening gown completely covered in sequins, with a satin lining. Genuinely fancy, priced like it."),
+    PI("cashmere coat, soft as a cloud", "mall-fancy", "outerwear", 28900, ["cream", "camel", "charcoal gray"], "From the fancy clothing store: a long cashmere coat, impossibly soft, with horn buttons and a silk lining."),
+    PI("silk scarf with hand-rolled edges", "mall-fancy", "other", 8900, ["burgundy", "navy blue", "emerald green"], "From the fancy clothing store: a pure silk scarf with hand-rolled edges and a painterly swirl pattern."),
+    PI("designer handbag in smooth leather", "mall-fancy", "other", 19900, ["tan", "black", "cranberry red"], "From the fancy clothing store: a structured designer handbag in smooth leather with gold hardware and a suede lining."),
+    PI("warm cinnamon pretzel from the food court", "mall-food", "food", 650, ["cinnamon sugar", "plain salted"], "From the food court: a warm, soft pretzel rolled in cinnamon sugar, fresh from the oven."),
+    PI("hot chocolate with whipped cream from the food court", "mall-food", "food", 550, ["classic", "peppermint"], "From the food court: rich hot chocolate with a swirl of whipped cream."),
+    PI("slice of pepperoni pizza from the food court", "mall-food", "food", 725, ["pepperoni", "cheese", "veggie"], "From the food court: a big slice of pizza with bubbling cheese and a crisp crust."),
   ],
   cafe: [
     // Pet-friendly café: cats and dogs are welcome inside (see the
@@ -319,10 +319,12 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     ...MENU("cafe-juice", 450, ["with pulp", "no pulp", "over ice", "no ice"], "Juice at the café, poured cold and fresh.", ["orange juice", "apple juice", "cranberry juice", "grape juice", "pineapple juice", "mango juice", "lemonade", "strawberry lemonade", "watermelon juice", "carrot and orange juice"]),
   ],
   restaurant: [
-    PI("roast dinner with mashed potatoes and gravy", "main", "food", 1895, ["turkey", "roast beef", "ham"], "A full roast dinner: tender meat, fluffy mashed potatoes, rich gravy, and vegetables on the side."),
-    PI("creamy tomato soup with a grilled cheese sandwich", "main", "food", 1275, ["classic"], "Creamy tomato soup with a golden grilled cheese sandwich made for dipping."),
-    PI("pasta with garlic butter and parmesan", "main", "food", 1495, ["regular", "extra parmesan"], "Twirly pasta tossed in garlic butter with parmesan snowed over the top."),
-    PI("slice of warm apple pie with ice cream", "dessert", "food", 795, ["vanilla ice cream", "no ice cream"], "Warm apple pie with cinnamon, and a scoop of ice cream melting over it if you like."),
+    ...MENU("restaurant-pizza", 1695, ["thin crust", "thick crust", "extra cheese", "light cheese"], "A whole restaurant pizza, baked bubbling and brought to your booth.", ["cheese pizza", "pepperoni pizza", "sausage pizza", "veggie pizza", "supreme pizza", "Hawaiian pizza with ham and pineapple", "BBQ chicken pizza", "mushroom pizza", "meat lovers pizza", "margherita pizza", "white pizza with garlic sauce", "buffalo chicken pizza"]),
+    ...MENU("restaurant-burgers", 1495, ["with fries", "with onion rings", "extra cheese", "no onion", "lettuce wrapped"], "A restaurant burger cooked to order, served in your booth.", ["classic cheeseburger", "double cheeseburger", "bacon cheeseburger", "mushroom Swiss burger", "BBQ burger", "jalapeño burger", "avocado burger", "veggie burger", "turkey burger", "chicken sandwich burger", "fish sandwich", "patty melt"]),
+    ...MENU("restaurant-mains", 1895, ["regular", "extra sauce", "on the side"], "A full restaurant main dish, brought hot to your booth.", ["roast dinner with mashed potatoes and gravy", "grilled chicken with rice and vegetables", "fried chicken with mashed potatoes", "steak with baked potato", "grilled salmon with lemon butter", "shrimp scampi", "chicken Alfredo pasta", "spaghetti and meatballs", "lasagna", "macaroni and cheese with a crispy top", "creamy tomato soup with a grilled cheese sandwich", "chicken tenders with fries", "fish and chips", "tacos, a plate of three", "burrito with rice and beans", "breakfast plate with eggs, bacon, and toast"]),
+    ...MENU("restaurant-sides", 695, ["regular", "extra crispy", "with dipping sauce"], "A restaurant side dish for your booth table.", ["French fries", "curly fries", "onion rings", "garlic bread", "side salad", "Caesar salad", "coleslaw", "mashed potatoes", "baked potato", "macaroni and cheese cup", "soup of the day", "mozzarella sticks"]),
+    ...MENU("restaurant-desserts", 795, ["with vanilla ice cream", "just as it is", "extra whipped cream"], "A restaurant dessert to finish your meal in the booth.", ["slice of warm apple pie", "chocolate cake slice", "cheesecake slice", "brownie sundae", "ice cream sundae", "milkshake, chocolate", "milkshake, vanilla", "milkshake, strawberry", "churros with chocolate sauce", "flan, a caramel custard cup"]),
+    ...MENU("restaurant-drinks", 450, ["over ice", "no ice", "with lemon"], "A restaurant drink, poured cold.", ["soda, cola", "soda, lemon-lime", "soda, root beer", "iced tea, sweet", "iced tea, unsweet", "lemonade", "orange juice", "coffee", "hot chocolate", "milk"]),
   ],
   bakery: [
     // The Mexican-style bakery: conchas and pan dulce alongside donuts,
@@ -644,7 +646,28 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("family photo album, our story together", "adoption-supplies", "book", 2499, ["cream", "navy blue", "burgundy"], "From the Adoption Center — adoption center: a family photo album for your story together, first page ready for adoption day."),
     PI("growth chart for the wall, ocean animals", "adoption-supplies", "other", 1999, ["ocean animals", "stars", "rainbow"], "From the Adoption Center — adoption center: a wall growth chart to mark how tall your child grows, year by year."),
   ],
+  bath: [
+    ...SUPPLY_MENU("bath-shampoo", 1299, ["lavender", "coconut", "ocean breeze", "vanilla", "unscented"], "Shampoo from All Things Bath — bath shop.", ["moisturizing shampoo", "clarifying shampoo", "curly hair shampoo", "color-safe shampoo", "dandruff shampoo", "kids tear-free shampoo", "shampoo bar, solid"]),
+    ...SUPPLY_MENU("bath-conditioner", 1299, ["lavender", "coconut", "ocean breeze", "vanilla", "unscented"], "Conditioner from All Things Bath — bath shop.", ["moisturizing conditioner", "deep conditioner mask", "leave-in conditioner", "curly hair conditioner", "detangling spray conditioner", "conditioner bar, solid"]),
+    ...SUPPLY_MENU("bath-body-wash", 1199, ["lavender", "coconut", "ocean breeze", "vanilla bean", "eucalyptus mint", "unscented"], "Body wash from All Things Bath — bath shop.", ["creamy body wash", "foaming body wash", "exfoliating body wash", "sensitive skin body wash", "kids bubble body wash", "body wash with shea butter"]),
+    ...SUPPLY_MENU("bath-soap-bars", 899, ["lavender", "oatmeal honey", "charcoal", "rose", "sea salt", "unscented"], "A soap bar from All Things Bath — bath shop.", ["handmade soap bar", "oatmeal soap bar", "charcoal soap bar", "goat milk soap bar", "sea salt soap bar", "soap bar gift set of three"]),
+    ...SUPPLY_MENU("bath-scrubbers", 999, ["pink", "blue", "cream", "sage green", "lavender"], "A scrubber or loofah from All Things Bath — bath shop.", ["loofah sponge", "exfoliating bath mitt", "back scrubber brush", "silicone body scrubber", "natural sea sponge", "pumice stone for feet", "body brush with a long handle", "washcloths, a set of six"]),
+    ...SUPPLY_MENU("bath-salts", 1499, ["lavender", "eucalyptus", "rose", "ocean breeze", "vanilla"], "Bath salts from All Things Bath — bath shop.", ["Epsom bath salts", "sea salt bath soak", "muscle relief bath salts", "sleepy lavender bath salts", "bath salt gift jar"]),
+    ...SUPPLY_MENU("bath-bombs", 799, ["lavender", "rose", "ocean blue", "rainbow", "vanilla cupcake"], "A bath bomb from All Things Bath — bath shop; it fizzes and colors the water.", ["fizzy bath bomb", "bath bomb with a surprise toy inside", "bath bomb gift set of six", "shower steamers, a pack of six"]),
+    ...SUPPLY_MENU("bath-bubbles", 1199, ["lavender", "vanilla", "strawberry", "ocean breeze", "unscented"], "Bubble bath from All Things Bath — bath shop, for a tub full of bubbles.", ["bubble bath, big bottle", "kids bubble bath", "moisturizing bubble bath", "bubble bath gift set"]),
+    ...SUPPLY_MENU("bath-aromatherapy", 1699, ["lavender", "eucalyptus", "peppermint", "vanilla", "sandalwood"], "Aromatherapy from All Things Bath — bath shop: calming scents for bath and bedroom.", ["aromatherapy essential oil", "aromatherapy candle", "reed diffuser for the bathroom", "linen and pillow spray", "aromatherapy shower mist"]),
+    ...SUPPLY_MENU("bath-decor", 2499, ["ocean blue", "cream", "sage green", "blush pink", "white"], "Bathroom decoration from All Things Bath — bath shop.", ["bath mat, soft and thick", "shower curtain with ocean waves", "towel set, bath towels and hand towels", "soap dish, ceramic", "toothbrush holder", "bathroom storage basket", "shell-shaped bathroom mirror", "bath caddy tray across the tub", "non-slip bath stickers, seashells", "bathroom wall art, beach scene"]),
+  ],
+  shoestore: [],
+  babystore: [],
+  fancystore: [],
+  foodcourt: [],
 };
+// No mall anymore (Selena, 2026-12-29): old mall sub-stores are separate stores, grouped by category on the Map.
+PLACE_CATALOGS.shoestore = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-shoes");
+PLACE_CATALOGS.babystore = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-baby");
+PLACE_CATALOGS.fancystore = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-fancy");
+PLACE_CATALOGS.foodcourt = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-food");
 
 /** Fresh and Go aisle for one grocery item (Selena, Dec 2026):
  *  everything categorized into its own aisle — produce, meats,
@@ -811,7 +834,7 @@ export const FURNITURE_PLACEMENTS = [
 function homeLabelFor(p: { homeKind: string; houseNumber: number | null }): string {
   return p.homeKind === "house" && p.houseNumber
     ? `your beach house, House ${p.houseNumber} in Marina Bay`
-    : "your apartment at Aurora Heights — apartment complex";
+    : "your apartment at Harbor Complex — apartment complex";
 }
 
 const playerShape = z.object({
@@ -866,7 +889,7 @@ const playerShape = z.object({
   houseWallColor: z.string(),
   houseFlooring: z.string(),
   houseCountertop: z.string(),
-  roomCustomizations: z.record(z.string(), z.object({ name: z.string(), kind: z.string() })),
+  roomCustomizations: z.record(z.string(), z.object({ name: z.string(), kind: z.string(), wallColor: z.string().optional(), flooring: z.string().optional(), size: z.string().optional() })),
   tankCapacity: z.number(),
   knowledge: z.object({
     history: z.number(),
@@ -1009,7 +1032,7 @@ export const SMALL_QUESTS = [
   { id: "small-clean", title: "Spotless floors", rewardCents: 500, description: "Mop your tile floors until they are spotless — cleaning supplies are at Fresh and Go — grocery store. This small quest pays $5.", place: "grocery", goLabel: "Go to Fresh and Go — grocery store" },
   { id: "visit-bank", title: "Go to the bank and earn $25", rewardCents: 2500, description: "Tap Go to Harbor Bank — bank in Quests and the game takes you to Harbor Bank — bank. Walk in and the $25 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bank", goLabel: "Go to Harbor Bank — bank" },
   { id: "visit-bakery", title: "Go to the bakery and earn $15", rewardCents: 1500, description: "Tap Go to the bakery in Quests and the game takes you to the bakery. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bakery", goLabel: "Go to the bakery" },
-  { id: "visit-mall", title: "Go to the mall and earn $20", rewardCents: 2000, description: "Tap Go to the mall in Quests and the game takes you to the mall. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "mall", goLabel: "Go to the mall" },
+  { id: "visit-foodcourt", title: "Go to the food court and earn $20", rewardCents: 2000, description: "Tap Go to the mall in Quests and the game takes you to the mall. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "foodcourt", goLabel: "Go to the food court" },
   { id: "visit-grocery", title: "Go to Fresh and Go and earn $15", rewardCents: 1500, description: "Tap Go to Fresh and Go — grocery store in Quests and the game takes you to Fresh and Go — grocery store. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "grocery", goLabel: "Go to Fresh and Go — grocery store" },
   { id: "visit-bookstore", title: "Go to Supreme Reads and earn $15", rewardCents: 1500, description: "Tap Go to Supreme Reads — bookstore in Quests and the game takes you to Supreme Reads — bookstore. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bookstore", goLabel: "Go to Supreme Reads — bookstore" },
   { id: "visit-petshop", title: "Go to the pet shop and earn $15", rewardCents: 1500, description: "Tap Go to the pet shop in Quests and the game takes you to the pet shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "cuddly", goLabel: "Go to the pet shop" },
@@ -1128,7 +1151,7 @@ const CHILD_SHOPPING_WISHES = [
 // restaurant/café serving work is its own hands-on sequence in the
 // client that ends in finishRestaurantShift below.
 export const JOBS = [
-  { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the mall", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
+  { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the shops", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
   { id: "shop-assistant", label: "Shop assistant", payCents: 5600, where: "the clothing store", blurb: "Help shoppers, fetch what the talking mirror suggests, and keep the racks lovely." },
   { id: "truck-driver", label: "Truck driver", payCents: 8800, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there." },
   { id: "delivery-driver", label: "Delivery driver", payCents: 6800, where: "all over town", blurb: "An Amazon-style delivery person: load the van, follow the route, and bring packages to doors." },
@@ -1143,7 +1166,7 @@ export const JOBS = [
   { id: "baker", label: "Baker", payCents: 6200, where: "the bakery", blurb: "Up before dawn at the Mexican-style bakery: conchas, churros, pan dulce, tres leches, and cakes to order — plus the counter, the trays, and the order book. Counter shifts pay $20.00 for every two customers you serve." },
   { id: "librarian", label: "Librarian", payCents: 6600, where: "the library", blurb: "Run the desk at the library: check books in and out, run the braille shelves, and recommend the perfect story." },
   { id: "bank-teller", label: "Bank teller", payCents: 7000, where: "Harbor Bank — bank", blurb: "Welcome customers at Harbor Bank, handle accounts and cards, and read every number aloud, carefully." },
-  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the mall food court", blurb: "Pretzels, hot chocolate, and pizza at the mall food court — the warmest corner of the mall." },
+  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the food court", blurb: "Pretzels, hot chocolate, and pizza at the food court — the warmest corner of the mall." },
   { id: "music-assistant", label: "Music shop assistant", payCents: 5800, where: "the music shop", blurb: "Polish the brass, tune the strings, and help players find their instrument at the music shop." },
   { id: "city-hall-clerk", label: "Job Center clerk", payCents: 7200, where: "Job Center — job center", blurb: "Keep Marina Coast working from the Job Center: job postings, ID cards, driver's licenses, and a friendly front desk for the whole beach town." },
   { id: "beach-cleaner", label: "Beach cleaner", payCents: 2500, where: "the beach at Harbor Bay", blurb: "Clean the beach at Harbor Bay — pick up litter, rake the sand smooth, and keep the shore beautiful. Pays $25.00 for every 10 minutes of cleaning." },
@@ -1639,12 +1662,12 @@ async function ensureStarterCookware(ctx: Ctx) {
   if (first) await db.batch([first, ...rest]);
 }
 
-function parseRoomCustomizations(raw: string): Record<string, { name: string; kind: string }> {
+function parseRoomCustomizations(raw: string): Record<string, { name: string; kind: string; wallColor?: string; flooring?: string; size?: string }> {
   try {
-    const parsed = JSON.parse(raw) as Record<string, { name?: unknown; kind?: unknown }>;
-    const out: Record<string, { name: string; kind: string }> = {};
+    const parsed = JSON.parse(raw) as Record<string, { name?: unknown; kind?: unknown; wallColor?: unknown; flooring?: unknown; size?: unknown }>;
+    const out: Record<string, { name: string; kind: string; wallColor?: string; flooring?: string; size?: string }> = {};
     for (const [k, v] of Object.entries(parsed)) {
-      if (v && typeof v === "object") out[k] = { name: String(v.name ?? ""), kind: String(v.kind ?? "bedroom") };
+      if (v && typeof v === "object") out[k] = { name: String(v.name ?? ""), kind: String(v.kind ?? "bedroom"), ...(v.wallColor ? { wallColor: String(v.wallColor) } : {}), ...(v.flooring ? { flooring: String(v.flooring) } : {}), ...(v.size ? { size: String(v.size) } : {}) };
     }
     return out;
   } catch { return {}; }
@@ -1702,7 +1725,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           hasAquarium: p.hasAquarium === 1,
           isCreator: p.isCreator === 1,
           apartmentDescription: p.homeKind === "house" && p.houseNumber
-            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, oven, pantry, and kitchen cabinets full of starter cookware, walk-in closets, a washer and dryer, and your own garage, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Aurora Heights — apartment complex is still yours to visit.`
+            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, oven, pantry, and kitchen cabinets full of starter cookware, walk-in closets, a washer and dryer, and your own garage, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Harbor Complex — apartment complex is still yours to visit.`
             : apartmentDescriptionFor(p),
           currentJob: p.currentJob,
           currentJobLabel: jobById(p.currentJob)?.label ?? null,
@@ -3206,7 +3229,7 @@ export const Actions = {
       ctx.invalidateQueries();
       const ageText = candidate.age === 0 ? "a baby, not yet one year old" : `${candidate.age} year${candidate.age === 1 ? "" : "s"} old`;
       return {
-        narration: `Adoption day! ${candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Adoption Center — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the mall baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
+        narration: `Adoption day! ${candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Adoption Center — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
       };
     },
   }),
@@ -3537,19 +3560,71 @@ export const Actions = {
     request: z.object({
       roomKey: z.string().trim().min(1).max(40),
       name: z.string().trim().min(1).max(60),
-      kind: z.enum(["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"]),
+      kind: z.enum(["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room", "kitchen", "bathroom", "removed"]),
+      wallColor: z.string().trim().min(1).max(60).optional(),
+      flooring: z.string().trim().min(1).max(60).optional(),
+      size: z.string().trim().min(1).max(40).optional(),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const rooms = parseRoomCustomizations(p.roomCustomizations);
-      rooms[args.roomKey] = { name: args.name, kind: args.kind };
+      rooms[args.roomKey] = { ...rooms[args.roomKey], name: args.name, kind: args.kind, ...(args.wallColor ? { wallColor: args.wallColor } : {}), ...(args.flooring ? { flooring: args.flooring } : {}), ...(args.size ? { size: args.size } : {}) };
       await db.update(schema.player).set({ roomCustomizations: JSON.stringify(rooms) }).where(eq(schema.player.id, p.id));
       ctx.invalidateQueries();
       return {
         narration: `Remodel done: that room in ${homeLabelFor(p)} is now ${args.name} — a ${args.kind}, exactly how you want it. Rename it or convert it again any time in the Remodel Home tab.`,
       };
+    },
+  }),
+
+  changeRoomLayout: defineAction({
+    description: "Adds a room to the player's home, removes a room, or expands a room bigger, from the Remodel Home tab. Adding costs $250, expanding costs $250, removing is free; at least one bedroom always stays.",
+    request: z.object({
+      action: z.enum(["add", "remove", "expand"]),
+      roomKey: z.string().trim().min(1).max(40).optional(),
+      name: z.string().trim().min(1).max(60).optional(),
+      kind: z.enum(["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"]).optional(),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const rooms = parseRoomCustomizations(p.roomCustomizations);
+      const bedrooms = p.homeKind === "house" ? p.houseBedrooms : p.apartmentBedrooms;
+      let balance = p.moneyCents;
+      let narration = "";
+      if (args.action === "add") {
+        const cost = 25000;
+        if (balance < cost) throw new Error(`Adding a room costs $250.00 and you have $${(balance / 100).toFixed(2)}. Work a shift or finish a quest first.`);
+        balance -= cost;
+        const key = `extra-${Date.now()}`;
+        const name = args.name ?? "New room";
+        const kind = args.kind ?? "bedroom";
+        rooms[key] = { name, kind, size: "cozy" };
+        narration = `Done! Your home now has a new room: ${name}, a ${kind}. It cost $250.00; your balance is $${(balance / 100).toFixed(2)}. Rename it, repaint it, or expand it any time in Remodel Home.`;
+      } else if (args.action === "remove") {
+        const key = args.roomKey ?? "";
+        const current = rooms[key];
+        const isBedroom = /^bedroom-\d+$/.test(key);
+        const keptBedrooms = Array.from({ length: Math.max(1, bedrooms) }, (_, i) => `bedroom-${i + 1}`).filter((k) => rooms[k]?.kind !== "removed").length;
+        if (isBedroom && keptBedrooms <= 1) throw new Error("You need at least one bedroom to sleep in, so this last bedroom stays.");
+        rooms[key] = { name: current?.name ?? key, kind: "removed" };
+        narration = "Done — that room is removed from your home. Everything else is just as you left it, and you can add a room again any time in Remodel Home.";
+      } else {
+        const key = args.roomKey ?? "";
+        const cost = 25000;
+        if (balance < cost) throw new Error(`Expanding a room costs $250.00 and you have $${(balance / 100).toFixed(2)}. Work a shift or finish a quest first.`);
+        balance -= cost;
+        const current = rooms[key] ?? { name: key, kind: "bedroom" };
+        const size = current.size === "bigger" ? "huge" : "bigger";
+        rooms[key] = { ...current, size };
+        narration = `Done! ${current.name} is now ${size} — walls pushed out, much more room to move and decorate. It cost $250.00; your balance is $${(balance / 100).toFixed(2)}.`;
+      }
+      await db.update(schema.player).set({ roomCustomizations: JSON.stringify(rooms), moneyCents: balance }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration, balanceCents: balance };
     },
   }),
 
@@ -3610,7 +3685,7 @@ export const Actions = {
       const pet = CUDDLY_PETS.find((c) => c.id === args.petId);
       if (!pet) throw new Error("That pet isn't at the pet shop right now.");
       if (p.petFriendly !== 1) {
-        throw new Error("Your apartment isn't one of the pet-friendly ones, so the pet shop can't send a pet home with you yet. Visit the Aurora Heights — leasing office to view pet-friendly apartments — some even have a built-in aquarium — and move first. The pets will wait for you.");
+        throw new Error("Your apartment isn't one of the pet-friendly ones, so the pet shop can't send a pet home with you yet. Visit the Harbor Leasing — leasing office to view pet-friendly apartments — some even have a built-in aquarium — and move first. The pets will wait for you.");
       }
       const deposit = p.petDepositPaid === 1 ? 0 : 20000;
       const firstMonthRent = 5000;

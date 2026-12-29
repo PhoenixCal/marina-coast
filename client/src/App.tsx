@@ -13,6 +13,7 @@ playBeep,
 playCartRoll,
 playChime,
 playMirrorChime,
+  playEat,
 speakMirrorVerdict,
 primeMirrorVoice,
 playDoorbell,
@@ -65,7 +66,7 @@ type NewPlaceKey =
   | "bookstore" | "library" | "carshop" | "bank" | "dmv" | "antique"
   | "thrift" | "phone" | "daycare" | "hospital" | "park" | "cityhall" | "leasing"
   | "cuddly" | "bulk" | "seashop" | "oddsends" | "beach" | "pier"
-  | "castingdock" | "houses" | "atm" | "adoption";
+  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "shoestore" | "babystore" | "fancystore" | "foodcourt";
 type PlaceKey = "store" | "music" | NewPlaceKey;
 /** Everywhere the map can take you, including back home. */
 type DestKey = PlaceKey | "home";
@@ -87,8 +88,8 @@ interface PlaceInfo {
 }
 
 const PLACES: Record<DestKey, PlaceInfo> = {
-  home: { label: "your apartment building at Aurora Heights — apartment complex", pos: { x: 0, y: 0 }, enterLabel: "Go inside your apartment" },
-  leasing: { label: "the Aurora Heights leasing office — apartment complex office", pos: { x: -1, y: -1 }, enterLabel: "Enter the leasing office — Aurora Heights, apartment complex" },
+  home: { label: "your apartment building at Harbor Complex — apartment complex", pos: { x: 0, y: 0 }, enterLabel: "Go inside your apartment" },
+  leasing: { label: "Harbor Leasing — leasing office", pos: { x: -1, y: -1 }, enterLabel: "Enter Harbor Leasing — leasing office" },
   cityhall: { label: "Job Center — job center", pos: { x: 2, y: -2 }, enterLabel: "Enter Job Center — job center" },
   cafe: { label: "Snowflake Café — café", pos: { x: 1, y: 0 }, enterLabel: "Enter the Snowflake Café" },
   bakery: { label: "the bakery", pos: { x: -1, y: 0 }, enterLabel: "Enter the bakery" },
@@ -99,7 +100,12 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   restaurant: { label: "the restaurant", pos: { x: 2, y: 2 }, enterLabel: "Enter the restaurant" },
   bookstore: { label: "Supreme Reads — bookstore", pos: { x: 2, y: 0 }, enterLabel: "Enter Supreme Reads — bookstore" },
   library: { label: "the library", pos: { x: 2, y: -1 }, enterLabel: "Enter the library" },
-  mall: { label: "the mall", pos: { x: 3, y: 2 }, enterLabel: "Enter the mall" },
+  mall: { label: "the shops", pos: { x: 3, y: 2 }, enterLabel: "Enter the shops" },
+  bath: { label: "All Things Bath — bath shop", pos: { x: 3, y: 2 }, enterLabel: "Enter All Things Bath — bath shop" },
+  shoestore: { label: "the shoe store", pos: { x: 3, y: 2 }, enterLabel: "Enter the shoe store" },
+  babystore: { label: "the baby store — babies, toddlers, and kids", pos: { x: 3, y: 3 }, enterLabel: "Enter the baby store" },
+  fancystore: { label: "the fancy clothing store — expensive clothing", pos: { x: 2, y: 2 }, enterLabel: "Enter the fancy clothing store" },
+  foodcourt: { label: "the food court — pretzels, pizza, and hot chocolate", pos: { x: 3, y: 1 }, enterLabel: "Enter the food court" },
   furniture: { label: "Comfort Overall — furniture shop", pos: { x: 3, y: 1 }, enterLabel: "Enter Comfort Overall — furniture shop" },
   bank: { label: "Harbor Bank — bank", pos: { x: 3, y: 0 }, enterLabel: "Enter Harbor Bank — bank" },
   atm: { label: "ATM — cash machine next to Harbor Bank", pos: { x: 3, y: 0 }, enterLabel: "Use the ATM — cash machine next to Harbor Bank" },
@@ -132,17 +138,17 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-quests-mirror-updates";
+const UPDATE_VERSION = "2026-12-29-bakery-bath-stores";
 const UPDATE_NOTES = [
-  "Quests are at the top, beside Map and Phone.",
-  "Every quest has a Go button — tap Go to the bank, Go to the bakery, Go to the mall, or Go to a specific store, and the game takes you there and walks you in.",
-  "Quest money is paid automatically the moment you complete the quest — no Claim button to hunt for.",
-  "New go-to-place quests every day, so you learn every shop and place in Marina Coast and keep adding money.",
-  "Front door at the top walks you outside, then the Map opens so you pick where to go. All the shops are on the Map.",
-  "Three little quests a day.",
-  "The talking mirror got one more fix so it speaks its verdict out loud.",
-  "Name your child and name your pet no longer pop up at the bottom — naming only happens when you actually adopt, at the Adoption Center or the pet shop.",
-  "When a new update lands, the game announces it and asks you to refresh; after refreshing, the new updates pop up here with a Continue button.",
+  "Bakery: grab a tray and the pastry groups pop up — donuts with donuts, churros, conchas, pies, and more. Pick what you want and how many, right on your tray.",
+  "Driver's license: a basic, friendly road test — what does a green light mean, what does a stop sign mean, easy questions like that.",
+  "The talking mirror speaks its verdict through VoiceOver now, with a Hear it again button.",
+  "Remodel Home: remodel every room — living room, kitchen, bathroom, bedrooms — and add rooms, remove rooms, or expand a room bigger.",
+  "Your apartment complex is Harbor Complex now, and the leasing office is Harbor Leasing.",
+  "Restaurant: all kinds of pizzas, burgers, mains, sides, desserts, and drinks. Order, then sit in a booth and enjoy your food. Café ordering works the same way.",
+  "New shop: All Things Bath — bath shop. Shampoos, conditioners, body washes, soap bars, scrubbers and loofahs, bath salts, bath bombs, bubble bath, aromatherapy, and bathroom decorations.",
+  "No more mall: every store is separate now, grouped by category on the Map — shopping stores together, food stores together.",
+  "Jobs: once you apply, the button says Clock in — at the café, bakery, restaurant, and every other job. No more confusing Apply buttons after you have the job.",
 ];
 
 /** Travel, organized the way Selena asked (Dec 2026): the Map button
@@ -153,8 +159,8 @@ const UPDATE_NOTES = [
 const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
   { title: "Home", keys: ["home", "leasing"] },
   { title: "Harbor Bay area", keys: ["beach", "pier", "castingdock", "houses", "seashop", "oddsends"] },
-  { title: "Shopping", keys: ["mall", "store", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift"] },
-  { title: "Food and drink", keys: ["cafe", "restaurant", "bakery"] },
+  { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift"] },
+  { title: "Food and drink stores", keys: ["cafe", "restaurant", "bakery", "foodcourt"] },
   { title: "City services and family", keys: ["cityhall", "library", "bank", "atm", "dmv", "hospital", "daycare", "adoption"] },
   { title: "Outdoors", keys: ["park"] },
 ];
@@ -163,10 +169,37 @@ const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
 interface PlaceService { label: string; hint: string; narration: string; feeCents: number; }
 const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string; services: PlaceService[] }> = {
   mall: {
-    heading: "The Marina Coast Mall",
-    description: "A big, warm indoor mall with everything under one roof: clothing stores, a shoe store, a full baby store with everything for babies, toddlers, and kids — diapers, bottles, formula, cribs, strollers, car seats, clothes by age, shoes, toys, and books — and a food court that smells like cinnamon pretzels. Pick a part of the mall below, then shop the same way as always: tap an item, pick your color, add it to your cart.",
+    heading: "The shops",
+    description: "No more mall — every store is separate now, grouped by category on the Map: shopping stores together and food stores together. Use the Map to Auto Walk to the clothing store, fancy clothing store, shoe store, baby store, All Things Bath — bath shop, or the food court.",
+    services: [],
+  },
+  bath: {
+    heading: "All Things Bath — bath shop",
+    description: "All Things Bath — bath shop. All types of shampoos, conditioners, body washes, soap bars, scrubbers for the body, loofahs, bath salts, bath bombs, bubble bath, aromatherapy, and decorations for your bathroom. Pick a shelf below, tap an item, pick your scent or color, and add it to your cart.",
     services: [
-      { label: "Ride the mall carousel", hint: "Free · in the middle of the mall", narration: "You ride the mall carousel: the horse rises and dips, the music tinkles, and for three slow circles the mall spins gently around you. Free, and worth it.", feeCents: 0 },
+      { label: "Smell the lavender bath salts and chat with the shopkeeper", hint: "Free", narration: "The shopkeeper opens a jar of lavender bath salts for you to smell. \"For sleepy nights,\" she says. \"Eucalyptus for sore muscles, rose for a treat, and the bath bombs fizz like soda.\" The whole shop smells calm and clean.", feeCents: 0 },
+    ],
+  },
+  shoestore: {
+    heading: "The shoe store",
+    description: "The shoe store, separate now — no mall. High heels, comfy flats, and fancy heel sandals, each with its own walking sound. Tap a pair, pick your color, and add it to your cart.",
+    services: [],
+  },
+  babystore: {
+    heading: "The baby store — babies, toddlers, and kids",
+    description: "The baby store, separate now — no mall. Everything for babies, toddlers, and kids: diapers, bottles, formula, cribs, strollers, car seats, clothes by age, shoes, toys, and books. Tap an item, pick your color or size, and add it to your cart.",
+    services: [],
+  },
+  fancystore: {
+    heading: "The fancy clothing store — expensive clothing",
+    description: "The fancy clothing store, separate now — no mall. The expensive one: sequin gowns, cashmere, silk, and designer handbags. Tap an item, pick your color, and add it to your cart.",
+    services: [],
+  },
+  foodcourt: {
+    heading: "The food court — pretzels, pizza, and hot chocolate",
+    description: "The food court, separate now — no mall. Warm cinnamon pretzels, hot chocolate, and pizza slices, with tables to sit at. Tap what you want and add it to your tray.",
+    services: [
+      { label: "Sit at a food court table and people-watch by ear", hint: "Free", narration: "You sit at a food court table with the smell of cinnamon pretzels and pizza all around, listening to trays clatter and friends laughing. The warmest corner of town.", feeCents: 0 },
     ],
   },
   cafe: {
@@ -289,14 +322,14 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
   },
   cityhall: {
     heading: "Job Center — job center",
-    description: "Job Center — job center. Inside the front hall is the big JOB BOARD: every job posted in Marina Coast, with the workplace, the pay, and what the work is like. Read the postings below, tap Apply, and the job is yours — then work shifts to earn. You can also apply from the Jobs list at home. And right here at the Job Center you can get your ID card and your driver's license.",
+    description: "Job Center — job center. Inside the front hall is the big JOB BOARD: every job posted in Marina Coast, with the workplace, the pay, and what the work is like. Read the postings below, tap Apply, and the job is yours — then Clock in to work shifts and earn. You can also apply from the Jobs list at home. And right here at the Job Center you can get your ID card and your driver's license.",
     services: [
-      { label: "Ask the Job Center clerk about living in Marina Coast", hint: "Free", narration: "The Job Center clerk walks you through city life with a smile: how rent and the first free month work at Aurora Heights, where the job board is, how to get your ID and driver's license right here, and where Harbor Bank and its ATM are. You leave with a head full of useful answers.", feeCents: 0 },
+      { label: "Ask the Job Center clerk about living in Marina Coast", hint: "Free", narration: "The Job Center clerk walks you through city life with a smile: how rent and the first free month work at Harbor Complex, where the job board is, how to get your ID and driver's license right here, and where Harbor Bank and its ATM are. You leave with a head full of useful answers.", feeCents: 0 },
     ],
   },
   leasing: {
-    heading: "Aurora Heights — leasing office",
-    description: "Aurora Heights — apartment complex. This is the leasing office for your apartment complex: view every available apartment with its full description, move to a new one with a simple deposit of one month's rent, and pay your rent — all one tap at a time, nothing complicated. Your first month is free.",
+    heading: "Harbor Leasing — leasing office",
+    description: "Harbor Complex — apartment complex. This is the leasing office for your apartment complex: view every available apartment with its full description, move to a new one with a simple deposit of one month's rent, and pay your rent — all one tap at a time, nothing complicated. Your first month is free.",
     services: [
       { label: "Chat with the leasing agent", hint: "Free", narration: "The leasing agent, Priya, goes over your apartment with you: your floor, your rent, the first free month, the amenities on the first floor — pool, hot tub, sauna, and gym, open to everyone — and the pet policy. Every question answered, nothing rushed.", feeCents: 0 },
     ],
@@ -335,7 +368,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
   },
   oddsends: {
     heading: "Odds and Ends — odds-and-ends shop",
-    description: "Odds and Ends — odds-and-ends shop, in the Harbor Bay area: baskets and useful random things that do not belong in the mall or in Fresh and Go (nets live at Fresh and Go — grocery store) — beach towels, sunscreen, buckets, shell bags, lanterns, candles, blankets, picnic stuff, tools, seeds, jars, wrapping paper, and more. Casting nets live at Fresh and Go — grocery store, where buying one automatically equips it to you, ready for the pier or the Casting Dock with no closet step. The shelves below shop the same way as every shop — tap an item, pick your kind, add it to your cart, and check out.",
+    description: "Odds and Ends — odds-and-ends shop, in the Harbor Bay area: baskets and useful random things that do not belong in the other shops or in Fresh and Go (nets live at Fresh and Go — grocery store) — beach towels, sunscreen, buckets, shell bags, lanterns, candles, blankets, picnic stuff, tools, seeds, jars, wrapping paper, and more. Casting nets live at Fresh and Go — grocery store, where buying one automatically equips it to you, ready for the pier or the Casting Dock with no closet step. The shelves below shop the same way as every shop — tap an item, pick your kind, add it to your cart, and check out.",
     services: [],
   },
   beach: {
@@ -360,7 +393,7 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
   },
   adoption: {
     heading: "Adoption Center — adoption center",
-    description: "Adoption Center — adoption center. Infants, toddlers, pre-teens, and teens are waiting here for a family, each one described plainly: their age, how they look, and their ethnicity. Meet them below, pick who fits your heart and your home, and tap Adopt — it is free, papers and hugs included. Kids 12 and older can get an allowance at home and will ask you yes or no before buying things. The mall baby store has everything for babies and kids, and the park and beach are ready for playdates with friends' kids.",
+    description: "Adoption Center — adoption center. Infants, toddlers, pre-teens, and teens are waiting here for a family, each one described plainly: their age, how they look, and their ethnicity. Meet them below, pick who fits your heart and your home, and tap Adopt — it is free, papers and hugs included. Kids 12 and older can get an allowance at home and will ask you yes or no before buying things. The baby store has everything for babies and kids, and the park and beach are ready for playdates with friends' kids.",
     services: [
       { label: "Ask the Adoption Center staff how adoption works", hint: "Free · honest answers", narration: "The staff walk you through it kindly: meet the infants, toddlers, pre-teens, and teens, hear each one's age, looks, and ethnicity, and adopt who you choose — free, same day, papers signed together. Your child comes home with you, and you always know where they are and who they are playing with. Allowance starts at age 12, set by you at home.", feeCents: 0 },
     ],
@@ -1305,7 +1338,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     setView("outside");
     await sayAfterSound(
       sound,
-      `You unlock your front door with your key, step outside, and pull the door closed behind you. The soft waves roll in under the music. You're standing on the street in front of your apartment building. Two travel buttons are side by side: Map, which opens Auto Walk only — Auto Walk to the mall, Auto Walk to the café, Auto Walk everywhere — and Walk step-by-step, right next to Map, which opens only step-by-step walking to each place. Or just walk with the direction buttons.`,
+      `You unlock your front door with your key, step outside, and pull the door closed behind you. The soft waves roll in under the music. You're standing on the street in front of your apartment building. Two travel buttons are side by side: Map, which opens Auto Walk only — Auto Walk to the shops, Auto Walk to the café, Auto Walk everywhere — and Walk step-by-step, right next to Map, which opens only step-by-step walking to each place. Or just walk with the direction buttons.`,
     );
     void maybeIceCreamTruck(0.3);
   };
@@ -1647,7 +1680,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
-              ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to the mall — and the money is paid automatically when you complete it."],
+              ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to a specific store — and the money is paid automatically when you complete it."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
@@ -2076,8 +2109,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `Hello, I am your talking mirror. This is my voice at ${mirrorVol} percent. Ask me at home and I will tell you honestly about exactly what you are wearing.`;
-              const spoke = speakMirrorVerdict(spoken);
-              say(spoken, spoke ? { logOnly: true } : { assertive: true });
+              say(spoken, { assertive: true });
             }}
             className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
           >
@@ -2930,8 +2962,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
     await playMirrorChime();
     await delay(ANNOUNCE_GAP_MS);
     const spoken = `The talking mirror looks at exactly what you are wearing: ${wearing.join(", ")}. ${v.headline} ${detail}`;
-    const spoke = speakMirrorVerdict(spoken);
-    say(spoken, spoke ? { logOnly: true } : { assertive: true });
+              say(spoken, { assertive: true });
     setVerdictState({ outfitKey, verdict: v });
   };
   return (
@@ -2954,9 +2985,21 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
         <span className="block text-sm opacity-90">Honest feedback on exactly what you have equipped right now</span>
       </button>
       {verdict && (
-        <p className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-base leading-relaxed">
-          <span className="font-semibold">The mirror says: {verdict.headline}</span> {verdict.detail}
-        </p>
+        <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <p className="text-base leading-relaxed">
+            <span className="font-semibold">The mirror says: {verdict.headline}</span> {verdict.detail}
+          </p>
+          <button type="button"
+            aria-label="Hear the talking mirror verdict again"
+            onClick={async () => {
+              await playMirrorChime();
+              await delay(ANNOUNCE_GAP_MS);
+              say(`The talking mirror says: ${verdict.headline} ${verdict.detail}`, { assertive: true });
+            }}
+            className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-lg font-medium">
+            Hear the mirror again
+          </button>
+        </div>
       )}
     </div>
   );
@@ -3056,7 +3099,13 @@ function RemodelPanel({ player, wardrobe, say, invalidate }: {
     onSettled: invalidate,
   });
   const remodelRoom = useMutation({
-    mutationFn: async (args: { roomKey: string; name: string; kind: "bedroom" | "nursery" | "living room" | "guest room" | "office" | "playroom" | "kids' room" | "dining room" }) => await api.remodelRoom(args),
+    mutationFn: async (args: { roomKey: string; name: string; kind: "bedroom" | "nursery" | "living room" | "guest room" | "office" | "playroom" | "kids' room" | "dining room" | "kitchen" | "bathroom"; wallColor?: string; flooring?: string }) => await api.remodelRoom(args),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const changeLayout = useMutation({
+    mutationFn: async (args: { action: "add" | "remove" | "expand"; roomKey?: string; name?: string; kind?: "bedroom" | "nursery" | "living room" | "guest room" | "office" | "playroom" | "kids' room" | "dining room" }) => await api.changeRoomLayout(args),
     onSuccess: (result) => say(result.narration),
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -3065,19 +3114,123 @@ function RemodelPanel({ player, wardrobe, say, invalidate }: {
   const floorings = ["warm pale wood", "dark walnut wood", "white tile", "ocean-blue tile", "soft gray carpet", "bamboo", "marble-look tile", "checkerboard tile"];
   const countertops = ["warm butcher block", "white marble", "black granite", "ocean-blue quartz", "butcher-block oak", "sparkling white quartz", "soft gray stone", "terrazzo with beach colors"];
   const bedrooms = player.homeKind === "house" ? player.houseBedrooms : player.apartmentBedrooms;
-  const roomKeys = Array.from({ length: Math.max(1, bedrooms) }, (_, i) => `bedroom-${i + 1}`);
+  const extraKeys = Object.keys(player.roomCustomizations).filter((k) => k.startsWith("extra-") && player.roomCustomizations[k]?.kind !== "removed");
+  const allRooms: { key: string; defaultName: string; defaultKind: string; removable: boolean }[] = [
+    { key: "living-room", defaultName: "Living room", defaultKind: "living room", removable: false },
+    { key: "kitchen", defaultName: "Kitchen", defaultKind: "kitchen", removable: false },
+    { key: "bathroom", defaultName: "Bathroom", defaultKind: "bathroom", removable: false },
+    ...Array.from({ length: Math.max(1, bedrooms) }, (_, i) => ({
+      key: `bedroom-${i + 1}`, defaultName: `Bedroom ${i + 1}`, defaultKind: "bedroom", removable: true,
+    })).filter((r) => player.roomCustomizations[r.key]?.kind !== "removed"),
+    ...extraKeys.map((key) => ({
+      key, defaultName: player.roomCustomizations[key]?.name || "Extra room",
+      defaultKind: player.roomCustomizations[key]?.kind || "bedroom", removable: true,
+    })),
+  ];
   const [roomNames, setRoomNames] = useState<Record<string, string>>({});
   const [roomKinds, setRoomKinds] = useState<Record<string, string>>({});
+  const [roomWalls, setRoomWalls] = useState<Record<string, string>>({});
+  const [roomFloors, setRoomFloors] = useState<Record<string, string>>({});
+  const [newRoomName, setNewRoomName] = useState("");
+  const [newRoomKind, setNewRoomKind] = useState("bedroom");
   void wardrobe;
   return (
     <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-      <h3 className="font-display text-xl font-semibold">Paints, flooring, and countertops</h3>
+      <h3 className="font-display text-xl font-semibold">Remodel all your rooms</h3>
       <p className="mt-1 text-base leading-relaxed">
-        Right now your walls are {player.houseWallColor}, your floors are {player.houseFlooring},
-        and your kitchen countertops are {player.houseCountertop}. Remodel any time — apartment
-        or beach house, everything customizable. Pick below and it is done right away.
+        Every room is here: living room, kitchen, bathroom, every bedroom, and any room you
+        add. Rename a room, convert it, repaint just that room, put in new flooring just in
+        that room, expand it bigger, or remove it. You can also add a brand-new room.
+        Right now your whole-home walls are {player.houseWallColor}, floors are {player.houseFlooring},
+        and kitchen countertops are {player.houseCountertop}.
       </p>
-      <p className="mt-4 text-lg font-medium">Repaint the walls</p>
+
+      <h4 className="mt-6 text-lg font-semibold">Add a room — $250</h4>
+      <label htmlFor="new-room-name" className="mt-2 block text-base font-medium">Name your new room</label>
+      <input id="new-room-name" value={newRoomName} maxLength={60} placeholder="For example: Sunny guest room"
+        onChange={(event) => setNewRoomName(event.target.value)}
+        className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-lg" />
+      <label htmlFor="new-room-kind" className="mt-3 block text-base font-medium">Make the new room a</label>
+      <select id="new-room-kind" value={newRoomKind} onChange={(event) => setNewRoomKind(event.target.value)}
+        className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-lg">
+        {["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"].map((k) => (
+          <option key={k} value={k}>{k}</option>
+        ))}
+      </select>
+      <button type="button" disabled={changeLayout.isPending}
+        aria-label={`Add a new room, a ${newRoomKind}, for $250`}
+        onClick={() => changeLayout.mutate({ action: "add", name: newRoomName.trim() || "New room", kind: newRoomKind as "bedroom" })}
+        className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+        Add a room — $250
+      </button>
+
+      <div className="mt-6 space-y-4">
+        {allRooms.map((room) => {
+          const current = player.roomCustomizations[room.key];
+          const name = roomNames[room.key] ?? current?.name ?? room.defaultName;
+          const kind = roomKinds[room.key] ?? current?.kind ?? room.defaultKind;
+          const wall = roomWalls[room.key] ?? current?.wallColor ?? player.houseWallColor;
+          const floor = roomFloors[room.key] ?? current?.flooring ?? player.houseFlooring;
+          return (
+            <div key={room.key} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
+              <p className="text-lg font-semibold">
+                {current?.name || room.defaultName} — {kind}{current?.size ? `, ${current.size}` : ""}
+              </p>
+              <p className="mt-1 text-base">Walls: {wall}. Flooring: {floor}.</p>
+              <label htmlFor={`room-name-${room.key}`} className="mt-2 block text-base font-medium">Rename this room to</label>
+              <input id={`room-name-${room.key}`} value={name} maxLength={60}
+                onChange={(event) => setRoomNames((prev) => ({ ...prev, [room.key]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg" />
+              <label htmlFor={`room-kind-${room.key}`} className="mt-3 block text-base font-medium">Make this room a</label>
+              <select id={`room-kind-${room.key}`} value={kind}
+                onChange={(event) => setRoomKinds((prev) => ({ ...prev, [room.key]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg">
+                {["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room", "kitchen", "bathroom"].map((k) => (
+                  <option key={k} value={k}>{k}</option>
+                ))}
+              </select>
+              <label htmlFor={`room-wall-${room.key}`} className="mt-3 block text-base font-medium">Paint this room</label>
+              <select id={`room-wall-${room.key}`} value={wall}
+                onChange={(event) => setRoomWalls((prev) => ({ ...prev, [room.key]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg capitalize">
+                {wallColors.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <label htmlFor={`room-floor-${room.key}`} className="mt-3 block text-base font-medium">Flooring in this room</label>
+              <select id={`room-floor-${room.key}`} value={floor}
+                onChange={(event) => setRoomFloors((prev) => ({ ...prev, [room.key]: event.target.value }))}
+                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg capitalize">
+                {floorings.map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+              <button type="button" disabled={remodelRoom.isPending}
+                aria-label={`Save remodel for ${name || room.defaultName}: a ${kind}, walls ${wall}, flooring ${floor}`}
+                onClick={() => {
+                  if (!name.trim()) { say(`Type a name for this room first, then tap Save.`); return; }
+                  remodelRoom.mutate({ roomKey: room.key, name: name.trim(), kind: kind as "bedroom", wallColor: wall, flooring: floor });
+                }}
+                className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
+                Save {name || room.defaultName} — {kind}
+              </button>
+              <button type="button" disabled={changeLayout.isPending}
+                aria-label={`Expand ${name || room.defaultName} bigger for $250`}
+                onClick={() => changeLayout.mutate({ action: "expand", roomKey: room.key })}
+                className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium">
+                Expand this room bigger — $250
+              </button>
+              {room.removable && (
+                <button type="button" disabled={changeLayout.isPending}
+                  aria-label={`Remove ${name || room.defaultName} from my home`}
+                  onClick={() => changeLayout.mutate({ action: "remove", roomKey: room.key })}
+                  className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium">
+                  Remove this room
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <h3 className="font-display mt-8 text-xl font-semibold">Whole home — paints, flooring, and countertops</h3>
+      <p className="mt-4 text-lg font-medium">Repaint all the walls</p>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {wallColors.map((color) => (
           <button key={color} type="button" disabled={remodel.isPending}
@@ -3088,7 +3241,7 @@ function RemodelPanel({ player, wardrobe, say, invalidate }: {
           </button>
         ))}
       </div>
-      <p className="mt-4 text-lg font-medium">Tear off the flooring and put in new flooring</p>
+      <p className="mt-4 text-lg font-medium">Tear off the flooring and put in new flooring, whole home</p>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {floorings.map((flooring) => (
           <button key={flooring} type="button" disabled={remodel.isPending}
@@ -3109,53 +3262,6 @@ function RemodelPanel({ player, wardrobe, say, invalidate }: {
             Countertops: {countertop}
           </button>
         ))}
-      </div>
-
-      <h3 className="font-display mt-8 text-xl font-semibold">Rename rooms and convert them</h3>
-      <p className="mt-1 text-base leading-relaxed">
-        Bedroom 1, Bedroom 2, and every bedroom can be renamed, and turned into a nursery,
-        another living room, a guest room, an office, a playroom, or a kids' room — it is your
-        home, customize it however you want.
-      </p>
-      <div className="mt-3 space-y-4">
-        {roomKeys.map((roomKey, i) => {
-          const current = player.roomCustomizations[roomKey];
-          const defaultName = `Bedroom ${i + 1}`;
-          const name = roomNames[roomKey] ?? current?.name ?? defaultName;
-          const kind = roomKinds[roomKey] ?? current?.kind ?? "bedroom";
-          return (
-            <div key={roomKey} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-4">
-              <p className="text-lg font-medium">
-                {defaultName}{current ? ` — now called ${current.name}, a ${current.kind}` : ""}
-              </p>
-              <label htmlFor={`room-name-${roomKey}`} className="mt-2 block text-base font-medium">
-                Rename {defaultName} to
-              </label>
-              <input id={`room-name-${roomKey}`} value={name} maxLength={60}
-                onChange={(event) => setRoomNames((prev) => ({ ...prev, [roomKey]: event.target.value }))}
-                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg" />
-              <label htmlFor={`room-kind-${roomKey}`} className="mt-3 block text-base font-medium">
-                Make {defaultName} into a
-              </label>
-              <select id={`room-kind-${roomKey}`} value={kind}
-                onChange={(event) => setRoomKinds((prev) => ({ ...prev, [roomKey]: event.target.value }))}
-                className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-lg">
-                {["bedroom", "nursery", "living room", "guest room", "office", "playroom", "kids' room", "dining room"].map((k) => (
-                  <option key={k} value={k}>{k}</option>
-                ))}
-              </select>
-              <button type="button" disabled={remodelRoom.isPending}
-                aria-label={`Save ${defaultName} as ${name || defaultName}, a ${kind}`}
-                onClick={() => {
-                  if (!name.trim()) { say(`Type a name for ${defaultName} first, then tap Save.`); return; }
-                  remodelRoom.mutate({ roomKey, name: name.trim(), kind: kind as "bedroom" });
-                }}
-                className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
-                Save {name || defaultName} — {kind}
-              </button>
-            </div>
-          );
-        })}
       </div>
     </div>
   );
@@ -3305,7 +3411,7 @@ function HomePanel({
     doorbell: ["Hear the doorbell — a visitor is here", "Front door · your chosen wired chime doorbell"],
     knock: ["Hear a knock at the door", "Front door · knock, knock, knock — a friendly visitor"],
     keydoor: ["Open your front door with your key", "Front door · your chosen key and door sound"],
-    elevator: ["Ride the elevator", "Aurora Heights — apartment complex · the building elevator, with a soft ding"],
+    elevator: ["Ride the elevator", "Harbor Complex — apartment complex · the building elevator, with a soft ding"],
     pool: ["Swim in the pool", "Amenities, first floor · everyone gets access · slow laps in the water"],
     hottub: ["Soak in the hot tub", "Amenities · everyone gets access · your chosen peaceful bubbles sound"],
     sauna: ["Sit in the sauna", "Amenities, first floor · everyone gets access · dry heat and steam"],
@@ -3405,7 +3511,7 @@ function HomePanel({
       ) : (
         <p className="mt-3 text-base text-[var(--dim)]">
           This basic apartment doesn't have a fireplace — built-in fireplaces come with the luxury apartments
-          at Aurora Heights — apartment complex. You can view them at the leasing office.
+          at Harbor Complex — apartment complex. You can view them at the leasing office.
         </p>
       )}
 
@@ -3595,7 +3701,7 @@ function HomePanel({
  *  Pay is per shift. The Job Center job board and the Jobs list at home
  *  both render from this one list. */
 const JOBS_CLIENT = [
-  { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the mall", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
+  { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the shops", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
   { id: "shop-assistant", label: "Shop assistant", payCents: 5600, where: "the clothing store", blurb: "Help shoppers, fetch what the talking mirror suggests, and keep the racks lovely." },
   { id: "truck-driver", label: "Truck driver", payCents: 8800, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there. A commercial license from the DMV is the trucker's license for this work." },
   { id: "delivery-driver", label: "Delivery driver", payCents: 6800, where: "all over town", blurb: "An Amazon-style delivery person: load the van, follow the route, and bring packages to doors." },
@@ -3610,7 +3716,7 @@ const JOBS_CLIENT = [
   { id: "baker", label: "Baker", payCents: 6200, where: "the bakery", blurb: "Up before dawn at the Mexican-style bakery: conchas, churros, pan dulce, cakes to order, and the counter. Counter shifts pay $20.00 for every two customers you serve." },
   { id: "librarian", label: "Librarian", payCents: 6600, where: "the library", blurb: "Run the desk: check books in and out, run the braille shelves, recommend the perfect story." },
   { id: "bank-teller", label: "Bank teller", payCents: 7000, where: "Harbor Bank — bank", blurb: "Welcome customers at Harbor Bank, handle accounts and cards, and read every number aloud, carefully." },
-  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the mall food court", blurb: "Pretzels, hot chocolate, and pizza — the warmest corner of the mall." },
+  { id: "food-court-worker", label: "Food court worker", payCents: 5200, where: "the food court", blurb: "Pretzels, hot chocolate, and pizza — the warmest corner of town." },
   { id: "music-assistant", label: "Music shop assistant", payCents: 5800, where: "the music shop", blurb: "Polish the brass, tune the strings, and help players find their instrument." },
   { id: "city-hall-clerk", label: "Job Center clerk", payCents: 7200, where: "Job Center — job center", blurb: "Keep Marina Coast working from the Job Center: job postings, ID cards, driver's licenses, and a friendly front desk for the whole beach town." },
   { id: "beach-cleaner", label: "Beach cleaner", payCents: 2500, where: "the beach at Harbor Bay", blurb: "Clean the beach at Harbor Bay — litter picked up, sand raked smooth, shore left beautiful. Pays $25.00 for every 10 minutes. Work it hands-on at the beach." },
@@ -3641,23 +3747,23 @@ function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: 
       <h3 className="font-display text-xl font-semibold">{heading}</h3>
       <p className="mt-1 text-base text-[var(--dim)]">
         {player.currentJobLabel
-          ? `Your job right now: ${player.currentJobLabel}. Apply for a different job any time — the new one replaces the old.`
-          : "You don't have a job yet. Pick a posting, tap Apply, and the job is yours — then work shifts to earn."}
+          ? `Your job right now: ${player.currentJobLabel}. Tap Clock in to work your shift. Apply for a different job any time — the new one replaces the old, and then its button says Clock in too.`
+          : "You don't have a job yet. Pick a posting, tap Apply, and the job is yours — then Clock in to work shifts and earn."}
       </p>
       {player.currentJob && player.currentJob !== "server" && player.currentJob !== "truck-driver" && player.currentJob !== "pet-shop-worker" && player.currentJob !== "beach-cleaner" && (
         <button type="button" onClick={() => work.mutate(undefined)} className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
-          <span className="block text-lg font-semibold">Work a shift as {player.currentJobLabel}</span>
+          <span className="block text-lg font-semibold">Clock in — {player.currentJobLabel} shift</span>
           <span className="block text-sm opacity-90">Four hours of work — the pay lands in your account when the shift ends</span>
         </button>
       )}
       {player.currentJob === "truck-driver" && (
         <div className="mt-3 space-y-3">
           <button type="button" onClick={() => work.mutate("self")} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
-            <span className="block text-lg font-semibold">Work a truck shift — drive myself</span>
+            <span className="block text-lg font-semibold">Clock in — truck shift, drive myself</span>
             <span className="block text-sm opacity-90">You drive the diesel truck to the destination yourself</span>
           </button>
           <button type="button" onClick={() => work.mutate("auto")} className="min-h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left">
-            <span className="block text-lg font-medium">Work a truck shift — Auto, be there automatically</span>
+            <span className="block text-lg font-medium">Clock in — truck shift, Auto, be there automatically</span>
             <span className="block text-sm text-[var(--dim)]">Auto · the driving happens for you and you arrive at the destination</span>
           </button>
         </div>
@@ -3678,7 +3784,20 @@ function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: 
             <p className="text-lg font-medium">{job.label} — {job.id === "pet-shop-worker" ? "$12.00 for every area you clean" : job.id === "baker" ? "$20.00 for every two counter customers" : `${money(job.payCents)} per shift`}</p>
             <p className="mt-1 text-base text-[var(--dim)]">Workplace: {job.where}. {job.blurb}</p>
             {player.currentJob === job.id ? (
-              <p className="mt-2 text-base font-medium">This is your job right now.</p>
+              <button type="button"
+                aria-label={`Clock in to my ${job.label} shift at ${job.where}`}
+                onClick={() => {
+                  if (["server", "pet-shop-worker", "beach-cleaner", "baker"].includes(job.id)) {
+                    say(`This is your job. Go to ${job.where} and tap Clock in there to work your hands-on shift.`);
+                  } else if (job.id === "truck-driver") {
+                    say("This is your job. Use the Clock in truck buttons at the top of this list — drive myself, or Auto.");
+                  } else {
+                    work.mutate(undefined);
+                  }
+                }}
+                className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                Clock in — {job.label} (your job)
+              </button>
             ) : (
               <button
                 type="button"
@@ -3765,7 +3884,7 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
     <section aria-labelledby="quests-heading" className="mt-6">
       <h2 id="quests-heading" className="font-display text-2xl font-semibold">Quests — earn money</h2>
       <p className="mt-1 text-base leading-relaxed">
-        Every quest has a Go button. Tap Go to the bank, Go to the bakery, Go to the mall, or Go
+        Every quest has a Go button. Tap Go to the bank, Go to the bakery, or Go
         to a specific store, and the game takes you there and walks you in. Right when you
         complete the quest, the money is paid automatically — there is no Claim button.
       </p>
@@ -3774,7 +3893,7 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
           ? `Your current starter quest: ${current.title} — reward ${money(current.rewardCents)}. ${current.description}`
           : "You've completed every starter quest. Marina Coast is proud of you — the city is yours now: work, shop, cook, and live."}
       </p>
-      <p className="mt-3 text-base leading-relaxed">Today's three little quests — new ones every day, all kinds: go to the bakery, go to the mall, go to a specific store, cook, read, and more, so you learn every place and keep adding money.</p>
+      <p className="mt-3 text-base leading-relaxed">Today's three little quests — new ones every day, all kinds: go to the bakery, go to a specific store, cook, read, and more, so you learn every place and keep adding money.</p>
       {smallQuests.map((smallQuest, i) => (
         <div key={smallQuest.id} className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
           <p className="text-lg font-semibold">Today's quest {i + 1} of {smallQuests.length}: {smallQuest.title} — reward {money(smallQuest.rewardCents)}</p>
@@ -3845,7 +3964,7 @@ function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (te
   });
   return (
     <div>
-      <h3 className="font-display text-xl font-semibold">Aurora Heights — apartment complex</h3>
+      <h3 className="font-display text-xl font-semibold">Harbor Complex — apartment complex</h3>
       <p className="mt-1 text-base leading-relaxed">
         Your apartment now: {player.apartmentDescription}
       </p>
@@ -4304,10 +4423,10 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
       </div>
 
       <div className="mt-8">
-        <h3 className="font-display text-xl font-semibold">Your apartment — Aurora Heights, leasing</h3>
+        <h3 className="font-display text-xl font-semibold">Your apartment — Harbor Complex, Harbor Leasing</h3>
         <button type="button" aria-expanded={apartmentsOpen} onClick={() => setApartmentsOpen(!apartmentsOpen)} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
           {apartmentsOpen ? "Close the apartment list" : "View apartments, move, deposit, and pay rent"}
-          <span className="block text-sm font-normal text-[var(--dim)]">The same as the Aurora Heights — leasing office on the map, right here at home</span>
+          <span className="block text-sm font-normal text-[var(--dim)]">The same as Harbor Leasing — leasing office on the map, right here at home</span>
         </button>
         {apartmentsOpen && (
           <div className="mt-4">
@@ -4438,7 +4557,7 @@ function RestaurantWorkPanel({ placeName, player, say, invalidate }: { placeName
       <div className="mt-3 space-y-3">
         {stage === "idle" && !shiftActive && (
           <button type="button" onClick={() => { setShiftActive(true); say("Your serving shift starts. Customers will come in on their own — listen for the bell."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
-            <span className="block text-lg font-semibold">Start my serving shift</span>
+            <span className="block text-lg font-semibold">Clock in to my serving shift</span>
             <span className="block text-sm opacity-90">Customers come in automatically — {placeName.includes("café") || placeName.includes("bakery") ? "you'll hear the shop bell as they arrive" : "you'll hear the doorbell as they arrive"}</span>
           </button>
         )}
@@ -4928,8 +5047,7 @@ function StorePanel(props: {
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `The talking mirror looks at exactly what you are trying on. ${v.headline} ${v.detail}`;
-              const spoke = speakMirrorVerdict(spoken);
-              say(spoken, spoke ? { logOnly: true } : { assertive: true });
+              say(spoken, { assertive: true });
               setVerdict(v);
             }}
             className="mt-4 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)] disabled:opacity-50"
@@ -5494,14 +5612,6 @@ const GROCERY_CATEGORY_LABELS: Record<string, string> = {
   "deli and prepared": "Deli and prepared foods aisle — ready to eat",
 };
 
-const MALL_GROUPS: { key: string; label: string }[] = [
-  { key: "all", label: "The whole mall" },
-  { key: "mall-fancy", label: "Fancy clothing store — the expensive one" },
-  { key: "mall-clothing", label: "Clothing stores — affordable and nice" },
-  { key: "mall-shoes", label: "Shoe stores" },
-  { key: "mall-baby", label: "Baby store — babies, toddlers, and kids" },
-  { key: "mall-food", label: "Food court" },
-];
 
 
 /** Shelf groups at the pet shop, so the supplies list can be
@@ -5576,7 +5686,7 @@ function CuddlyAdoptionPanel({ player, petList, say, invalidate }: { player: Pla
       <p className="mt-1 text-base leading-relaxed">
         {player.petFriendly
           ? `Your apartment is pet-friendly, so a pet from the pet shop can come home with you today. ${depositNote} Pet rent is $50 a month after that.`
-          : "Your apartment isn't pet-friendly yet, so the pet shop can't send a pet home with you today. Visit the Aurora Heights — leasing office to view pet-friendly apartments — some even have a built-in aquarium — and move first. You can still meet the pets and buy supplies here."}
+          : "Your apartment isn't pet-friendly yet, so the pet shop can't send a pet home with you today. Visit Harbor Leasing — leasing office to view pet-friendly apartments — some even have a built-in aquarium — and move first. You can still meet the pets and buy supplies here."}
         {player.hasAquarium ? " Your apartment has the big built-in aquarium, so fish will feel right at home." : ""}
       </p>
       {petList.length > 0 && (
@@ -5797,7 +5907,7 @@ function CuddlyWorkPanel({ player, say, invalidate }: { player: Player; say: (te
 
   return (
     <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-      <h3 className="font-display text-xl font-semibold">Work at the pet shop</h3>
+      <h3 className="font-display text-xl font-semibold">Clock in at the pet shop</h3>
       <p className="mt-1 text-base leading-relaxed">
         A real job at the pet shop: clean the cat, dog, bunny, bird, and turtle areas, and clean the
         fish tanks and aquarium step by step — the real steps, filter included. One step at a time, in
@@ -5950,7 +6060,7 @@ function CafePanel({ player, petList, say, invalidate }: { player: Player; petLi
         )}
         {player.currentJob === "barista" && (
           <button type="button" onClick={() => workBarista.mutate()} className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
-            Work a barista shift at the café
+            Clock in to my barista shift at the café
           </button>
         )}
       </div>
@@ -7353,6 +7463,28 @@ const PLACE_MENU_GROUPS: Partial<Record<NewPlaceKey, { key: string; label: strin
     { key: "bulk-working", label: "Working supplies — pans, parchment, foil, bowls, tools" },
     { key: "bulk-paper-cleaning", label: "Paper goods, gloves, and cleaning cases" },
   ],
+  restaurant: [
+    { key: "all", label: "The whole restaurant menu" },
+    { key: "restaurant-pizza", label: "Pizzas — all types" },
+    { key: "restaurant-burgers", label: "Burgers — all types" },
+    { key: "restaurant-mains", label: "Main dishes" },
+    { key: "restaurant-sides", label: "Sides and salads" },
+    { key: "restaurant-desserts", label: "Desserts and milkshakes" },
+    { key: "restaurant-drinks", label: "Drinks" },
+  ],
+  bath: [
+    { key: "all", label: "All of All Things Bath — bath shop" },
+    { key: "bath-shampoo", label: "Shampoos" },
+    { key: "bath-conditioner", label: "Conditioners" },
+    { key: "bath-body-wash", label: "Body washes" },
+    { key: "bath-soap-bars", label: "Soap bars" },
+    { key: "bath-scrubbers", label: "Scrubbers, loofahs, and washcloths" },
+    { key: "bath-salts", label: "Bath salts" },
+    { key: "bath-bombs", label: "Bath bombs and shower steamers" },
+    { key: "bath-bubbles", label: "Bubble bath" },
+    { key: "bath-aromatherapy", label: "Aromatherapy — oils, candles, diffusers" },
+    { key: "bath-decor", label: "Bathroom decorations — mats, towels, curtains" },
+  ],
   oddsends: [
     { key: "all", label: "All the shelves at Odds and Ends — odds-and-ends shop" },
     { key: "odds-beach", label: "Beach shelf — towels, sunscreen, buckets, shell bags" },
@@ -7841,7 +7973,7 @@ function BeachPanel({ player, shells, say, invalidate }: {
           <button type="button" disabled={clean.isPending} onClick={() => clean.mutate()}
             aria-label="Clean the beach for 10 minutes and earn 25 dollars"
             className="min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left">
-            <span className="block text-lg font-semibold">Clean the beach for 10 minutes — earn $25.00</span>
+            <span className="block text-lg font-semibold">Clock in — clean the beach for 10 minutes, earn $25.00</span>
             <span className="block text-sm text-[var(--dim)]">Beach cleaner job · $25 every 10 minutes</span>
           </button>
         ) : (
@@ -8015,6 +8147,7 @@ function HospitalPetPanel({ petList, say, invalidate }: { petList: Pet[]; say: (
 }
 
 function JobCenterPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
+  const [roadTestPassed, setRoadTestPassed] = useState(false);
   const getDoc = useMutation({
     mutationFn: async (kind: "id" | "license") => await api.getJobCenterDocument({ kind }),
     onSuccess: (result) => say(result.narration),
@@ -8036,11 +8169,15 @@ function JobCenterPanel({ player, say, invalidate }: { player: Player; say: (tex
           <span className="block text-lg font-semibold">{player.hasId ? "Show my ID card" : "Get my ID card — $25"}</span>
           <span className="block text-sm opacity-90">Job Center — job center · photo taken here, card handed to you</span>
         </button>
-        <button type="button" disabled={getDoc.isPending} onClick={() => getDoc.mutate("license")}
+        {!player.hasDriversLicense && <RoadTestPanel say={say} onPass={() => setRoadTestPassed(true)} />}
+        <button type="button" disabled={getDoc.isPending} onClick={() => {
+            if (!player.hasDriversLicense && !roadTestPassed) { say("Take the basic road test first — easy questions, like what does a green light mean. It is right above this button.", { assertive: true }); return; }
+            getDoc.mutate("license");
+          }}
           aria-label={player.hasDriversLicense ? "Show my driver's license at the Job Center" : "Get my driver's license at the Job Center for $25"}
           className="min-h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left">
           <span className="block text-lg font-semibold">{player.hasDriversLicense ? "Show my driver's license" : "Get my driver's license — $25"}</span>
-          <span className="block text-sm text-[var(--dim)]">Job Center — job center · written test and road test here</span>
+          <span className="block text-sm text-[var(--dim)]">Job Center — job center · basic road test, easy questions</span>
         </button>
       </div>
     </div>
@@ -8526,6 +8663,143 @@ function AdoptionCenterPanel({ say, invalidate }: {
   );
 }
 
+/** Basic, friendly road test (Selena, 2026-12-29): not the real test —
+ *  easy questions like what a green light means. Wrong answers explain
+ *  kindly and let you try the same question again. */
+const ROAD_TEST_QUESTIONS = [
+  { q: "What does a green light mean?", choices: ["Go", "Stop", "Go faster and faster"], answer: 0, why: "Green means go, when it is safe." },
+  { q: "What does a red light mean?", choices: ["Go slowly", "Stop", "Honk your horn"], answer: 1, why: "Red means stop and wait." },
+  { q: "What does a stop sign mean?", choices: ["Slow down a little", "Stop completely, look both ways, then go when clear", "Only stop if you feel like it"], answer: 1, why: "A stop sign means stop completely, look both ways, then go when it is clear." },
+  { q: "Someone is crossing the street in the crosswalk. What do you do?", choices: ["Drive around them", "Stop and let them cross safely", "Honk so they hurry"], answer: 1, why: "Always stop and let people cross safely." },
+  { q: "What do you put on before driving?", choices: ["Your seatbelt", "Sunglasses only", "Nothing"], answer: 0, why: "Seatbelt on, every time, before driving." },
+  { q: "A yellow light means…", choices: ["Speed up", "Slow down — the light is about to turn red", "Close your eyes"], answer: 1, why: "Yellow means slow down; red is coming." },
+] as const;
+
+function RoadTestPanel({ say, onPass }: { say: (text: string, opts?: { assertive?: boolean }) => void; onPass: () => void }) {
+  const [started, setStarted] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [passed, setPassed] = useState(false);
+  const question = ROAD_TEST_QUESTIONS[index];
+  if (passed) {
+    return (
+      <div className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
+        <p className="text-lg font-semibold">You passed the basic road test!</p>
+        <p className="mt-1 text-base">Nice and easy — green means go, red means stop. Now tap Get my driver's license below.</p>
+      </div>
+    );
+  }
+  if (!started || !question) {
+    return (
+      <button type="button"
+        aria-label="Take the basic road test — easy questions, like what does a green light mean"
+        onClick={() => { setStarted(true); setIndex(0); say(`Basic road test, question 1 of ${ROAD_TEST_QUESTIONS.length}: ${ROAD_TEST_QUESTIONS[0].q}`); }}
+        className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+        <span className="block text-lg font-semibold">Take the basic road test</span>
+        <span className="block text-sm opacity-90">Easy questions — what does a green light mean, what does a stop sign mean</span>
+      </button>
+    );
+  }
+  return (
+    <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4" role="group" aria-label={`Basic road test question ${index + 1} of ${ROAD_TEST_QUESTIONS.length}`}>
+      <p className="text-lg font-semibold">Question {index + 1} of {ROAD_TEST_QUESTIONS.length}: {question.q}</p>
+      <div className="mt-3 space-y-3">
+        {question.choices.map((choice, i) => (
+          <button key={choice} type="button"
+            aria-label={`Answer: ${choice}`}
+            onClick={() => {
+              if (i !== question.answer) {
+                say(`Not quite. ${question.why} Try question ${index + 1} again: ${question.q}`, { assertive: true });
+                return;
+              }
+              if (index + 1 >= ROAD_TEST_QUESTIONS.length) {
+                setPassed(true);
+                say("You passed the basic road test! Green means go, red means stop, seatbelt on. Now tap Get my driver's license.", { assertive: true });
+                onPass();
+              } else {
+                setIndex(index + 1);
+                say(`Correct! ${question.why} Question ${index + 2} of ${ROAD_TEST_QUESTIONS.length}: ${ROAD_TEST_QUESTIONS[index + 1]!.q}`, { assertive: true });
+              }
+            }}
+            className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg">
+            {choice}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface OrderItem { key: string; name: string; type: string; category: "top" | "bottom" | "dress" | "shoes" | "outerwear" | "accessory" | "instrument" | "food" | "book" | "furniture" | "phone" | "car" | "toy" | "supply" | "other" | "service"; priceCents: number; colors: string[]; detail: string; }
+
+/** Grouped tray/order picker (Selena, 2026-12-29): donuts with donuts.
+ *  Tap a group and its popup list opens; pick an item, choose how
+ *  many, add that many to your tray or order. */
+function GroupedOrderPicker({ title, groups, items, addLabel, onAdd, say }: {
+  title: string;
+  groups: { key: string; label: string }[];
+  items: OrderItem[];
+  addLabel: string;
+  onAdd: (item: OrderItem, qty: number) => Promise<void>;
+  say: (text: string) => void;
+}) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const realGroups = groups.filter((g) => g.key !== "all" && items.some((i) => i.type === g.key));
+  return (
+    <div className="mt-4">
+      <h4 className="text-lg font-semibold">{title}</h4>
+      <div className="mt-3 space-y-3">
+        {realGroups.map((group) => {
+          const groupItems = items.filter((i) => i.type === group.key);
+          const open = openGroup === group.key;
+          return (
+            <div key={group.key} className="rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+              <button type="button" aria-expanded={open}
+                aria-label={`${group.label} — ${groupItems.length} kinds. ${open ? "Close" : "Open"} this group`}
+                onClick={() => {
+                  setOpenGroup(open ? null : group.key);
+                  say(open ? `${group.label} closed.` : `${group.label}: ${groupItems.map((i) => i.name).join(", ")}. Pick one below and choose how many.`);
+                }}
+                className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-semibold text-[var(--on-accent)]">
+                {group.label} — {groupItems.length} kinds {open ? "▲" : "▼"}
+              </button>
+              {open && (
+                <ul className="mt-3 space-y-3">
+                  {groupItems.map((item) => {
+                    const q = qty[item.key] ?? 1;
+                    return (
+                      <li key={item.key} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                        <p className="text-lg font-medium">{item.name} — {money(item.priceCents)}</p>
+                        <p className="mt-1 text-base">{item.detail}</p>
+                        <p className="mt-2 text-base">Quantity: {q} — {money(q * item.priceCents)}</p>
+                        <div className="mt-2 flex gap-3">
+                          <button type="button" aria-label={`One fewer ${item.name}`}
+                            onClick={() => { const next = Math.max(1, q - 1); setQty((prev) => ({ ...prev, [item.key]: next })); say(`Quantity: ${next} of the ${item.name}.`); }}
+                            className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">− One fewer</button>
+                          <button type="button" aria-label={`One more ${item.name}`}
+                            onClick={() => { const next = Math.min(12, q + 1); setQty((prev) => ({ ...prev, [item.key]: next })); say(`Quantity: ${next} of the ${item.name}.`); }}
+                            className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">+ One more</button>
+                        </div>
+                        <button type="button" disabled={busyKey === item.key}
+                          aria-label={`${addLabel}: ${q} of the ${item.name}, ${money(q * item.priceCents)}`}
+                          onClick={async () => { setBusyKey(item.key); try { await onAdd(item, q); } finally { setBusyKey(null); } }}
+                          className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                          {busyKey === item.key ? "Adding…" : `${addLabel}: ${q} × ${item.name}`}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function GenericPlacePanel(props: {
   placeKey: NewPlaceKey;
   player: Player;
@@ -8552,7 +8826,6 @@ function GenericPlacePanel(props: {
     queryKey: ["place-stock", placeKey],
     queryFn: () => api.getPlaceStock({ place: placeKey }),
   });
-  const [mallGroup, setMallGroup] = useState("all");
   const [cuddlyGroup, setCuddlyGroup] = useState("all");
   // Bulk Supplies starts on the baking-basics aisle, not "all" — with
   // everything a bakery and restaurant needs in bulk, one giant list
@@ -8891,11 +9164,26 @@ function GenericPlacePanel(props: {
       setAddingKey(null);
     }
   };
+  const [trayOpen, setTrayOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [roadTestPassed, setRoadTestPassed] = useState(false);
+  const addGroupedToTray = async (item: OrderItem, qty: number) => {
+    try {
+      for (let i = 0; i < qty; i += 1) {
+        await api.addToCart({ name: item.name, type: item.type, category: item.category, color: item.colors[0] ?? "", priceCents: item.priceCents, section: placeKey });
+      }
+      await playKitchenSound("tray");
+      await delay(ANNOUNCE_GAP_MS);
+      say(`On your tray: ${qty} of the ${item.name}, ${money(qty * item.priceCents)}. Keep picking groups, or pay at checkout below when you are ready.`);
+      invalidate();
+    } catch (error) {
+      say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
+    }
+  };
   const scannedTotal = props.scanned.reduce((sum, c) => sum + c.priceCents, 0);
   const checkoutBusy = busy || scanItem.isPending || pay.isPending || bagItem.isPending || moveToCounter.isPending;
   const visibleItems = (stock.data?.items ?? []).filter(
     (item) =>
-      (placeKey !== "mall" || mallGroup === "all" || item.type === mallGroup) &&
       (placeKey !== "cuddly" || cuddlyGroup === "all" || item.type === cuddlyGroup) &&
       (!PLACE_MENU_GROUPS[placeKey] || menuGroup === "all" || item.type === menuGroup),
   );
@@ -8972,28 +9260,70 @@ function GenericPlacePanel(props: {
         <CafePanel player={props.player} petList={props.petList} say={say} invalidate={invalidate} />
       )}
       {(placeKey === "restaurant" || placeKey === "cafe") && (
+        <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+          <h3 className="font-display text-xl font-semibold">Order here — then sit in a booth and enjoy</h3>
+          <p className="mt-1 text-base leading-relaxed">
+            {placeKey === "restaurant"
+              ? "All types of pizzas, all types of burgers, main dishes, sides, desserts, and drinks. Tap Order, open a group, pick what you want and how many, then sit in a booth and enjoy your food."
+              : "Hot chocolates, coffees, boba, teas, bagels, sandwiches, pastries, and juices. Tap Order, open a group, pick what you want and how many, then sit in a booth and enjoy."}
+          </p>
+          <button type="button" aria-expanded={orderOpen}
+            aria-label={placeKey === "restaurant" ? "Order at the restaurant — pizzas, burgers, and everything" : "Order at the café"}
+            onClick={() => { setOrderOpen(true); say(placeKey === "restaurant" ? "The restaurant menu groups are right below: Pizzas, Burgers, Main dishes, Sides, Desserts, and Drinks. Open a group and pick what you want." : "The café menu groups are right below. Open a group and pick what you want."); }}
+            className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+            <span className="block text-lg font-semibold">Order</span>
+            <span className="block text-sm opacity-90">All the options pop up in groups — pick and choose how many</span>
+          </button>
+          {orderOpen && (
+            <GroupedOrderPicker title={placeKey === "restaurant" ? "Restaurant menu — pick a group" : "Café menu — pick a group"}
+              groups={PLACE_MENU_GROUPS[placeKey] ?? []} items={stock.data?.items ?? []}
+              addLabel="Add to my order" onAdd={addGroupedToTray} say={say} />
+          )}
+          <button type="button"
+            aria-label="Sit in a booth and enjoy my food"
+            onClick={async () => {
+              const mine = props.inCart.filter((c) => c.section === placeKey);
+              await playEat();
+              await delay(ANNOUNCE_GAP_MS);
+              say(mine.length > 0
+                ? `You slide into a cozy booth with your order: ${mine.map((c) => c.name).join(", ")}. Take your time and enjoy every bite — the booth is yours as long as you like. Pay at checkout below when you are ready.`
+                : "You slide into a cozy booth. Order something above first, and it will be brought right here to your booth to enjoy.");
+            }}
+            className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left">
+            <span className="block text-lg font-semibold">Sit in a booth and enjoy my food</span>
+            <span className="block text-sm text-[var(--dim)]">Your order, brought to your booth</span>
+          </button>
+        </div>
+      )}
+      {(placeKey === "restaurant" || placeKey === "cafe") && (
         <RestaurantWorkPanel placeName={PLACES[placeKey].label} player={props.player} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bakery" && (
         <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h3 className="font-display text-xl font-semibold">Grab a tray and pick what you want</h3>
           <p className="mt-1 text-base leading-relaxed">
-            Not clocking in to work? Grab a tray like every customer: the racks are full of pies,
-            cookies, cakes, croissants, conchas and pan dulce, donuts, churros, éclairs, tres
-            leches, flan, cupcakes, cinnamon rolls, bagels, bread, and fruit cocktail jello.
-            Browse below, tap what you want, add it to your tray, and pay at checkout.
+            Not clocking in to work? Grab a tray like every customer. Once you grab your tray,
+            the pastry groups pop up right here — donuts with donuts, churros, conchas and pan
+            dulce, pies, cookies, cakes, croissants, éclairs, tres leches, flan, cupcakes,
+            cinnamon rolls, bagels, and bread. Open a group, pick what you want, choose how
+            many, and put them on your tray. Pay at checkout below.
           </p>
-          <button type="button"
+          <button type="button" aria-expanded={trayOpen}
             aria-label="Grab a tray and pick what you want from the bakery racks"
             onClick={async () => {
+              setTrayOpen(true);
               await playKitchenSound("tray");
               await delay(ANNOUNCE_GAP_MS);
-              say("You grab a tray and a pair of tongs. The racks are full: pies, cookies, cakes, croissants, conchas, donuts, churros, éclairs, tres leches, flan, cupcakes, cinnamon rolls, bagels, bread, and more. Browse the bakery below, tap what you want, add it to your tray, and pay when you are ready. If you are here to work instead, Clock in to your bakery shift is right below.");
+              say("You grab a tray and a pair of tongs. The pastry groups are right below: Donuts, Churros, Éclairs, Croissants, Conchas and pan dulce, Pies, Cookies, Cupcakes, and more. Open a group, pick what you want, choose how many, and add them to your tray.");
             }}
             className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
             <span className="block text-lg font-semibold">Grab a tray and pick what you want</span>
-            <span className="block text-sm opacity-90">Customer style — browse the racks below and pay at checkout</span>
+            <span className="block text-sm opacity-90">The pastry groups pop up right here — donuts with donuts</span>
           </button>
+          {trayOpen && (
+            <GroupedOrderPicker title="Your tray — pick a pastry group" groups={PLACE_MENU_GROUPS.bakery ?? []}
+              items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} say={say} />
+          )}
         </div>
       )}
       {placeKey === "bakery" && (
@@ -9020,6 +9350,14 @@ function GenericPlacePanel(props: {
         <HospitalPetPanel petList={props.petList} say={say} invalidate={invalidate} />
       )}
       {placeKey === "cityhall" && <JobCenterPanel player={props.player} say={say} invalidate={invalidate} />}
+      {placeKey === "dmv" && (
+        <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+          <h3 className="font-display text-xl font-semibold">Driver's license — basic road test</h3>
+          <p className="mt-1 text-base">Not the real test — just basic, friendly questions. What does a green light mean? What does a stop sign mean? Pass, and your license is yours. You can also take it at the Job Center.</p>
+          <RoadTestPanel say={say} onPass={() => setRoadTestPassed(true)} />
+          {roadTestPassed && <p className="mt-2 text-base font-medium">Passed! Get your license at the Job Center — job center, or apply below.</p>}
+        </div>
+      )}
       {placeKey === "bank" && <HarborBankPanel player={props.player} say={say} invalidate={invalidate} />}
       {placeKey === "atm" && <AtmPanel player={props.player} say={say} invalidate={invalidate} />}
       {placeKey === "cityhall" && (
@@ -9106,33 +9444,6 @@ function GenericPlacePanel(props: {
         </div>
       )}
 
-      {placeKey === "mall" && (
-        <fieldset className="mt-6">
-          <legend className="text-lg font-medium">Which part of the mall?</legend>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {MALL_GROUPS.map((g) => (
-              <label
-                key={g.key}
-                className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-3 text-center text-lg has-checked:border-[var(--accent)] has-checked:bg-[var(--accent-soft)]"
-              >
-                <input
-                  type="radio"
-                  name="mall-group"
-                  className="sr-only"
-                  value={g.key}
-                  checked={mallGroup === g.key}
-                  onChange={() => {
-                    setMallGroup(g.key);
-                    say(g.key === "all" ? "The whole mall: clothing, shoes, baby things, and the food court, all together." : `${g.label} in the mall. The list below shows just this part.`);
-                  }}
-                />
-                {g.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-
       {placeKey === "cuddly" && (
         <fieldset className="mt-6">
           <legend className="text-lg font-medium">Which shelves at the pet shop?</legend>
@@ -9163,7 +9474,7 @@ function GenericPlacePanel(props: {
       {PLACE_MENU_GROUPS[placeKey] && (
         <fieldset className="mt-6">
           <legend className="text-lg font-medium">
-            {placeKey === "cafe" ? "Which part of the café menu?" : placeKey === "bakery" ? "Which part of the bakery menu?" : placeKey === "oddsends" ? "Which shelf at Odds and Ends — odds-and-ends shop?" : "Which aisle at Bulk Supplies — bulk supplies store?"}
+            {placeKey === "cafe" ? "Which part of the café menu?" : placeKey === "bakery" ? "Which part of the bakery menu?" : placeKey === "restaurant" ? "Which part of the restaurant menu?" : placeKey === "bath" ? "Which shelf at All Things Bath — bath shop?" : placeKey === "oddsends" ? "Which shelf at Odds and Ends — odds-and-ends shop?" : "Which aisle at Bulk Supplies — bulk supplies store?"}
           </legend>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {PLACE_MENU_GROUPS[placeKey]!.map((g) => (
@@ -9468,8 +9779,7 @@ function WardrobePanel({
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ")}. ${v.headline} ${detail}`;
-      const spoke = speakMirrorVerdict(spoken);
-      say(`${result.narration} ${spoken}`, spoke ? { logOnly: true } : { assertive: true });
+              say(`${result.narration} ${spoken}`, { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -9490,8 +9800,7 @@ function WardrobePanel({
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ") || "nothing yet"}. ${v.headline} ${v.detail}`;
-      const spoke = speakMirrorVerdict(spoken);
-      say(`${result.narration} ${spoken}`, spoke ? { logOnly: true } : { assertive: true });
+              say(`${result.narration} ${spoken}`, { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
