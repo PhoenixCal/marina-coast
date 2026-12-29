@@ -25,38 +25,82 @@ export interface MirrorVerdict {
 }
 
 const NEUTRALS = new Set([
-  "white", "cream", "black", "charcoal gray", "light gray", "gray", "grey", "silver", "tan", "brown", "nude",
-]);
-const WARM = new Set([
-  "red", "cranberry red", "burgundy", "coral", "mustard yellow", "yellow", "orange", "sunset-orange", "gold", "pink", "light pink", "magenta",
-]);
-const COOL = new Set([
-  "navy", "navy blue", "blue", "sky blue", "sky-blue", "royal blue", "teal", "green", "emerald green", "sage green", "purple", "lavender",
+  "white", "cream", "black", "charcoal", "gray", "grey", "silver", "tan", "brown", "nude", "beige", "pearly",
 ]);
 
-function family(color: string): "neutral" | "warm" | "cool" | "other" {
-  if (NEUTRALS.has(color)) return "neutral";
-  if (WARM.has(color)) return "warm";
-  if (COOL.has(color)) return "cool";
+/** Reduce a color name to its base hue, so shades are judged as the
+ *  color they really are: light pink and sparkly pink are pink,
+ *  navy blue and sky blue are blue, cranberry red is red. */
+function baseColor(color: string): string {
+  const c = color.toLowerCase().replace(/^(sparkly|pearly)\s+/, "").trim();
+  if (!c) return "";
+  if (NEUTRALS.has(c) || c.endsWith(" gray") || c.endsWith(" grey")) return "neutral";
+  if (c.includes("magenta") || c === "hot pink") return "magenta";
+  if (c.includes("pink")) return "pink";
+  if (c.includes("coral")) return "coral";
+  if (c.includes("orange") || c.includes("peach") || c === "rust") return "orange";
+  if (c.includes("burgundy") || c.includes("maroon") || c.includes("cranberry")) return "burgundy";
+  if (c.includes("red")) return "red";
+  if (c.includes("mustard") || c.includes("yellow") || c === "gold") return "yellow";
+  if (c.includes("teal") || c.includes("turquoise") || c.includes("aqua")) return "teal";
+  if (c.includes("green") || c.includes("olive") || c.includes("mint") || c.includes("sage")) return "green";
+  if (c.includes("blue") || c.includes("navy") || c.includes("denim")) return "blue";
+  if (c.includes("purple") || c.includes("lavender") || c.includes("lilac")) return "purple";
   return "other";
 }
 
-/** A color that reliably goes with the given color. */
-function partnerFor(color: string): string {
-  const f = family(color);
-  if (f === "warm") return "cream";
-  if (f === "cool") return "white";
-  return "navy blue";
+/** Vivid pairs that genuinely fight. Warm against cool is NOT a
+ *  clash by itself — pink with blue jeans is a classic match, and
+ *  the old warm/cool rule called Selena's starter outfit a fight. */
+const CLASHES = new Set([
+  "coral|magenta", "magenta|orange", "magenta|red", "orange|red",
+  "magenta|yellow", "orange|purple", "purple|red", "coral|purple",
+  "coral|red", "magenta|pink", "orange|pink",
+]);
+const pairKey = (a: string, b: string) => [a, b].sort().join("|");
+
+type PairResult = "good" | "clash" | "festive" | "unknown";
+
+function judgePair(a: MirrorPiece, b: MirrorPiece, season: string): PairResult {
+  const ba = baseColor(a.color);
+  const bb = baseColor(b.color);
+  if (!ba || !bb || ba === "other" || bb === "other") return "unknown";
+  if (ba === "neutral" || bb === "neutral") return "good";
+  if (ba === bb) return "good";
+  // True red with true green: festive in winter, competing otherwise.
+  // Muted cousins (burgundy with sage) are not this pair and match fine.
+  const redGreen =
+    (a.color.toLowerCase().includes("red") && /emerald|forest/.test(b.color.toLowerCase())) ||
+    (b.color.toLowerCase().includes("red") && /emerald|forest/.test(a.color.toLowerCase()));
+  if (redGreen) return season === "winter" ? "festive" : "clash";
+  if (CLASHES.has(pairKey(ba, bb))) return "clash";
+  return "good";
 }
 
-const describe = (p: MirrorPiece) => `${p.color ? `${p.color} ` : ""}${p.name.toLowerCase()}`;
+/** A calm color that reliably goes with the piece staying on. */
+function partnerFor(piece: MirrorPiece): string {
+  const base = baseColor(piece.color);
+  if (base === "blue" || base === "teal" || base === "green") return "cream";
+  if (base === "pink" || base === "coral" || base === "orange" || base === "red" || base === "magenta") return "navy blue";
+  return "white";
+}
+
+/** Smaller pieces are the ones to swap first: shoes and accessories
+ *  before a bottom, a bottom before the top or dress. */
+function swapRank(piece: MirrorPiece): number {
+  if (piece.category === "accessory") return 0;
+  if (piece.category === "shoes") return 1;
+  if (piece.category === "bottom") return 2;
+  return 3;
+}
+
+const describe = (p: MirrorPiece) => {
+  const name = p.name.toLowerCase();
+  if (!p.color || name.startsWith(p.color.toLowerCase())) return name;
+  return `${p.color} ${name}`;
+};
 
 export function askMirror(pieces: MirrorPiece[], season: string, where: "home" | "store" = "store"): MirrorVerdict {
-  const dress = pieces.find((p) => p.category === "dress");
-  const top = pieces.find((p) => p.category === "top" || p.category === "outerwear");
-  const bottom = pieces.find((p) => p.category === "bottom");
-  const shoes = pieces.find((p) => p.category === "shoes");
-
   if (pieces.length === 0) {
     return {
       headline: "The mirror is waiting.",
@@ -64,18 +108,17 @@ export function askMirror(pieces: MirrorPiece[], season: string, where: "home" |
       suggestion: null,
     };
   }
-
-  const main: MirrorPiece | undefined = dress ?? top;
-  const second: MirrorPiece | undefined = dress ? shoes : (bottom ?? shoes);
+  const outfitText = pieces.map((piece) => `the ${describe(piece)}`).join(", ");
+  const main = pieces.find((piece) => ["dress", "top", "outerwear"].includes(piece.category));
 
   if (!main) {
     return {
       headline: "A good start!",
-      detail: `Those ${describe(pieces[0]!)} are lovely. Add a top or a dress and I'll judge the whole outfit.`,
+      detail: `I see ${outfitText}. Add a top or a dress and I'll judge the whole outfit.`,
       suggestion: null,
     };
   }
-  if (!second) {
+  if (pieces.length === 1) {
     return {
       headline: "That works beautifully on its own.",
       detail: `The ${describe(main)} suits you. Everything fits, no tugging, no fuss. Add one more piece if you'd like my full opinion.`,
@@ -83,68 +126,62 @@ export function askMirror(pieces: MirrorPiece[], season: string, where: "home" |
     };
   }
 
-  const a = main.color;
-  const b = second.color;
-  const fa = family(a);
-  const fb = family(b);
-  const accessories = pieces.filter((piece) => piece.category === "accessory");
-  const accessoryText = accessories.length > 0
-    ? `, with the ${accessories.map(describe).join(" and the ")}`
-    : "";
-  const outfitText = `the ${describe(main)} with the ${describe(second)}${accessoryText}`;
-
-  // Red and green: a clash most of the year — but festive at Christmas time.
-  const redGreen =
-    (WARM.has(a) && (a === "red" || a === "cranberry red") && b === "emerald green") ||
-    (WARM.has(b) && (b === "red" || b === "cranberry red") && a === "emerald green");
-  if (redGreen) {
-    if (season === "winter") {
-      return {
-        headline: "Oh, that's festive!",
-        detail: `Honestly? ${outfitText[0]!.toUpperCase() + outfitText.slice(1)} is pure Christmas. Red and green together, in winter, in Marina Coast? Perfect.`,
-        suggestion: null,
-      };
+  // Judge EVERY pair actually worn or tried on — shoes and bows
+  // included. The old mirror only compared top against bottom, so a
+  // clashing pair of shoes was never even looked at.
+  let clash: [MirrorPiece, MirrorPiece] | null = null;
+  let festive = false;
+  let unknown: MirrorPiece | null = null;
+  for (let i = 0; i < pieces.length; i++) {
+    for (let j = i + 1; j < pieces.length; j++) {
+      const result = judgePair(pieces[i]!, pieces[j]!, season);
+      if (result === "clash" && !clash) clash = [pieces[i]!, pieces[j]!];
+      if (result === "festive") festive = true;
+      if (result === "unknown" && !unknown) {
+        unknown = baseColor(pieces[i]!.color) === "other" || !pieces[i]!.color ? pieces[i]! : pieces[j]!;
+      }
     }
+  }
+
+  if (clash) {
+    const [first, second] = clash;
+    const swap = swapRank(first) <= swapRank(second) ? first : second;
+    const keep = swap === first ? second : first;
+    const partner = partnerFor(keep);
+    const redGreen = /red/.test(first.color.toLowerCase()) && /emerald|forest/.test(second.color.toLowerCase()) ||
+      /red/.test(second.color.toLowerCase()) && /emerald|forest/.test(first.color.toLowerCase());
+    const why = redGreen
+      ? "that red and green read a little Christmassy, and it isn't winter"
+      : `the ${first.color} and the ${second.color} are both shouting at once`;
     return {
-      headline: "Hmm, that red and green are competing.",
+      headline: "Honestly? They're fighting a little.",
       detail: where === "home"
-        ? `${outfitText[0]!.toUpperCase() + outfitText.slice(1)} reads a little Christmassy, and it isn't winter. For a softer color match, a ${partnerFor(b)} piece instead of the ${describe(main)} would calm it right down — that's my color suggestion, from your own closet whenever you like.`
-        : `${outfitText[0]!.toUpperCase() + outfitText.slice(1)} reads a little Christmassy, and it isn't winter. A ${partnerFor(b)} piece instead of the ${describe(main)} would calm it right down. Want me to have the shop assistant bring it over?`,
-      suggestion: where === "home" ? null : { pieceId: main.id, color: partnerFor(b), pieceName: main.name },
+        ? `Looking at ${outfitText}: ${why}. For a softer color match, ${partner} ${swap.type} instead of the ${describe(swap)} would calm it right down — that's my color suggestion, from your own closet whenever you like.`
+        : `Looking at ${outfitText}: ${why}. ${partner[0]!.toUpperCase() + partner.slice(1)} ${swap.type} instead of the ${describe(swap)} would calm it right down. Want me to have the shop assistant bring it over?`,
+      suggestion: where === "home" ? null : { pieceId: swap.id, color: partner, pieceName: swap.name },
     };
   }
 
-  if (fa === "neutral" || fb === "neutral") {
+  if (unknown) {
     return {
-      headline: "That matches — honestly, it does.",
-      detail: `${outfitText[0]!.toUpperCase() + outfitText.slice(1)}: one of those colors goes with everything, so the pair looks easy and put-together. I'd wear that out.`,
+      headline: "I can see exactly what you have on.",
+      detail: `That's ${outfitText}. I don't recognize the color name on the ${describe(unknown)}, so I won't pretend to judge that pairing.`,
       suggestion: null,
     };
   }
 
-  if (fa === fb && fa !== "other") {
+  if (festive) {
     return {
-      headline: "Lovely — those colors are family.",
-      detail: `${outfitText[0]!.toUpperCase() + outfitText.slice(1)} sit in the same color family, so they blend instead of fighting. Soft, calm, and flattering.`,
+      headline: "Oh, that's festive!",
+      detail: `Honestly? ${outfitText[0]!.toUpperCase() + outfitText.slice(1)} — red and green together, in winter, in Marina Coast? Pure Christmas. Perfect.`,
       suggestion: null,
     };
   }
 
-  if (a === b) {
-    return {
-      headline: "A matching set — bold and tidy.",
-      detail: `${outfitText[0]!.toUpperCase() + outfitText.slice(1)} in the exact same color looks like a planned set. Very neat.`,
-      suggestion: null,
-    };
-  }
-
-  // Warm against cool with no neutral to mediate: the classic gentle clash.
   return {
-    headline: "Honestly? They're fighting a little.",
-    detail: where === "home"
-      ? `The ${a} and the ${b} in ${outfitText} are pulling in different directions. For a softer color match, a ${partnerFor(b)} ${main.type} would sit much softer with the ${describe(second)} — that's my color suggestion, from your own closet whenever you like.`
-      : `The ${a} and the ${b} in ${outfitText} are pulling in different directions. A ${partnerFor(b)} ${main.type} would sit much softer with the ${describe(second)}. Want me to have the shop assistant bring it over?`,
-    suggestion: where === "home" ? null : { pieceId: main.id, color: partnerFor(b), pieceName: main.name },
+    headline: "That matches — honestly, it does.",
+    detail: `${outfitText[0]!.toUpperCase() + outfitText.slice(1)}: those colors sit together nicely. Easy, put-together, and I'd wear that out.`,
+    suggestion: null,
   };
 }
 
@@ -154,13 +191,16 @@ export function askMirror(pieces: MirrorPiece[], season: string, where: "home" |
 const KNOWN_COLORS = [
   "charcoal gray", "cranberry red", "mustard yellow", "emerald green",
   "sage green", "royal blue", "navy blue", "sky blue", "sky-blue",
-  "light gray", "light pink", "sunset-orange",
+  "light gray", "light pink", "sunset-orange", "sea-glass blue",
+  "dusty blue", "denim blue", "forest green", "mint green", "hot pink",
+  "baby pink", "sparkly pink", "sparkly red", "sparkly blue",
+  "sparkly purple", "sparkly white", "sparkly black", "sparkly gold",
   "white", "cream", "black", "gray", "grey", "silver", "tan", "brown",
-  "nude", "red", "burgundy", "coral", "yellow", "orange", "gold",
-  "pink", "magenta", "navy", "blue", "teal", "green", "purple",
-  "lavender", "sparkly pink", "sparkly red", "sparkly blue",
-  "sparkly purple", "sparkly white", "sparkly black", "pearly",
-];
+  "nude", "beige", "red", "burgundy", "maroon", "coral", "yellow",
+  "orange", "peach", "rust", "gold", "pink", "magenta", "navy", "blue",
+  "teal", "turquoise", "aqua", "green", "olive", "mint", "purple",
+  "lavender", "lilac", "pearly", "charcoal", "mustard",
+].sort((a, b) => b.length - a.length);
 
 export interface WornOutfit {
   wornTop: string | null;
@@ -189,10 +229,21 @@ export function wornPieces(outfit: WornOutfit): MirrorPiece[] {
     add(outfit.wornTop, "top", "top");
     add(outfit.wornBottom, "bottom", "bottom");
   }
-  add(outfit.wornShoes, "shoes", "shoes");
+  // Bare feet have no color to judge — never name them as a piece.
+  if (outfit.wornShoes && outfit.wornShoes.toLowerCase() !== "bare feet") {
+    add(outfit.wornShoes, "shoes", "shoes");
+  }
   // Bows and brooches are part of the outfit too — the mirror names
   // them, so what it says matches the full outfit VoiceOver reads.
-  for (const accessory of outfit.wornAccessories.split(", ").filter(Boolean)) {
+  // Accessories are stored joined with ", ", but one accessory's own
+  // description can contain a comma too. Only split where a new
+  // accessory plainly starts (a known color), so the mirror never
+  // names a chopped-off fragment as if it were a piece.
+  const accessoryStarts = KNOWN_COLORS.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const accessories = outfit.wornAccessories
+    ? outfit.wornAccessories.split(new RegExp(`, (?=(?:${accessoryStarts}) )`, "i")).filter(Boolean)
+    : [];
+  for (const accessory of accessories) {
     add(accessory, "accessory", "accessory");
   }
   return pieces;

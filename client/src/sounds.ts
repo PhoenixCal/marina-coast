@@ -2185,7 +2185,10 @@ export function playMirrorChime(): Promise<void> {
  *  speaks in her voice first, in full, at Mirror loudness, through
  *  the same persistent unlocked audio element as every recording —
  *  then the exact verdict is announced assertively, so what she
- *  hears is her mirror talking, then precisely what it judged. */
+ *  hears is her mirror talking, then precisely what it judged.
+ *  ACCURACY (2026-12-29): the sample sentence names a pink skirt
+ *  whatever is worn, so this plays ONLY as the Settings sample —
+ *  never before a verdict, or the mirror sounds inaccurate. */
 export function playMirrorVoice(): Promise<void> {
   return playRecording(princessVoiceUrl, undefined, Math.max(0.05, mirrorVolumeLevel));
 }

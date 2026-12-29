@@ -140,8 +140,9 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-apartments-gifts-notifications";
+const UPDATE_VERSION = "2026-12-29-mirror-accuracy";
 const UPDATE_NOTES = [
+  "Talking mirror fixed for accuracy: it now judges exactly what you are wearing — shoes and bows included — and pink with blue jeans matches like it should. The fixed sample voice only plays in Settings now, never before a verdict.",
   "Bakery: checkout is right under your tray now, and the prep and back-room stuff only shows when you clock in to work — grabbing a tray as a customer stays simple.",
   "Apartments tab at the top, under Harbor Complex: see who lives in which apartment or house, knock or ring the doorbell, and they can open the door or say not now. Invite players over from the top of the directory.",
   "Together anywhere: walk to the amenities together, walk the beach together, eat together, or go places together. When another player is in the same area as you, a chime tells you they are nearby.",
@@ -2204,7 +2205,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               primeMirrorVoice();
               await playMirrorVoice();
               await delay(ANNOUNCE_GAP_MS);
-              const spoken = `Hello, I am your talking mirror. This is my voice at ${mirrorVol} percent. Ask me at home and I will tell you honestly about exactly what you are wearing.`;
+              const spoken = `That was Princess Voice 5, the mirror voice you picked, at ${mirrorVol} percent — just a sample here in Settings. Ask the mirror at home and it judges exactly what you are wearing, nothing else.`;
               say(spoken, { assertive: true });
             }}
             className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
@@ -3072,12 +3073,14 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
     // the clothing store.
     const v = askMirror(wornPieces(outfit), player.season, "home");
     const detail = v.detail;
-    // Her picked Princess Voice 5 speaks FIRST, in full, then the
-    // verdict announcement (assertive, so it is actually spoken),
-    // and only then the verdict card on the page.
-    // Inserting the card before the announcement was swallowing the
-    // polite live-region update on iOS — chime heard, verdict lost.
-    await playMirrorVoice();
+    // Princess Voice 5's fixed sample sentence names a pink skirt
+    // whatever is worn, so it must NEVER play before a verdict —
+    // that was the inaccuracy Selena heard. It lives in Settings as
+    // her sample only. Here: chime, then the accurate verdict
+    // announcement (assertive, so it is actually spoken), then the
+    // verdict card. Inserting the card before the announcement was
+    // swallowing the polite live-region update on iOS.
+    await playMirrorChime();
     await delay(ANNOUNCE_GAP_MS);
     const spoken = `The talking mirror looks at exactly what you are wearing: ${wearing.join(", ")}. ${v.headline} ${detail}`;
               say(spoken, { assertive: true });
@@ -3110,7 +3113,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
           <button type="button"
             aria-label="Hear the talking mirror verdict again"
             onClick={async () => {
-              await playMirrorVoice();
+              await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               say(`The talking mirror says: ${verdict.headline} ${verdict.detail}`, { assertive: true });
             }}
@@ -5161,7 +5164,8 @@ function StorePanel(props: {
               // A short chime, then the announcement (assertive, so
               // the verdict is actually spoken), then the card. The
               // mirror only ever names the pieces being tried on here.
-              await playMirrorVoice();
+              // No fixed Princess sample: it names clothes not worn.
+              await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `The talking mirror looks at exactly what you are trying on. ${v.headline} ${v.detail}`;
               say(spoken, { assertive: true });
