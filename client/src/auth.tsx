@@ -132,6 +132,63 @@ export function AuthGate({ children }: { children: ReactNode }) {
         your character and move in. Remember your PIN — it is how you get back into your town.
       </p>
 
+      <section aria-labelledby="walkthrough-heading" className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-5">
+        <h2 id="walkthrough-heading" className="font-display text-2xl font-semibold">
+          Quick walkthrough — read this first
+        </h2>
+        <p className="mt-2 text-lg leading-relaxed">
+          The gist: Marina Coast is a cozy beach-town life-sim you play by ear. You move into your
+          own apartment, get a job, earn money, shop, cook, adopt pets or children, make friends,
+          and work toward a beach house. Everything is buttons and words, everything in town is
+          open 24 hours, and your town saves itself as you play. You stay signed in on this device.
+        </p>
+        <ol className="mt-4 list-decimal space-y-3 pl-6 text-lg leading-relaxed">
+          <li>
+            <strong>Volume first — this matters most.</strong> Marina Coast has music, beach waves,
+            a talking mirror, and sound effects, and every one of them has its own volume. If
+            anything is too loud or too quiet, you can change it. Nothing is stuck.
+          </li>
+          <li>
+            <strong>Settings is at the top of the game.</strong> After you log in, tap the Settings
+            tab. There you can turn background music on or off and set Music loudness, Sound
+            volume, Clock loudness (the tick-tack clock is off unless you turn it on), Waves
+            loudness, and Mirror loudness — each one separate, each saved on this device.
+          </li>
+          <li>
+            <strong>Use the quieter and louder buttons.</strong> In Settings, every loudness has
+            minus and plus buttons — for example Music quieter and Music louder — and you hear the
+            new level right away. There is also a Test sound button to check your sound works.
+          </li>
+          <li>
+            <strong>Talking never fights the music.</strong> Announcements wait for sounds to
+            finish, and during phone calls and voice chat the music, waves, and clock duck down
+            quiet so you can hear real voices, then come back when you finish.
+          </li>
+          <li>
+            <strong>Getting around:</strong> the Map button opens Auto Walk to every place — shops,
+            the beach, the Adoption Center — and Walk step-by-step, right next to Map, walks you
+            there one step at a time. The talking mirror at home tells you honestly how your
+            outfit looks, naming exactly what you are wearing.
+          </li>
+          <li>
+            <strong>Money and quests:</strong> you start with money and a basic one-bedroom
+            apartment. Quests at home pay you — including a random small quest every day — and
+            jobs pay per shift, so the beach houses are a goal you can really reach.
+          </li>
+          <li>
+            <strong>Family and friends:</strong> adopt infants, toddlers, pre-teens, or teens at
+            the Adoption Center, give kids 12 and older an allowance, let kids play with friends'
+            kids at the park or beach, and use Friends, Phone, and Public Chat at the top to talk
+            with real players.
+          </li>
+        </ol>
+        <p className="mt-4 text-lg leading-relaxed">
+          Remember: if the sound is ever wrong for your ears, Settings at the top fixes it —
+          music, waves, clock, mirror, and effects each have their own volume, and your choices
+          are saved. Now log in or create your account below.
+        </p>
+      </section>
+
       <div className="mt-6 flex gap-3" role="group" aria-label="Log in or create account">
         <button
           type="button"

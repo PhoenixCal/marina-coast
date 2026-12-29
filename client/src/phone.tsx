@@ -20,7 +20,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
-import { playChime, playPhoneRing } from "./sounds";
+import { playChime, playPhoneRing, setCallDucking } from "./sounds";
 
 type Sync = ApiResponse<typeof api, "phoneSync">;
 type Person = Sync["people"][number];
@@ -625,6 +625,16 @@ export function PhoneSystem({
     void pollRef.current();
   };
 
+  // Call ducking (v37): while a call is ringing or connected, or the
+  // voice-chat microphone is on, the music, beach waves, and clock
+  // duck to a whisper so real voices are clear. Ending the call or
+  // turning the mic off brings everything back to its chosen level.
+  const duckBackground = micOn || Boolean(sync?.activeCall) || Boolean(sync?.incomingCall);
+  useEffect(() => {
+    setCallDucking(duckBackground);
+    return () => setCallDucking(false);
+  }, [duckBackground]);
+
   // --- rendering --------------------------------------------------------
   const people = sync?.people ?? [];
   const incomingRequest = sync?.incomingRequests[0];
@@ -637,7 +647,7 @@ export function PhoneSystem({
       <h3 className="font-display text-xl font-semibold">Voice chat — talk with your real voice</h3>
       <p className="mt-1 text-base text-[var(--dim)]">
         Turn your microphone on and pick Everyone or Friends only. When another player also has their
-        microphone on, your phones connect and you hear each other for real.
+        microphone on, your phones connect and you hear each other for real. While you talk — voice chat or a phone call — the music, waves, and clock duck down quiet so voices are clear, then come back when you finish.
       </p>
       <label className="mt-3 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-xl font-semibold">
         <input

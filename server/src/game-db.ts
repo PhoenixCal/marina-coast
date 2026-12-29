@@ -92,7 +92,22 @@ CREATE TABLE IF NOT EXISTS wardrobe_items (
 );
 CREATE TABLE IF NOT EXISTS children (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL, age INTEGER NOT NULL, created_at INTEGER NOT NULL
+  name TEXT NOT NULL, age INTEGER NOT NULL,
+  look_description TEXT NOT NULL DEFAULT '',
+  ethnicity TEXT NOT NULL DEFAULT '',
+  source_id TEXT NOT NULL DEFAULT '',
+  allowance_cents INTEGER NOT NULL DEFAULT 0,
+  allowance_balance_cents INTEGER NOT NULL DEFAULT 0,
+  whereabouts TEXT NOT NULL DEFAULT 'at home',
+  with_whom TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS child_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  child_id INTEGER NOT NULL, item_name TEXT NOT NULL,
+  price_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS pets (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -265,6 +280,15 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   };
   addColumnIfMissing("player", "house_has_porch", "house_has_porch INTEGER NOT NULL DEFAULT 1");
   addColumnIfMissing("owned_houses", "has_porch", "has_porch INTEGER NOT NULL DEFAULT 1");
+  // v37 family expansion: existing children gain the new fields with
+  // safe defaults; nobody's family, money, or progress is touched.
+  addColumnIfMissing("children", "look_description", "look_description TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("children", "ethnicity", "ethnicity TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("children", "source_id", "source_id TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("children", "allowance_cents", "allowance_cents INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("children", "allowance_balance_cents", "allowance_balance_cents INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("children", "whereabouts", "whereabouts TEXT NOT NULL DEFAULT 'at home'");
+  addColumnIfMissing("children", "with_whom", "with_whom TEXT NOT NULL DEFAULT ''");
 
   const runOne = (sql: string, params: unknown[], method: string) => {
     const stmt = sqlite.prepare(sql);

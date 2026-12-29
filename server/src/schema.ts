@@ -123,6 +123,34 @@ export const children = sqliteTable("children", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   age: integer("age").notNull(),
+  // v37 family expansion (additive, defaults keep old saves intact):
+  // how the child looks, their ethnicity/background, which Adoption
+  // Center child they were (so nobody is adopted twice), allowance
+  // for ages 12+ (weekly amount + the child's own saved balance),
+  // and where they are / who they are with, so a parent always knows.
+  lookDescription: text("look_description").notNull().default(""),
+  ethnicity: text("ethnicity").notNull().default(""),
+  sourceId: text("source_id").notNull().default(""),
+  allowanceCents: integer("allowance_cents").notNull().default(0),
+  allowanceBalanceCents: integer("allowance_balance_cents").notNull().default(0),
+  whereabouts: text("whereabouts").notNull().default("at home"),
+  withWhom: text("with_whom").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// A child (12+) asking a parent to buy something: the parent answers
+// yes or no. Pending until answered; approved buys come out of the
+// child's allowance balance first, then the parent's money.
+export const childRequests = sqliteTable("child_requests", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  childId: integer("child_id").notNull(),
+  itemName: text("item_name").notNull(),
+  priceCents: integer("price_cents").notNull(),
+  status: text("status", { enum: ["pending", "approved", "declined"] })
+    .notNull()
+    .default("pending"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -187,7 +215,7 @@ export const cartItems = sqliteTable("cart_items", {
   }).notNull(),
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
-  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] }).notNull(),
+  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] }).notNull(),
   status: text("status", {
     enum: ["cart", "counter", "scanned", "paid", "bagged"],
   })

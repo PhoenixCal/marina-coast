@@ -11,7 +11,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import { phoneActions } from "./phone";
 
-const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] as const;
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
 
@@ -206,7 +206,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -232,6 +232,70 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("baby onesie with tiny snowflakes", "mall-baby", "top", 1800, ["white", "light pink", "sky blue"], "From the mall baby store: a soft baby onesie printed with tiny snowflakes, with easy snap buttons."),
     PI("baby blanket, soft and fleecy", "mall-baby", "other", 2400, ["cream", "light pink", "mint green"], "From the mall baby store: a cloud-soft fleecy baby blanket, warm and light."),
     PI("plush teddy bear that squeaks when hugged", "mall-baby", "toy", 2100, ["brown", "cream", "pink"], "From the mall baby store: a plush teddy bear that squeaks softly when you hug it."),
+    // The full baby store (v37): everything for babies, toddlers, and
+    // kids — feeding, diapering, sleeping, riding, bathing, clothes
+    // by age, shoes, toys, books, and safety.
+    PI("pack of newborn diapers, size newborn", "mall-baby", "other", 1299, ["newborn size", "size 1", "size 2", "size 3", "size 4", "size 5", "size 6"], "From the mall baby store: a big pack of soft disposable diapers — pick the size, newborn through size 6."),
+    PI("pack of cloth diapers with snap covers", "mall-baby", "other", 3499, ["white", "pastel rainbow", "ocean print"], "From the mall baby store: washable cloth diapers with adjustable snap covers, gentle on skin."),
+    PI("baby wipes, a big refill pack", "mall-baby", "other", 899, ["sensitive, unscented", "aloe"], "From the mall baby store: thick, soft baby wipes in a big refill pack."),
+    PI("diaper rash cream", "mall-baby", "other", 749, ["sensitive skin"], "From the mall baby store: soothing diaper rash cream for sore little bottoms."),
+    PI("changing pad with a washable cover", "mall-baby", "other", 2499, ["cream", "sky blue", "light pink", "sage green"], "From the mall baby store: a contoured changing pad with a soft washable cover."),
+    PI("diaper bag with lots of pockets", "mall-baby", "other", 5999, ["gray", "navy blue", "floral", "black"], "From the mall baby store: a roomy diaper bag with insulated bottle pockets and a changing mat inside."),
+    PI("baby bottles, a set of four anti-colic bottles", "mall-baby", "other", 2199, ["clear", "light pink", "sky blue"], "From the mall baby store: four anti-colic baby bottles with slow-flow nipples."),
+    PI("baby formula, one big can", "mall-baby", "food", 3299, ["gentle formula", "sensitive formula", "soy formula"], "From the mall baby store: a big can of baby formula — pick gentle, sensitive, or soy."),
+    PI("breast pump, quiet electric", "mall-baby", "other", 12999, ["white and gray"], "From the mall baby store: a quiet electric breast pump with a carrying case and storage bottles."),
+    PI("nursing pillow, crescent shaped", "mall-baby", "other", 3999, ["cream", "floral", "sky blue"], "From the mall baby store: a firm crescent nursing pillow that supports baby and arms."),
+    PI("bibs, a pack of eight soft bibs", "mall-baby", "other", 1499, ["rainbow colors", "pastels", "animals print"], "From the mall baby store: eight soft absorbent bibs with snap closures."),
+    PI("sippy cups, a set of three spill-proof cups", "mall-baby", "other", 1299, ["bright colors", "pastels"], "From the mall baby store: three spill-proof sippy cups for toddlers learning to drink."),
+    PI("baby food jars, a variety case", "mall-baby", "food", 1899, ["fruits", "vegetables", "mixed variety"], "From the mall baby store: a case of baby food jars — fruits, vegetables, or a mixed variety."),
+    PI("baby cereal, iron-fortified oat cereal", "mall-baby", "food", 499, ["oat", "rice", "multigrain"], "From the mall baby store: iron-fortified baby cereal, baby's first spoon food."),
+    PI("high chair that folds flat", "mall-baby", "furniture", 8999, ["gray", "cream", "wood"], "From the mall baby store: a sturdy high chair with a removable tray that folds flat for storage."),
+    PI("booster seat for the table", "mall-baby", "furniture", 3499, ["gray", "pink", "blue"], "From the mall baby store: a booster seat that straps onto a dining chair so toddlers sit at the table."),
+    PI("convertible crib that becomes a toddler bed", "mall-baby", "furniture", 24999, ["white", "natural wood", "gray"], "From the mall baby store: a convertible crib that grows with your child into a toddler bed."),
+    PI("crib mattress, firm and breathable", "mall-baby", "furniture", 7999, ["white"], "From the mall baby store: a firm, breathable crib mattress, waterproof on the toddler side."),
+    PI("crib sheets, a set of three fitted sheets", "mall-baby", "other", 2999, ["stars print", "pastels", "white", "ocean print"], "From the mall baby store: three soft fitted crib sheets."),
+    PI("bassinet that rocks gently", "mall-baby", "furniture", 11999, ["cream", "gray"], "From the mall baby store: a bedside bassinet that rocks gently and has a storage basket underneath."),
+    PI("swaddle blankets, a pack of three muslin swaddles", "mall-baby", "other", 2499, ["pastels", "animals print", "stars print"], "From the mall baby store: three breathable muslin swaddle blankets for snug wrapping."),
+    PI("sleep sack wearable blanket", "mall-baby", "other", 2799, ["0 to 6 months", "6 to 12 months", "12 to 18 months", "18 to 24 months"], "From the mall baby store: a wearable sleep-sack blanket — pick the age size, so baby stays covered and safe."),
+    PI("white noise machine with a night light", "mall-baby", "other", 3499, ["white"], "From the mall baby store: a white noise machine with ocean sounds and a soft night light for sleep."),
+    PI("baby monitor with a camera and sound", "mall-baby", "other", 9999, ["white"], "From the mall baby store: a baby monitor with a camera, clear sound, and a talk-back button."),
+    PI("stroller that folds with one hand", "mall-baby", "other", 17999, ["gray", "black", "navy blue", "sage green"], "From the mall baby store: a smooth-rolling stroller that folds with one hand and has a big storage basket."),
+    PI("double stroller for two kids", "mall-baby", "other", 29999, ["gray", "black"], "From the mall baby store: a double stroller, side by side, for twins or siblings close in age."),
+    PI("infant car seat with a stay-in-car base", "mall-baby", "other", 14999, ["gray", "black", "navy blue"], "From the mall baby store: a rear-facing infant car seat that clicks into its base."),
+    PI("convertible car seat, baby to big kid", "mall-baby", "other", 19999, ["gray", "black", "purple"], "From the mall baby store: a convertible car seat that rear-faces, forward-faces, and becomes a booster as your child grows."),
+    PI("baby carrier wrap, soft and stretchy", "mall-baby", "other", 4499, ["gray", "floral", "navy blue", "terracotta"], "From the mall baby store: a soft stretchy wrap carrier for wearing baby close, hands free."),
+    PI("structured baby carrier with hip seat", "mall-baby", "other", 8999, ["gray", "black", "denim blue"], "From the mall baby store: a structured carrier with a hip seat and padded straps, for babies and toddlers."),
+    PI("playpen play yard with a bassinet insert", "mall-baby", "furniture", 10999, ["gray", "cream", "navy blue"], "From the mall baby store: a folding play yard with a bassinet insert and a toy bar."),
+    PI("baby bouncer seat that vibrates gently", "mall-baby", "furniture", 5999, ["gray", "pastel rainbow"], "From the mall baby store: a bouncer seat with gentle vibration and hanging soft toys."),
+    PI("baby swing with music", "mall-baby", "furniture", 12999, ["cream", "gray"], "From the mall baby store: a baby swing that sways side to side and plays soft lullabies."),
+    PI("activity gym play mat with hanging toys", "mall-baby", "toy", 4999, ["ocean print", "rainbow", "woodland animals"], "From the mall baby store: a padded play mat with an arch of hanging toys for tummy time."),
+    PI("baby bathtub with a newborn sling", "mall-baby", "other", 2999, ["white", "sky blue", "light pink"], "From the mall baby store: a baby bathtub with a newborn sling and a drain plug."),
+    PI("hooded baby towels, a set of two", "mall-baby", "other", 1999, ["white with bear ears", "sky blue with duck", "light pink with bunny ears"], "From the mall baby store: two hooded towels, soft and thick, with cute animal hoods."),
+    PI("baby shampoo and wash, tear-free", "mall-baby", "other", 899, ["gentle lavender", "unscented"], "From the mall baby store: tear-free baby shampoo and body wash."),
+    PI("baby lotion, gentle moisturizing", "mall-baby", "other", 799, ["gentle", "oatmeal"], "From the mall baby store: gentle baby lotion for soft skin after bath."),
+    PI("baby thermometer, forehead and ear", "mall-baby", "other", 2499, ["white"], "From the mall baby store: a quick forehead-and-ear thermometer that beeps when the reading is done."),
+    PI("pacifiers, a pack of four", "mall-baby", "other", 999, ["0 to 6 months", "6 to 18 months"], "From the mall baby store: four orthodontic pacifiers — pick the age size."),
+    PI("teething rings, a set of three textured teethers", "mall-baby", "toy", 1199, ["bright colors", "pastels"], "From the mall baby store: three textured teething rings to soothe sore gums."),
+    PI("baby clothes set, five onesies and pants", "mall-baby", "top", 3499, ["newborn", "0 to 3 months", "3 to 6 months", "6 to 9 months", "9 to 12 months", "12 to 18 months", "18 to 24 months"], "From the mall baby store: a five-piece baby clothes set — onesies and soft pants, pick the age size."),
+    PI("toddler outfit, shirt and shorts set", "mall-baby", "top", 2499, ["2T", "3T", "4T", "5T"], "From the mall baby store: a toddler shirt-and-shorts outfit — pick 2T, 3T, 4T, or 5T."),
+    PI("toddler pajamas, two-piece snug fit", "mall-baby", "top", 1999, ["2T", "3T", "4T", "5T"], "From the mall baby store: soft two-piece toddler pajamas with stars all over."),
+    PI("kids outfit, shirt and jeans set", "mall-baby", "top", 3499, ["size 6", "size 7", "size 8", "size 10", "size 12"], "From the mall baby store: a big-kid shirt and jeans set — pick the size."),
+    PI("baby shoes, soft-sole first walkers", "mall-baby", "shoes", 2499, ["white", "light pink", "sky blue", "tan"], "From the mall baby store: soft-sole first-walker baby shoes that bend with tiny feet."),
+    PI("toddler sneakers with hook-and-loop straps", "mall-baby", "shoes", 3499, ["pink", "blue", "gray", "rainbow"], "From the mall baby store: sturdy toddler sneakers with easy hook-and-loop straps — no laces to tie."),
+    PI("kids rain boots with handles", "mall-baby", "shoes", 2999, ["yellow", "pink", "blue with sharks", "purple"], "From the mall baby store: kids rain boots with pull handles for puddle jumping."),
+    PI("stacking rings toy", "mall-baby", "toy", 1499, ["rainbow colors"], "From the mall baby store: classic stacking rings, big to small, on a wobbly base."),
+    PI("soft blocks, a set of twelve squishy blocks", "mall-baby", "toy", 2499, ["pastels", "bright colors"], "From the mall baby store: twelve squishy soft blocks with numbers and animals, safe to chew and throw."),
+    PI("musical plush toy that plays lullabies", "mall-baby", "toy", 2999, ["cream bunny", "gray elephant", "pink bear"], "From the mall baby store: a musical plush that plays gentle lullabies when hugged."),
+    PI("push walker toy with activities", "mall-baby", "toy", 3999, ["bright colors"], "From the mall baby store: a push walker with buttons, sounds, and a shape sorter for first steps."),
+    PI("board books for babies, a set of six", "mall-baby", "book", 2499, ["animals set", "first words set"], "From the mall baby store: six sturdy board books — animals or first words — made for little hands."),
+    PI("picture books for kids, a set of four", "mall-baby", "book", 2999, ["bedtime stories", "ocean adventures", "kindness stories"], "From the mall baby store: four picture books to read together at bedtime."),
+    PI("baby safety gate for stairs and doorways", "mall-baby", "other", 4999, ["white", "gray"], "From the mall baby store: a pressure-mounted safety gate for stairs and doorways."),
+    PI("outlet covers and cabinet locks, a safety kit", "mall-baby", "other", 1499, ["white"], "From the mall baby store: a home safety kit — outlet covers, cabinet locks, and corner guards."),
+    PI("potty training seat with steps", "mall-baby", "other", 3499, ["white and gray", "light pink", "sky blue"], "From the mall baby store: a potty seat with steps and handles so toddlers can climb up themselves."),
+    PI("training pants, a pack of six", "mall-baby", "other", 1599, ["2T to 3T", "3T to 4T", "4T to 5T"], "From the mall baby store: absorbent training pants for potty-learning toddlers."),
+    PI("kids backpack, small size for daycare and school", "mall-baby", "other", 2999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the mall baby store: a small kids backpack with a chest strap, sized for daycare and school."),
+    PI("kids lunch box with an ice pack", "mall-baby", "other", 1999, ["dinosaurs", "unicorns", "ocean", "rainbow"], "From the mall baby store: an insulated kids lunch box with a reusable ice pack."),
+    PI("baby memory book, first year", "mall-baby", "book", 2799, ["cream", "sky blue", "light pink", "sage green"], "From the mall baby store: a first-year baby memory book with pages for milestones, photos, and handprints."),
     PI("sequin evening gown that sparkles from top to bottom", "mall-fancy", "dress", 24900, ["silver", "gold", "cranberry red"], "From the mall's fancy clothing store — the expensive one: a floor-length evening gown completely covered in sequins, with a satin lining. Genuinely fancy, priced like it."),
     PI("cashmere coat, soft as a cloud", "mall-fancy", "outerwear", 28900, ["cream", "camel", "charcoal gray"], "From the mall's fancy clothing store: a long cashmere coat, impossibly soft, with horn buttons and a silk lining."),
     PI("silk scarf with hand-rolled edges", "mall-fancy", "other", 8900, ["burgundy", "navy blue", "emerald green"], "From the mall's fancy clothing store: a pure silk scarf with hand-rolled edges and a painterly swirl pattern."),
@@ -574,6 +638,11 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
   castingdock: [],
   houses: [],
   atm: [],
+  adoption: [
+    PI("welcome-home basket for a newly adopted child", "adoption-supplies", "other", 3999, ["cream", "sky blue", "light pink", "sage green"], "From the Adoption Center — adoption center: a welcome-home basket with a soft blanket, a plush toy, a picture book, and a framed family certificate."),
+    PI("family photo album, our story together", "adoption-supplies", "book", 2499, ["cream", "navy blue", "burgundy"], "From the Adoption Center — adoption center: a family photo album for your story together, first page ready for adoption day."),
+    PI("growth chart for the wall, ocean animals", "adoption-supplies", "other", 1999, ["ocean animals", "stars", "rainbow"], "From the Adoption Center — adoption center: a wall growth chart to mark how tall your child grows, year by year."),
+  ],
 };
 
 /** Fresh and Go aisle for one grocery item (Selena, Dec 2026):
@@ -719,6 +788,17 @@ export const FURNITURE_PLACEMENTS = [
   "bedroom, in the corner",
   "materials closet, along the wall",
   "kitchen, in the corner",
+  "kitchen, by the table",
+  "bathroom, by the sinks",
+  "bathroom, in the corner",
+  "aquarium room, beside the tank",
+  "balcony, by the railing",
+  "nursery, by the crib",
+  "nursery, in the corner",
+  "kids' room, beside the bed",
+  "kids' room, by the window",
+  "dining area, by the table",
+  "entryway, beside the front door",
 ] as const;
 
 /** Plain name for the player's own home, for delivery narration. */
@@ -789,7 +869,21 @@ const playerShape = z.object({
   }),
 });
 
-const childShape = z.object({ id: z.number(), name: z.string(), age: z.number() });
+const childShape = z.object({
+  id: z.number(), name: z.string(), age: z.number(),
+  lookDescription: z.string(), ethnicity: z.string(), sourceId: z.string(),
+  allowanceCents: z.number(), allowanceBalanceCents: z.number(),
+  whereabouts: z.string(), withWhom: z.string(),
+});
+const childRequestShape = z.object({
+  id: z.number(), childId: z.number(), childName: z.string(),
+  itemName: z.string(), priceCents: z.number(),
+  status: z.enum(["pending", "approved", "declined"]),
+});
+const smallQuestShape = z.object({
+  id: z.string(), title: z.string(), description: z.string(),
+  rewardCents: z.number(), ready: z.boolean(), claimed: z.boolean(),
+}).nullable();
 const petShape = z.object({
   id: z.number(),
   kind: z.enum(["cat", "dog", "bird", "fish", "turtle", "bunny"]),
@@ -830,6 +924,8 @@ const stateResponse = z.object({
   wardrobe: z.array(wardrobeShape),
   cart: z.array(cartShape),
   children: z.array(childShape),
+  childRequests: z.array(childRequestShape),
+  smallQuest: smallQuestShape,
   pets: z.array(petShape),
   completedQuestIds: z.array(z.string()),
   ownedHouses: z.array(z.object({
@@ -880,6 +976,107 @@ export const QUESTS = [
   { id: "visit-park", title: "Visit the park", rewardCents: 2500, description: "Go outside, tap Map, tap Auto Walk to the park, and go in. Fresh air pays $25 here." },
 ] as const;
 export type QuestId = (typeof QUESTS)[number]["id"];
+
+// --- Random small money quests (v37) ----------------------------------------
+// One small quest a day, picked at random (seeded by the day, so it is
+// the same quest all day and a new one tomorrow), paying a little
+// money — $5 to $20. Readiness is checked from real game state, the
+// same as the starter quests. Cooking your FIRST meal at home is
+// special: until a player has cooked once, that is their small quest
+// every day, so nobody misses it in the rotation; it pays once, ever.
+export const SMALL_QUESTS = [
+  { id: "first-cooked-meal", title: "Cook your first meal at home", rewardCents: 1500, description: "Buy groceries at Fresh and Go — grocery store, bring them home, and cook your very first meal in your kitchen. This small quest pays $15." },
+  { id: "small-park", title: "Fresh air at the park", rewardCents: 1000, description: "Visit the park — Auto Walk there from the Map and go in. This small quest pays $10." },
+  { id: "small-beach", title: "Walk the beach at Harbor Bay", rewardCents: 1000, description: "Walk along the beach at Harbor Bay and collect shells in your basket. This small quest pays $10." },
+  { id: "small-read", title: "Read and learn something", rewardCents: 800, description: "Read a book — at home in Your life, at the library, or at Supreme Reads — bookstore — and learn a fact. This small quest pays $8." },
+  { id: "small-cook", title: "Cook a meal at home", rewardCents: 1200, description: "Cook a meal from your groceries in your kitchen at home. This small quest pays $12." },
+  { id: "small-shell", title: "Keep a shell from the beach", rewardCents: 800, description: "Find a shell walking the beach at Harbor Bay and choose to keep it. This small quest pays $8." },
+  { id: "small-wardrobe", title: "Build your wardrobe", rewardCents: 1000, description: "Own at least five things in your closets — clothes, shoes, bows, useful things, anything. This small quest pays $10." },
+  { id: "small-bank", title: "Banking basics", rewardCents: 1000, description: "Have your free Harbor Bank debit card. Get one at Harbor Bank — bank if you don't. This small quest pays $10." },
+  { id: "small-job", title: "Hold a job in town", rewardCents: 1500, description: "Hold any job — apply from the Jobs list at home or the Job Center job board. This small quest pays $15." },
+  { id: "small-pet", title: "A pet of your own", rewardCents: 1500, description: "Adopt a pet at the pet shop and give them a home. This small quest pays $15." },
+  { id: "small-family", title: "Family in Marina Coast", rewardCents: 2000, description: "Welcome a child into your family — the Adoption Center — adoption center has infants, toddlers, pre-teens, and teens waiting. This small quest pays $20." },
+  { id: "small-aquarium", title: "Life in your aquarium", rewardCents: 1200, description: "Have a sea creature living in your home aquarium — catch one in a net or buy one at the Sea Shop. This small quest pays $12." },
+  { id: "small-clean", title: "Spotless floors", rewardCents: 500, description: "Mop your tile floors until they are spotless — cleaning supplies are at Fresh and Go — grocery store. This small quest pays $5." },
+] as const;
+export type SmallQuestId = (typeof SMALL_QUESTS)[number]["id"];
+
+interface SmallQuestFacts {
+  mealsCooked: number; parkVisits: number; beachSteps: number;
+  knowledgeTotal: number; keptShells: number; wardrobeCount: number;
+  hasDebitCard: boolean; hasJob: boolean; petCount: number;
+  childCount: number; tankCount: number; floorDirtiness: number;
+}
+function smallQuestReady(id: string, f: SmallQuestFacts): boolean {
+  switch (id) {
+    case "first-cooked-meal": return f.mealsCooked >= 1;
+    case "small-cook": return f.mealsCooked >= 1;
+    case "small-park": return f.parkVisits >= 1;
+    case "small-beach": return f.beachSteps >= 1;
+    case "small-read": return f.knowledgeTotal >= 1;
+    case "small-shell": return f.keptShells >= 1;
+    case "small-wardrobe": return f.wardrobeCount >= 5;
+    case "small-bank": return f.hasDebitCard;
+    case "small-job": return f.hasJob;
+    case "small-pet": return f.petCount >= 1;
+    case "small-family": return f.childCount >= 1;
+    case "small-aquarium": return f.tankCount >= 1;
+    case "small-clean": return f.floorDirtiness <= 10;
+    default: return false;
+  }
+}
+/** Today's small quest: the first-cooked-meal quest until it is done,
+ *  then a random pick from the rest, changing every day. */
+function smallQuestForDay(dayIndex: number, firstMealClaimed: boolean) {
+  if (!firstMealClaimed) return SMALL_QUESTS[0];
+  const pool = SMALL_QUESTS.slice(1);
+  const pick = Math.abs(Math.imul(dayIndex + 1, 2654435761)) % pool.length;
+  return pool[pick]!;
+}
+const smallQuestClaimId = (dayIndex: number, id: string) =>
+  id === "first-cooked-meal" ? "small-quest:first-cooked-meal" : `small-quest:${dayIndex}:${id}`;
+
+// --- Adoption Center children (v37) -----------------------------------------
+// Infants, toddlers, pre-teens, and teens waiting for a family, each
+// with their age, how they look, and their ethnicity/background told
+// plainly and kindly. Adopting is free — papers, hugs, and home.
+export const ADOPTION_CHILDREN = [
+  { id: "baby-luna", name: "Luna", age: 0, group: "infant", ethnicity: "Mexican", look: "warm brown skin, a tuft of black hair, and big dark brown eyes", personality: "a calm baby who loves being rocked and falls asleep to soft singing" },
+  { id: "baby-noah", name: "Noah", age: 1, group: "infant", ethnicity: "African American", look: "deep brown skin, tight black curls, and a gummy grin with two new teeth", personality: "a giggly baby who claps at peekaboo and loves bath time splashing" },
+  { id: "baby-mei", name: "Mei", age: 0, group: "infant", ethnicity: "Chinese American", look: "light golden skin, straight black hair, and dark almond-shaped eyes", personality: "a quiet, watchful baby who studies faces and loves soft blankets" },
+  { id: "baby-eli", name: "Eli", age: 1, group: "infant", ethnicity: "Caucasian", look: "fair skin with rosy cheeks, wispy blond hair, and blue eyes", personality: "a busy baby, crawling everywhere and pulling up on every chair" },
+  { id: "toddler-sofia", name: "Sofia", age: 3, group: "toddler", ethnicity: "Mexican", look: "warm tan skin, long dark brown hair in two braids, and brown eyes", personality: "a cheerful toddler who loves dancing, bubbles, and naming every animal she sees" },
+  { id: "toddler-jamal", name: "Jamal", age: 2, group: "toddler", ethnicity: "African American", look: "rich brown skin, short black curls, and a dimpled smile", personality: "a sweet toddler who carries a stuffed elephant everywhere and loves story time" },
+  { id: "toddler-hana", name: "Hana", age: 4, group: "toddler", ethnicity: "Korean American", look: "light skin, straight black hair with bangs, and dark brown eyes", personality: "a gentle toddler who loves drawing, stickers, and helping water plants" },
+  { id: "toddler-owen", name: "Owen", age: 3, group: "toddler", ethnicity: "Caucasian", look: "fair freckled skin, curly red hair, and green eyes", personality: "an energetic toddler who loves trucks, puddles, and running at the park" },
+  { id: "preteen-valentina", name: "Valentina", age: 11, group: "pre-teen", ethnicity: "Mexican", look: "warm brown skin, long wavy black hair, and dark brown eyes", personality: "a kind pre-teen who loves baking conchas, singing, and looking after younger kids" },
+  { id: "preteen-marcus", name: "Marcus", age: 10, group: "pre-teen", ethnicity: "African American", look: "deep brown skin, short black hair, and brown eyes behind round glasses", personality: "a curious pre-teen who loves science books, chess, and building model boats" },
+  { id: "preteen-priya", name: "Priya", age: 12, group: "pre-teen", ethnicity: "Indian American", look: "golden brown skin, long black hair in a ponytail, and dark brown eyes", personality: "a bright pre-teen who loves math puzzles, swimming, and spicy food" },
+  { id: "preteen-emma", name: "Emma", age: 9, group: "pre-teen", ethnicity: "Caucasian", look: "fair skin, shoulder-length light brown hair, and hazel eyes", personality: "a thoughtful pre-teen who loves horses, drawing, and library days" },
+  { id: "teen-diego", name: "Diego", age: 15, group: "teen", ethnicity: "Mexican", look: "tan skin, thick black hair, and brown eyes", personality: "a friendly teen who loves soccer, guitar, and cooking for people he cares about" },
+  { id: "teen-aaliyah", name: "Aaliyah", age: 16, group: "teen", ethnicity: "African American", look: "rich brown skin, long black braids, and dark brown eyes", personality: "a confident teen who loves singing, fashion, and braiding hair for her friends" },
+  { id: "teen-kenji", name: "Kenji", age: 14, group: "teen", ethnicity: "Japanese American", look: "light skin, straight black hair, and dark brown eyes", personality: "a calm teen who loves drawing comics, the ocean, and quiet mornings" },
+  { id: "teen-grace", name: "Grace", age: 17, group: "teen", ethnicity: "Caucasian", look: "fair skin, long blond hair, and blue eyes", personality: "a kind older teen who loves babysitting, beach walks, and planning her future" },
+  { id: "teen-fatima", name: "Fatima", age: 13, group: "teen", ethnicity: "Middle Eastern American", look: "olive skin, long dark brown hair, and brown eyes", personality: "a warm teen who loves poetry, baking, and teaching younger kids new words" },
+  { id: "toddler-ines", name: "Inés", age: 4, group: "toddler", ethnicity: "Mexican", look: "warm brown skin, curly dark brown hair with a bow, and brown eyes", personality: "a playful toddler who loves pretend cooking and singing along to every song" },
+] as const;
+export type AdoptionChildId = (typeof ADOPTION_CHILDREN)[number]["id"];
+
+/** Things a 12-or-older child might ask a parent to buy. */
+const CHILD_SHOPPING_WISHES = [
+  { itemName: "new sneakers with light-up soles", priceCents: 4500 },
+  { itemName: "a skateboard with ocean waves on it", priceCents: 6000 },
+  { itemName: "a video game everyone at school is playing", priceCents: 5000 },
+  { itemName: "a sparkly hair bow set", priceCents: 1500 },
+  { itemName: "a soccer ball, brand new", priceCents: 2500 },
+  { itemName: "a drawing tablet for making art", priceCents: 8000 },
+  { itemName: "a hoodie with a beach sunset on it", priceCents: 4000 },
+  { itemName: "wireless earbuds for music", priceCents: 3500 },
+  { itemName: "a book series, the whole set", priceCents: 5500 },
+  { itemName: "a bicycle helmet in their favorite color", priceCents: 3000 },
+  { itemName: "a plush turtle, big enough to hug", priceCents: 2800 },
+  { itemName: "art supplies — markers, sketchbook, and colored pencils", priceCents: 3200 },
+] as const;
 
 // --- Jobs -------------------------------------------------------------------
 // Selena's planned jobs. Pay is per 4-hour shift. The truck driver can
@@ -1382,6 +1579,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
     .orderBy(asc(schema.wardrobeItems.id));
   const cart = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
   const kids = await db.select().from(schema.children).orderBy(asc(schema.children.id));
+  const childRequestRows = await db.select().from(schema.childRequests).orderBy(asc(schema.childRequests.id));
   const petRows = await db.select().from(schema.pets).orderBy(asc(schema.pets.id));
   const questRows = await db.select().from(schema.completedQuests);
   const ownedHouseRows = await db.select().from(schema.ownedHouses).orderBy(asc(schema.ownedHouses.houseNumber));
@@ -1458,7 +1656,37 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
       : null,
     learnedFacts: factRows.map((f) => ({ id: f.id, topic: f.topic, text: f.text })),
     discoveredRecipes: recipeRows.map((r) => ({ id: r.id, name: r.name, ingredients: r.ingredients })),
-    children: kids.map((c) => ({ id: c.id, name: c.name, age: c.age })),
+    children: kids.map((c) => ({
+      id: c.id, name: c.name, age: c.age,
+      lookDescription: c.lookDescription, ethnicity: c.ethnicity, sourceId: c.sourceId,
+      allowanceCents: c.allowanceCents, allowanceBalanceCents: c.allowanceBalanceCents,
+      whereabouts: c.whereabouts, withWhom: c.withWhom,
+    })),
+    childRequests: childRequestRows
+      .filter((r) => r.status === "pending")
+      .map((r) => ({
+        id: r.id, childId: r.childId,
+        childName: kids.find((c) => c.id === r.childId)?.name ?? "Your child",
+        itemName: r.itemName, priceCents: r.priceCents, status: r.status,
+      })),
+    smallQuest: (() => {
+      if (!p) return null;
+      const dayIndex = Math.floor(Date.now() / 86400000);
+      const firstMealClaimed = questRows.some((q) => q.questId === "small-quest:first-cooked-meal");
+      const quest = smallQuestForDay(dayIndex, firstMealClaimed);
+      const claimed = questRows.some((q) => q.questId === smallQuestClaimId(dayIndex, quest.id));
+      const ready = !claimed && smallQuestReady(quest.id, {
+        mealsCooked: p.mealsCooked, parkVisits: p.parkVisits, beachSteps: p.beachSteps,
+        knowledgeTotal: p.knowHistory + p.knowCooking + p.knowScience + p.knowMusic + p.knowGardening,
+        keptShells: shellRows.filter((sh) => sh.status === "kept" || sh.status === "crafted").length,
+        wardrobeCount: wardrobe.length,
+        hasDebitCard: p.hasDebitCard === 1, hasJob: p.currentJob !== null,
+        petCount: petRows.length, childCount: kids.length,
+        tankCount: seaRows.filter((r) => r.location === "tank").length,
+        floorDirtiness: p.floorDirtiness,
+      });
+      return { id: quest.id, title: quest.title, description: quest.description, rewardCents: quest.rewardCents, ready, claimed };
+    })(),
     pets: petRows.map((pt) => {
       const health = petHealthFor(pt);
       return { id: pt.id, kind: pt.kind, name: pt.name, illness: health.illness, shotsDue: health.shotsDue, healthText: health.healthText };
@@ -2784,16 +3012,327 @@ export const Actions = {
   }),
 
   adoptChild: defineAction({
-    description: "Welcomes a child into the player's family (family is integrated into the city game: daycare, park playdates, and home life).",
-    request: z.object({ name: z.string().trim().min(1).max(30), age: z.number().int().min(0).max(12) }),
+    description: "Welcomes a child into the player's family (family is integrated into the city game: daycare, park and beach playdates, allowance at 12+, and home life).",
+    request: z.object({
+      name: z.string().trim().min(1).max(30),
+      age: z.number().int().min(0).max(17),
+      lookDescription: z.string().trim().max(200).optional(),
+      ethnicity: z.string().trim().max(60).optional(),
+    }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
-      await db.insert(schema.children).values({ name: args.name, age: args.age });
+      await db.insert(schema.children).values({
+        name: args.name, age: args.age,
+        lookDescription: args.lookDescription ?? "", ethnicity: args.ethnicity ?? "",
+      });
       ctx.invalidateQueries();
       return {
-        narration: `Welcome to the family, ${args.name}! ${args.name} is ${args.age} year${args.age === 1 ? "" : "s"} old and is officially yours — papers signed, hugs exchanged, and a brand-new toothbrush in the bathroom. Little Snowflakes Daycare is on the map for daycare days, and the park is perfect for playdates with friends.`,
+        narration: `Welcome to the family, ${args.name}! ${args.name} is ${args.age} year${args.age === 1 ? "" : "s"} old and is officially yours — papers signed, hugs exchanged, and a brand-new toothbrush in the bathroom. Little Snowflakes Daycare is on the map for daycare days, and the park and the beach are perfect for playdates with friends' kids.${args.age >= 12 ? ` ${args.name} is 12 or older, so you can set an allowance in Your life at home.` : ""}`,
+      };
+    },
+  }),
+
+  getAdoptionCandidates: defineAction({
+    description: "Lists the infants, toddlers, pre-teens, and teens waiting at the Adoption Center — adoption center, with age, looks, and ethnicity for each.",
+    request: z.object({}),
+    response: z.object({
+      candidates: z.array(z.object({
+        id: z.string(), name: z.string(), age: z.number(), group: z.string(),
+        ethnicity: z.string(), look: z.string(), personality: z.string(), adopted: z.boolean(),
+      })),
+    }),
+    async handler(ctx) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const kids = await db.select().from(schema.children);
+      const adoptedIds = new Set(kids.map((c) => c.sourceId).filter(Boolean));
+      return {
+        candidates: ADOPTION_CHILDREN.map((c) => ({ ...c, adopted: adoptedIds.has(c.id) })),
+      };
+    },
+  }),
+
+  adoptFromCenter: defineAction({
+    description: "Adopts one of the children waiting at the Adoption Center — adoption center (infants, toddlers, pre-teens, teens). Free; the child joins the player's family with their age, looks, and ethnicity saved.",
+    request: z.object({ candidateId: z.string().trim().min(1).max(40) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const candidate = ADOPTION_CHILDREN.find((c) => c.id === args.candidateId);
+      if (!candidate) throw new Error("That child is not at the Adoption Center — adoption center. Pick one from the list there.");
+      const kids = await db.select().from(schema.children);
+      if (kids.some((c) => c.sourceId === candidate.id)) {
+        throw new Error(`${candidate.name} is already part of your family.`);
+      }
+      await db.insert(schema.children).values({
+        name: candidate.name, age: candidate.age,
+        lookDescription: candidate.look, ethnicity: candidate.ethnicity,
+        sourceId: candidate.id, whereabouts: "at home", withWhom: "",
+      });
+      ctx.invalidateQueries();
+      const ageText = candidate.age === 0 ? "a baby, not yet one year old" : `${candidate.age} year${candidate.age === 1 ? "" : "s"} old`;
+      return {
+        narration: `Adoption day! ${candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Adoption Center — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the mall baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
+      };
+    },
+  }),
+
+  setAllowance: defineAction({
+    description: "Sets a child's weekly allowance amount. Only for children age 12 or older.",
+    request: z.object({ childId: z.number().int().positive(), amountDollars: z.number().int().min(0).max(200) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (child.age < 12) throw new Error(`${child.name} is ${child.age} — allowance starts at age 12. Younger kids get treats and toys instead.`);
+      await db.update(schema.children)
+        .set({ allowanceCents: args.amountDollars * 100 })
+        .where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return {
+        narration: args.amountDollars === 0
+          ? `${child.name}'s allowance is turned off for now. Their saved allowance money, $${(child.allowanceBalanceCents / 100).toFixed(2)}, is still theirs.`
+          : `${child.name}'s allowance is set to $${args.amountDollars} a week. Tap Give allowance in Your life whenever you want to hand over this week's money — it goes into ${child.name}'s own saved balance, and ${child.name} asks you yes or no before buying things.`,
+      };
+    },
+  }),
+
+  giveAllowance: defineAction({
+    description: "Hands over this week's allowance: moves the child's set allowance amount from the parent's money into the child's own saved balance. Age 12+ only.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (child.age < 12) throw new Error(`${child.name} is ${child.age} — allowance starts at age 12.`);
+      if (child.allowanceCents <= 0) throw new Error(`Set ${child.name}'s weekly allowance first, then give it.`);
+      if (p.moneyCents < child.allowanceCents) {
+        throw new Error(`This week's allowance for ${child.name} is $${(child.allowanceCents / 100).toFixed(2)}, and you have $${(p.moneyCents / 100).toFixed(2)}. Work a shift or claim a quest first.`);
+      }
+      const balance = p.moneyCents - child.allowanceCents;
+      const childBalance = child.allowanceBalanceCents + child.allowanceCents;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.update(schema.children).set({ allowanceBalanceCents: childBalance }).where(eq(schema.children.id, child.id)),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `Allowance day! You give ${child.name} $${(child.allowanceCents / 100).toFixed(2)}. ${child.name} now has $${(childBalance / 100).toFixed(2)} saved. Your balance is $${(balance / 100).toFixed(2)}. ${child.name} will ask you yes or no before buying anything.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  childShoppingRequest: defineAction({
+    description: "A child age 12+ asks their parent to buy something. Creates a pending request the parent answers yes or no.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (child.age < 12) throw new Error(`${child.name} is ${child.age} — shopping requests start at age 12, with allowance.`);
+      const pending = (await db.select().from(schema.childRequests))
+        .filter((r) => r.childId === child.id && r.status === "pending");
+      if (pending.length > 0) {
+        throw new Error(`${child.name} is already waiting for your answer about ${pending[0]!.itemName} — $${(pending[0]!.priceCents / 100).toFixed(2)}. Answer yes or no in Your life first.`);
+      }
+      const wish = CHILD_SHOPPING_WISHES[Math.floor(Math.random() * CHILD_SHOPPING_WISHES.length)]!;
+      await db.insert(schema.childRequests).values({
+        childId: child.id, itemName: wish.itemName, priceCents: wish.priceCents,
+      });
+      ctx.invalidateQueries();
+      return {
+        narration: `${child.name} comes to you with a shopping request: "Can I please buy ${wish.itemName}? It costs $${(wish.priceCents / 100).toFixed(2)}. I have $${(child.allowanceBalanceCents / 100).toFixed(2)} saved from my allowance." Answer yes or no with the buttons in Your life — you are the parent, your word goes.`,
+      };
+    },
+  }),
+
+  respondShoppingRequest: defineAction({
+    description: "The parent answers a child's shopping request yes or no. Yes buys it — from the child's allowance balance first, then the parent's money — and the item goes into the family's things at home.",
+    request: z.object({ requestId: z.number().int().positive(), approve: z.boolean() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [req] = await db.select().from(schema.childRequests).where(eq(schema.childRequests.id, args.requestId));
+      if (!req || req.status !== "pending") throw new Error("That shopping request is not waiting for an answer anymore.");
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, req.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (!args.approve) {
+        await db.update(schema.childRequests).set({ status: "declined" }).where(eq(schema.childRequests.id, req.id));
+        ctx.invalidateQueries();
+        return {
+          narration: `You say no, kindly: "Not this time, ${child.name}." ${child.name} is disappointed for a minute, then nods — saving the allowance money for something better. The $${(child.allowanceBalanceCents / 100).toFixed(2)} stays saved.`,
+          balanceCents: p.moneyCents,
+        };
+      }
+      const fromChild = Math.min(child.allowanceBalanceCents, req.priceCents);
+      const fromParent = req.priceCents - fromChild;
+      if (p.moneyCents < fromParent) {
+        throw new Error(`${req.itemName} costs $${(req.priceCents / 100).toFixed(2)}. ${child.name} has $${(child.allowanceBalanceCents / 100).toFixed(2)} saved, so you would pay $${(fromParent / 100).toFixed(2)}, and you have $${(p.moneyCents / 100).toFixed(2)}. Say no for now, or earn a little more first.`);
+      }
+      const balance = p.moneyCents - fromParent;
+      const childBalance = child.allowanceBalanceCents - fromChild;
+      await db.batch([
+        db.update(schema.childRequests).set({ status: "approved" }).where(eq(schema.childRequests.id, req.id)),
+        db.update(schema.children).set({ allowanceBalanceCents: childBalance }).where(eq(schema.children.id, child.id)),
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.wardrobeItems).values({
+          name: `${req.itemName} — ${child.name}'s`, type: "kids' things", category: "other",
+          color: "", priceCents: req.priceCents,
+        }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `You say yes! ${child.name} lights up: "Really? Thank you!" You buy ${req.itemName} for $${(req.priceCents / 100).toFixed(2)} — $${(fromChild / 100).toFixed(2)} from ${child.name}'s allowance savings${fromParent > 0 ? ` and $${(fromParent / 100).toFixed(2)} from you` : ""}. ${child.name} has $${(childBalance / 100).toFixed(2)} left saved, your balance is $${(balance / 100).toFixed(2)}, and the ${req.itemName} is in your things at home.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  childPlaydate: defineAction({
+    description: "Your child plays together with a friend's child at the park or the beach. The parent is told exactly where their child is and who they are with, and it stays saved until the child comes home.",
+    request: z.object({
+      childId: z.number().int().positive(),
+      place: z.enum(["park", "beach"]),
+      friendUsername: z.string().trim().min(1).max(40),
+      friendChildName: z.string().trim().min(1).max(30),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const where = args.place === "park" ? "at the park" : "at the beach at Harbor Bay";
+      const withWhom = `${args.friendChildName}, ${args.friendUsername}'s child`;
+      await db.update(schema.children)
+        .set({ whereabouts: where, withWhom })
+        .where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      const play = args.place === "park"
+        ? "They race to the swings, feed the ducks at the pond, and kick a ball across the grass while the grown-ups watch from the bench."
+        : "They build sandcastles, hunt for shells along the water, and splash in the shallow waves while the grown-ups watch from the towels.";
+      return {
+        narration: `Playdate! ${child.name} is playing together with ${withWhom}, ${where}. ${play} So you always know: ${child.name} is ${where}, with ${withWhom}. That stays saved in Your life until you bring ${child.name} home.`,
+      };
+    },
+  }),
+
+  childWhereabouts: defineAction({
+    description: "Tells the parent where their child is right now and who they are with.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      return {
+        narration: child.withWhom
+          ? `${child.name} is ${child.whereabouts}, playing with ${child.withWhom}. You know exactly where your child is and who they are with.`
+          : `${child.name} is ${child.whereabouts}, with you at home. Safe and sound.`,
+      };
+    },
+  }),
+
+  bringChildHome: defineAction({
+    description: "Brings a child home from a playdate at the park or the beach.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const was = child.withWhom ? `${child.whereabouts} with ${child.withWhom}` : child.whereabouts;
+      await db.update(schema.children)
+        .set({ whereabouts: "at home", withWhom: "" })
+        .where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `${child.name} comes home from ${was}, full of stories about playing together. Shoes off, hands washed, home safe with you.`,
+      };
+    },
+  }),
+
+  claimSmallQuest: defineAction({
+    description: "Claims today's random small money quest once its real condition is met. Cooking your first meal at home is the small quest until it is done, and pays once ever; the daily ones pay once a day.",
+    request: z.object({ questId: z.string().trim().min(1).max(40) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const dayIndex = Math.floor(Date.now() / 86400000);
+      const done = await db.select().from(schema.completedQuests);
+      const firstMealClaimed = done.some((d) => d.questId === "small-quest:first-cooked-meal");
+      const quest = smallQuestForDay(dayIndex, firstMealClaimed);
+      if (quest.id !== args.questId) {
+        throw new Error(`Today's small quest is "${quest.title}" — ${quest.description}`);
+      }
+      const claimId = smallQuestClaimId(dayIndex, quest.id);
+      if (done.some((d) => d.questId === claimId)) {
+        throw new Error("You already claimed this small quest — a new random one comes tomorrow.");
+      }
+      const [wardrobe, petRows, kidRows, shellRows, seaRows] = await Promise.all([
+        db.select().from(schema.wardrobeItems),
+        db.select().from(schema.pets),
+        db.select().from(schema.children),
+        db.select().from(schema.shells),
+        db.select().from(schema.seaCreatures),
+      ]);
+      const ready = smallQuestReady(quest.id, {
+        mealsCooked: p.mealsCooked, parkVisits: p.parkVisits, beachSteps: p.beachSteps,
+        knowledgeTotal: p.knowHistory + p.knowCooking + p.knowScience + p.knowMusic + p.knowGardening,
+        keptShells: shellRows.filter((sh) => sh.status === "kept" || sh.status === "crafted").length,
+        wardrobeCount: wardrobe.length,
+        hasDebitCard: p.hasDebitCard === 1, hasJob: p.currentJob !== null,
+        petCount: petRows.length, childCount: kidRows.length,
+        tankCount: seaRows.filter((r) => r.location === "tank").length,
+        floorDirtiness: p.floorDirtiness,
+      });
+      if (!ready) throw new Error(`Not yet: ${quest.description}`);
+      const balance = p.moneyCents + quest.rewardCents;
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+        db.insert(schema.completedQuests).values({ questId: claimId }),
+      ]);
+      ctx.invalidateQueries();
+      return {
+        narration: `Small quest complete: ${quest.title}! You earned $${(quest.rewardCents / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. A new random small quest comes tomorrow.`,
+        balanceCents: balance,
+      };
+    },
+  }),
+
+  remodelHome: defineAction({
+    description: "Remodels the player's own home — apartment or beach house: repaint the walls and put in new flooring. Furniture is moved room to room at home with placeFurniture.",
+    request: z.object({
+      wallColor: z.string().trim().min(1).max(60).optional(),
+      flooring: z.string().trim().min(1).max(60).optional(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      const changes: string[] = [];
+      if (args.wallColor) { updates.houseWallColor = args.wallColor; changes.push(`walls repainted ${args.wallColor}`); }
+      if (args.flooring) { updates.houseFlooring = args.flooring; changes.push(`new ${args.flooring} flooring put in`); }
+      if (changes.length === 0) throw new Error("Pick a remodel change first — a wall color or new flooring.");
+      await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `Remodel done in ${homeLabelFor(p)}: ${changes.join("; ")}. It looks and feels like a new home — and you can move your furniture to any room and spot from your living room at home.`,
       };
     },
   }),

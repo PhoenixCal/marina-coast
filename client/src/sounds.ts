@@ -108,6 +108,34 @@ let masterVolume = 0.9;
 const EFFECT_LEVEL = 0.9;
 const effectVolume = () => masterVolume * EFFECT_LEVEL;
 
+// --- Call ducking (v37) -----------------------------------------------------
+// While the player is on a phone call or in voice chat (microphone
+// on), the background — music (town, pet shop, and café), beach
+// waves, and the apartment clock — ducks down to a whisper so real
+// voices are never covered. It is NOT the announcement ducking
+// Selena asked to remove from music: this only happens during calls
+// and voice chat, and everything comes back to its exact chosen
+// level the moment the call ends or the mic turns off.
+let callDucking = false;
+const CALL_DUCK_FACTOR = 0.12;
+const callDuckFactor = () => (callDucking ? CALL_DUCK_FACTOR : 1);
+
+/** Turn call ducking on/off (phone.tsx drives this from call + mic
+ *  state). Reapplies every background channel at once. */
+export function setCallDucking(on: boolean) {
+  if (callDucking === on) return;
+  callDucking = on;
+  applyClockVolume();
+  applyWavesVolume();
+  applyCuddlyVolume();
+  applyCafeVolume();
+  applyGeneralBackgroundVolume();
+}
+
+export function isCallDucking() {
+  return callDucking;
+}
+
 // --- WebAudio gain routing (loudness that works on iPhone) -----------------
 //
 // Each persistent <audio> element (effects, clock, waves, fireplace, walking) is
@@ -540,7 +568,7 @@ let clockDucked = false;
 let duckTimer: number | undefined;
 
 function clockBaseVolume() {
-  return clockVolumeLevel * (clockDucked ? CLOCK_DUCK_RATIO : 1);
+  return clockVolumeLevel * (clockDucked ? CLOCK_DUCK_RATIO : 1) * callDuckFactor();
 }
 
 /** The Clock loudness slider in the UI (0..1). Clock only. */
@@ -811,7 +839,7 @@ let wavesDuckTimer: number | undefined;
 const WAVES_DUCK_RATIO = 0.25;
 
 function wavesBaseVolume() {
-  return wavesVolumeLevel * (wavesDucked ? WAVES_DUCK_RATIO : 1);
+  return wavesVolumeLevel * (wavesDucked ? WAVES_DUCK_RATIO : 1) * callDuckFactor();
 }
 
 function applyWavesVolume() {
@@ -907,9 +935,11 @@ async function crossfadeWaves(immediate = false) {
   }
   wavesActive = toSlot;
   const steps = immediate ? 4 : 16;
-  const base = wavesBaseVolume();
   for (let i = 1; i <= steps; i++) {
     const t = i / steps;
+    // Re-read the base each step so call ducking / loudness changes
+    // land even in the middle of a crossfade.
+    const base = wavesBaseVolume();
     setElementLevel(to, base * t);
     if (from) setElementLevel(from, base * (1 - t));
     await wait(90);
@@ -1159,7 +1189,7 @@ let cuddlyConsecutiveErrors = 0;
 const CUDDLY_LEVEL = 0.9;
 
 function cuddlyBaseVolume() {
-  return masterVolume * musicVolumeLevel * CUDDLY_LEVEL;
+  return masterVolume * musicVolumeLevel * CUDDLY_LEVEL * callDuckFactor();
 }
 
 function applyCuddlyVolume() {
@@ -1453,7 +1483,7 @@ let cafeConsecutiveErrors = 0;
 const CAFE_LEVEL = 0.9;
 
 function cafeBaseVolume() {
-  return masterVolume * musicVolumeLevel * CAFE_LEVEL;
+  return masterVolume * musicVolumeLevel * CAFE_LEVEL * callDuckFactor();
 }
 
 function applyCafeVolume() {
@@ -1718,7 +1748,7 @@ let backgroundConsecutiveErrors = 0;
 const BACKGROUND_LEVEL = 0.75;
 
 function backgroundBaseVolume() {
-  return masterVolume * musicVolumeLevel * BACKGROUND_LEVEL;
+  return masterVolume * musicVolumeLevel * BACKGROUND_LEVEL * callDuckFactor();
 }
 
 function applyGeneralBackgroundVolume() {
