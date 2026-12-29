@@ -548,6 +548,15 @@ export function PhoneSystem({
     void loadThread(person.id);
   };
 
+  // Read-back (Selena, 2026-12-28): dictation was listening but she
+  // could not read her text. This reads exactly what is in the box
+  // right now through the live region, so dictated words can be
+  // checked by ear before sending.
+  const readBack = (box: HTMLTextAreaElement | null, what: string) => {
+    const text = (box?.value ?? "").trim();
+    say(text ? `Your ${what} says: ${text}` : `Your ${what} is empty. Nothing has been typed or dictated yet.`);
+  };
+
   const sendDraft = async () => {
     if (!conversationId) return;
     const body = (draftBoxRef.current?.value ?? draftByConversationRef.current.get(conversationId) ?? "").trim();
@@ -966,10 +975,17 @@ export function PhoneSystem({
             spellCheck={true}
             onInput={(e) => { chatDraftRef.current = e.currentTarget.value; }}
             onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; }}
-            aria-label="Public Chat message to everyone"
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
           />
           {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
+          <button
+            type="button"
+            onClick={() => readBack(chatBoxRef.current, "Public Chat message")}
+            aria-label="Read back my Public Chat message"
+            className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-xl font-semibold"
+          >
+            Read back my message
+          </button>
           <button
             type="button"
             onClick={() => void sendPublicChat()}
@@ -1032,10 +1048,17 @@ export function PhoneSystem({
                 spellCheck={true}
                 onInput={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
                 onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
-                aria-label={`Message to ${thread?.withUsername ?? conversationPerson?.username ?? "them"}`}
                 className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
               />
               {draftError && <p className="mt-2 text-base text-[var(--danger)]">{draftError}</p>}
+              <button
+                type="button"
+                onClick={() => readBack(draftBoxRef.current, "text message")}
+                aria-label="Read back my text message"
+                className="mt-3 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
+              >
+                Read back my text
+              </button>
               <button
                 type="button"
                 onClick={() => void sendDraft()}
