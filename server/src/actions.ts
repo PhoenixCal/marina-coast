@@ -933,6 +933,7 @@ const stateResponse = z.object({
   smallQuests: z.array(z.object({
     id: z.string(), title: z.string(), description: z.string(),
     rewardCents: z.number(), ready: z.boolean(), claimed: z.boolean(),
+    place: z.string(), goLabel: z.string(),
   })),
   pets: z.array(petShape),
   completedQuestIds: z.array(z.string()),
@@ -993,19 +994,45 @@ export type QuestId = (typeof QUESTS)[number]["id"];
 // special: until a player has cooked once, that is their small quest
 // every day, so nobody misses it in the rotation; it pays once, ever.
 export const SMALL_QUESTS = [
-  { id: "first-cooked-meal", title: "Cook your first meal at home", rewardCents: 1500, description: "Buy groceries at Fresh and Go — grocery store, bring them home, and cook your very first meal in your kitchen. This small quest pays $15." },
-  { id: "small-park", title: "Fresh air at the park", rewardCents: 1000, description: "Visit the park — Auto Walk there from the Map and go in. This small quest pays $10." },
-  { id: "small-beach", title: "Walk the beach at Harbor Bay", rewardCents: 1000, description: "Walk along the beach at Harbor Bay and collect shells in your basket. This small quest pays $10." },
-  { id: "small-read", title: "Read and learn something", rewardCents: 800, description: "Read a book — at home in Your life, at the library, or at Supreme Reads — bookstore — and learn a fact. This small quest pays $8." },
-  { id: "small-cook", title: "Cook a meal at home", rewardCents: 1200, description: "Cook a meal from your groceries in your kitchen at home. This small quest pays $12." },
-  { id: "small-shell", title: "Keep a shell from the beach", rewardCents: 800, description: "Find a shell walking the beach at Harbor Bay and choose to keep it. This small quest pays $8." },
-  { id: "small-wardrobe", title: "Build your wardrobe", rewardCents: 1000, description: "Own at least five things in your closets — clothes, shoes, bows, useful things, anything. This small quest pays $10." },
-  { id: "small-bank", title: "Banking basics", rewardCents: 1000, description: "Have your free Harbor Bank debit card. Get one at Harbor Bank — bank if you don't. This small quest pays $10." },
-  { id: "small-job", title: "Hold a job in town", rewardCents: 1500, description: "Hold any job — apply from the Jobs list at home or the Job Center job board. This small quest pays $15." },
-  { id: "small-pet", title: "A pet of your own", rewardCents: 1500, description: "Adopt a pet at the pet shop and give them a home. This small quest pays $15." },
-  { id: "small-family", title: "Family in Marina Coast", rewardCents: 2000, description: "Welcome a child into your family — the Adoption Center — adoption center has infants, toddlers, pre-teens, and teens waiting. This small quest pays $20." },
-  { id: "small-aquarium", title: "Life in your aquarium", rewardCents: 1200, description: "Have a sea creature living in your home aquarium — catch one in a net or buy one at the Sea Shop. This small quest pays $12." },
-  { id: "small-clean", title: "Spotless floors", rewardCents: 500, description: "Mop your tile floors until they are spotless — cleaning supplies are at Fresh and Go — grocery store. This small quest pays $5." },
+  { id: "first-cooked-meal", title: "Cook your first meal at home", rewardCents: 1500, description: "Buy groceries at Fresh and Go — grocery store, bring them home, and cook your very first meal in your kitchen. This small quest pays $15.", place: "home", goLabel: "Go home to your kitchen" },
+  { id: "small-park", title: "Fresh air at the park", rewardCents: 1000, description: "Visit the park — Auto Walk there from the Map and go in. This small quest pays $10.", place: "park", goLabel: "Go to the park" },
+  { id: "small-beach", title: "Walk the beach at Harbor Bay", rewardCents: 1000, description: "Walk along the beach at Harbor Bay and collect shells in your basket. This small quest pays $10.", place: "beach", goLabel: "Go to the beach at Harbor Bay" },
+  { id: "small-read", title: "Read and learn something", rewardCents: 800, description: "Read a book — at home in Your life, at the library, or at Supreme Reads — bookstore — and learn a fact. This small quest pays $8.", place: "bookstore", goLabel: "Go to Supreme Reads — bookstore" },
+  { id: "small-cook", title: "Cook a meal at home", rewardCents: 1200, description: "Cook a meal from your groceries in your kitchen at home. This small quest pays $12.", place: "home", goLabel: "Go home to your kitchen" },
+  { id: "small-shell", title: "Keep a shell from the beach", rewardCents: 800, description: "Find a shell walking the beach at Harbor Bay and choose to keep it. This small quest pays $8.", place: "beach", goLabel: "Go to the beach at Harbor Bay" },
+  { id: "small-wardrobe", title: "Build your wardrobe", rewardCents: 1000, description: "Own at least five things in your closets — clothes, shoes, bows, useful things, anything. This small quest pays $10.", place: "home", goLabel: "Go home to your closets" },
+  { id: "small-bank", title: "Banking basics", rewardCents: 1000, description: "Have your free Harbor Bank debit card. Get one at Harbor Bank — bank if you don't. This small quest pays $10.", place: "bank", goLabel: "Go to Harbor Bank — bank" },
+  { id: "small-job", title: "Hold a job in town", rewardCents: 1500, description: "Hold any job — apply from the Jobs list at home or the Job Center job board. This small quest pays $15.", place: "cityhall", goLabel: "Go to Job Center — job center" },
+  { id: "small-pet", title: "A pet of your own", rewardCents: 1500, description: "Adopt a pet at the pet shop and give them a home. This small quest pays $15.", place: "cuddly", goLabel: "Go to the pet shop" },
+  { id: "small-family", title: "Family in Marina Coast", rewardCents: 2000, description: "Welcome a child into your family — the Adoption Center — adoption center has infants, toddlers, pre-teens, and teens waiting. This small quest pays $20.", place: "adoption", goLabel: "Go to Adoption Center — adoption center" },
+  { id: "small-aquarium", title: "Life in your aquarium", rewardCents: 1200, description: "Have a sea creature living in your home aquarium — catch one in a net or buy one at the Sea Shop. This small quest pays $12.", place: "seashop", goLabel: "Go to Sea Shop — sea creature shop" },
+  { id: "small-clean", title: "Spotless floors", rewardCents: 500, description: "Mop your tile floors until they are spotless — cleaning supplies are at Fresh and Go — grocery store. This small quest pays $5.", place: "grocery", goLabel: "Go to Fresh and Go — grocery store" },
+  { id: "visit-bank", title: "Go to the bank and earn $25", rewardCents: 2500, description: "Tap Go to Harbor Bank — bank in Quests and the game takes you to Harbor Bank — bank. Walk in and the $25 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bank", goLabel: "Go to Harbor Bank — bank" },
+  { id: "visit-bakery", title: "Go to the bakery and earn $15", rewardCents: 1500, description: "Tap Go to the bakery in Quests and the game takes you to the bakery. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bakery", goLabel: "Go to the bakery" },
+  { id: "visit-mall", title: "Go to the mall and earn $20", rewardCents: 2000, description: "Tap Go to the mall in Quests and the game takes you to the mall. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "mall", goLabel: "Go to the mall" },
+  { id: "visit-grocery", title: "Go to Fresh and Go and earn $15", rewardCents: 1500, description: "Tap Go to Fresh and Go — grocery store in Quests and the game takes you to Fresh and Go — grocery store. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "grocery", goLabel: "Go to Fresh and Go — grocery store" },
+  { id: "visit-bookstore", title: "Go to Supreme Reads and earn $15", rewardCents: 1500, description: "Tap Go to Supreme Reads — bookstore in Quests and the game takes you to Supreme Reads — bookstore. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bookstore", goLabel: "Go to Supreme Reads — bookstore" },
+  { id: "visit-petshop", title: "Go to the pet shop and earn $15", rewardCents: 1500, description: "Tap Go to the pet shop in Quests and the game takes you to the pet shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "cuddly", goLabel: "Go to the pet shop" },
+  { id: "visit-cafe", title: "Go to the café and earn $15", rewardCents: 1500, description: "Tap Go to Snowflake Café — café in Quests and the game takes you to Snowflake Café — café. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "cafe", goLabel: "Go to Snowflake Café — café" },
+  { id: "visit-furniture", title: "Go to Comfort Overall and earn $15", rewardCents: 1500, description: "Tap Go to Comfort Overall — furniture shop in Quests and the game takes you to Comfort Overall — furniture shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "furniture", goLabel: "Go to Comfort Overall — furniture shop" },
+  { id: "visit-clothing", title: "Go to the clothing store and earn $15", rewardCents: 1500, description: "Tap Go to the clothing store in Quests and the game takes you to the clothing store. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "store", goLabel: "Go to the clothing store" },
+  { id: "visit-music", title: "Go to the music shop and earn $15", rewardCents: 1500, description: "Tap Go to the music shop in Quests and the game takes you to the music shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "music", goLabel: "Go to the music shop" },
+  { id: "visit-restaurant", title: "Go to the restaurant and earn $15", rewardCents: 1500, description: "Tap Go to the restaurant in Quests and the game takes you to the restaurant. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "restaurant", goLabel: "Go to the restaurant" },
+  { id: "visit-library", title: "Go to the library and earn $15", rewardCents: 1500, description: "Tap Go to the library in Quests and the game takes you to the library. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "library", goLabel: "Go to the library" },
+  { id: "visit-jobcenter", title: "Go to the Job Center and earn $20", rewardCents: 2000, description: "Tap Go to Job Center — job center in Quests and the game takes you to Job Center — job center. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "cityhall", goLabel: "Go to Job Center — job center" },
+  { id: "visit-seashop", title: "Go to the Sea Shop and earn $20", rewardCents: 2000, description: "Tap Go to Sea Shop — sea creature shop in Quests and the game takes you to Sea Shop — sea creature shop. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "seashop", goLabel: "Go to Sea Shop — sea creature shop" },
+  { id: "visit-bulk", title: "Go to Bulk Supplies and earn $15", rewardCents: 1500, description: "Tap Go to Bulk Supplies — bulk supplies store in Quests and the game takes you to Bulk Supplies — bulk supplies store. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bulk", goLabel: "Go to Bulk Supplies — bulk supplies store" },
+  { id: "visit-oddsends", title: "Go to Odds and Ends and earn $15", rewardCents: 1500, description: "Tap Go to Odds and Ends — odds-and-ends shop in Quests and the game takes you to Odds and Ends — odds-and-ends shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "oddsends", goLabel: "Go to Odds and Ends — odds-and-ends shop" },
+  { id: "visit-antique", title: "Go to the antique shop and earn $15", rewardCents: 1500, description: "Tap Go to the antique shop in Quests and the game takes you to the antique shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "antique", goLabel: "Go to the antique shop" },
+  { id: "visit-thrift", title: "Go to the thrift shop and earn $15", rewardCents: 1500, description: "Tap Go to the thrift shop in Quests and the game takes you to the thrift shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "thrift", goLabel: "Go to the thrift shop" },
+  { id: "visit-phone", title: "Go to the phone shop and earn $15", rewardCents: 1500, description: "Tap Go to the phone shop in Quests and the game takes you to the phone shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "phone", goLabel: "Go to the phone shop" },
+  { id: "visit-carshop", title: "Go to the car shop and earn $15", rewardCents: 1500, description: "Tap Go to the car shop in Quests and the game takes you to the car shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "carshop", goLabel: "Go to the car shop" },
+  { id: "visit-hospital", title: "Go to the hospital and earn $20", rewardCents: 2000, description: "Tap Go to the hospital in Quests and the game takes you to the hospital. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "hospital", goLabel: "Go to the hospital" },
+  { id: "visit-daycare", title: "Go to the daycare and earn $15", rewardCents: 1500, description: "Tap Go to the daycare in Quests and the game takes you to the daycare. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "daycare", goLabel: "Go to the daycare" },
+  { id: "visit-adoption", title: "Go to the Adoption Center and earn $20", rewardCents: 2000, description: "Tap Go to Adoption Center — adoption center in Quests and the game takes you to Adoption Center — adoption center. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "adoption", goLabel: "Go to Adoption Center — adoption center" },
+  { id: "visit-pier", title: "Go to the pier and earn $20", rewardCents: 2000, description: "Tap Go to the pier at Harbor Bay in Quests and the game takes you to the pier at Harbor Bay — pier. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "pier", goLabel: "Go to the pier at Harbor Bay" },
+  { id: "visit-castingdock", title: "Go to the Casting Dock and earn $20", rewardCents: 2000, description: "Tap Go to Casting Dock — dock for leaving nets in Quests and the game takes you to Casting Dock — dock for leaving nets. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "castingdock", goLabel: "Go to Casting Dock — dock for leaving nets" },
+  { id: "visit-houses", title: "Go to Marina Bay houses and earn $20", rewardCents: 2000, description: "Tap Go to Marina Bay houses — numbered beach houses in Quests and the game takes you to Marina Bay houses — numbered beach houses. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "houses", goLabel: "Go to Marina Bay houses — numbered beach houses" },
 ] as const;
 export type SmallQuestId = (typeof SMALL_QUESTS)[number]["id"];
 
@@ -1747,7 +1774,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
       return smallQuestsForDay(dayIndex, firstMealClaimed).map((quest) => {
         const claimed = questRows.some((q) => q.questId === smallQuestClaimId(dayIndex, quest.id));
         const ready = !claimed && smallQuestReady(quest.id, facts);
-        return { id: quest.id, title: quest.title, description: quest.description, rewardCents: quest.rewardCents, ready, claimed };
+        return { id: quest.id, title: quest.title, description: quest.description, rewardCents: quest.rewardCents, ready, claimed, place: quest.place, goLabel: quest.goLabel };
       });
     })(),
     pets: petRows.map((pt) => {
@@ -2742,17 +2769,48 @@ export const Actions = {
   }),
 
   recordVisit: defineAction({
-    description: "Records that the player went into a place (used for quest progress, e.g. visiting the park).",
-    request: z.object({ place: z.enum(["park"]) }),
-    response: z.object({ ok: z.literal(true) }),
-    async handler(ctx, args): Promise<{ ok: true }> {
+    description: "Records that the player went into a place. Go-to-place quests for today (and the starter Visit the park quest) pay automatically the moment the player walks in — no Claim button.",
+    request: z.object({ place: z.enum([...PLACE_KEYS, "store", "music", "home"] as const) }),
+    response: z.object({ ok: z.literal(true), narration: z.string().nullable(), balanceCents: z.number().nullable() }),
+    async handler(ctx, args): Promise<{ ok: true; narration: string | null; balanceCents: number | null }> {
       const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
-      if (args.place === "park") {
-        await db.update(schema.player).set({ parkVisits: p.parkVisits + 1 }).where(eq(schema.player.id, p.id));
+      const done = await db.select().from(schema.completedQuests);
+      const dayIndex = Math.floor(Date.now() / 86400000);
+      const firstMealClaimed = done.some((d) => d.questId === "small-quest:first-cooked-meal");
+      const todays = smallQuestsForDay(dayIndex, firstMealClaimed);
+      let balance = p.moneyCents;
+      const paid: string[] = [];
+      const inserts: { questId: string }[] = [];
+      for (const quest of todays) {
+        if (quest.place !== args.place) continue;
+        if (!quest.id.startsWith("visit-") && quest.id !== "small-park") continue;
+        const claimId = smallQuestClaimId(dayIndex, quest.id);
+        if (done.some((d) => d.questId === claimId)) continue;
+        balance += quest.rewardCents;
+        inserts.push({ questId: claimId });
+        paid.push(`Quest complete: ${quest.title}! You earned $${(quest.rewardCents / 100).toFixed(2)}, paid automatically.`);
+      }
+      if (args.place === "park" && !done.some((d) => d.questId === "visit-park")) {
+        balance += 2500;
+        inserts.push({ questId: "visit-park" });
+        paid.push("Quest complete: Visit the park! You earned $25.00, paid automatically.");
+      }
+      const updates: Partial<typeof schema.player.$inferInsert> = {};
+      if (args.place === "park") updates.parkVisits = p.parkVisits + 1;
+      if (paid.length > 0) updates.moneyCents = balance;
+      if (Object.keys(updates).length > 0) {
+        await db.update(schema.player).set(updates).where(eq(schema.player.id, p.id));
+      }
+      for (const row of inserts) {
+        await db.insert(schema.completedQuests).values(row).onConflictDoNothing();
       }
       ctx.invalidateQueries();
-      return { ok: true };
+      return {
+        ok: true,
+        narration: paid.length > 0 ? `${paid.join(" ")} Your new balance is $${(balance / 100).toFixed(2)}.` : null,
+        balanceCents: paid.length > 0 ? balance : null,
+      };
     },
   }),
 

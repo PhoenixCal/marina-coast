@@ -2182,13 +2182,38 @@ export function playMirrorChime(): Promise<void> {
  *  available voice. This runs inside the player's tap, so iPhone
  *  allows it. The verdict text also stays on the page and in the
  *  announcement log, so nothing depends on this voice alone. */
+let mirrorVoicePrimed = false;
+/** iPhone only lets speechSynthesis start from a real tap. Prime it
+ *  synchronously inside the player's tap (a silent, instant utterance),
+ *  so the verdict can speak after the mirror chime finishes. Without
+ *  this, speaking after an awaited chime is silently dropped on iOS —
+ *  the chime was heard and the mirror never talked. */
+export function primeMirrorVoice(): void {
+  try {
+    if (mirrorVoicePrimed || !("speechSynthesis" in window)) return;
+    mirrorVoicePrimed = true;
+    const synth = window.speechSynthesis;
+    synth.getVoices();
+    const primer = new SpeechSynthesisUtterance(" ");
+    primer.volume = 0;
+    primer.rate = 10;
+    synth.speak(primer);
+    synth.resume();
+  } catch {
+    // Speech unavailable — the verdict text still announces.
+  }
+}
+
 export function speakMirrorVerdict(text: string): boolean {
   try {
     if (!("speechSynthesis" in window)) return false;
     const synth = window.speechSynthesis;
-    synth.cancel();
+    // Do NOT cancel() right before speak(): on iOS that can swallow
+    // the new utterance entirely. Only clear a stuck queue.
+    if (synth.speaking || synth.pending) synth.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.volume = Math.max(0.05, Math.min(1, mirrorVolumeLevel));
+    utterance.lang = "en-US";
+    utterance.volume = Math.max(0.1, Math.min(1, mirrorVolumeLevel));
     utterance.rate = 0.96;
     utterance.pitch = 1.08;
     const voices = synth.getVoices();
@@ -2198,7 +2223,9 @@ export function speakMirrorVerdict(text: string): boolean {
       voices.find((v) => v.lang.startsWith("en") && /female|woman/i.test(v.name)) ??
       voices.find((v) => v.lang.startsWith("en"));
     if (voice) utterance.voice = voice;
+    synth.resume();
     synth.speak(utterance);
+    synth.resume();
     return true;
   } catch {
     return false;

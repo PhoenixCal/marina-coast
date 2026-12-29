@@ -14,6 +14,7 @@ playCartRoll,
 playChime,
 playMirrorChime,
 speakMirrorVerdict,
+primeMirrorVoice,
 playDoorbell,
 playKeyDoor,
 playClick,
@@ -125,6 +126,24 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   oddsends: { label: "Odds and Ends — odds-and-ends shop", pos: { x: -2, y: -1 }, enterLabel: "Enter Odds and Ends — odds-and-ends shop" },
   adoption: { label: "Adoption Center — adoption center", pos: { x: 2, y: 3 }, enterLabel: "Enter the Adoption Center — adoption center" },
 };
+
+/** New-update popup (Selena, 2026-12-29): when a new version is
+ *  deployed, players still playing hear "New update — refresh the
+ *  page"; after refreshing, this list pops up with a Continue button,
+ *  and Recent new updates reopens it any time. Bump the version and
+ *  notes with every push. */
+const UPDATE_VERSION = "2026-12-29-quests-mirror-updates";
+const UPDATE_NOTES = [
+  "Quests are at the top, beside Map and Phone.",
+  "Every quest has a Go button — tap Go to the bank, Go to the bakery, Go to the mall, or Go to a specific store, and the game takes you there and walks you in.",
+  "Quest money is paid automatically the moment you complete the quest — no Claim button to hunt for.",
+  "New go-to-place quests every day, so you learn every shop and place in Marina Coast and keep adding money.",
+  "Front door at the top walks you outside, then the Map opens so you pick where to go. All the shops are on the Map.",
+  "Three little quests a day.",
+  "The talking mirror got one more fix so it speaks its verdict out loud.",
+  "Name your child and name your pet no longer pop up at the bottom — naming only happens when you actually adopt, at the Adoption Center or the pet shop.",
+  "When a new update lands, the game announces it and asks you to refresh; after refreshing, the new updates pop up here with a Continue button.",
+];
 
 /** Travel, organized the way Selena asked (Dec 2026): the Map button
  *  opens ONLY Auto options (Auto Walk to each place, Auto Drive when a
@@ -895,7 +914,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     setAudioStatus(getAudioStatus());
   };
 
-  const say = (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => {
+  const say = (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => {
     // The clock ducks to a whisper whenever an announcement fires, so
     // the tick-tack never suppresses VoiceOver speech. EXCEPT for
     // loudness changes: when Selena taps a quieter/louder button she
@@ -916,7 +935,10 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     const entry = { id: logIdRef.current, text };
     logIdRef.current += 1;
     setLog((prev) => [entry, ...prev].slice(0, 14));
-    if (opts?.assertive) {
+    if (opts?.logOnly) {
+      // Log only — used when the talking mirror speaks the verdict in
+      // its own voice, so VoiceOver does not talk over the mirror.
+    } else if (opts?.assertive) {
       // Talking-mirror verdicts: assertive, so VoiceOver speaks them
       // right after the chime instead of dropping them politely.
       window.clearTimeout(liveAssertiveTimer.current);
@@ -978,6 +1000,63 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
       window.removeEventListener("click", unlock);
       window.removeEventListener("keydown", unlock);
     };
+  }, []);
+
+  // Prime the mirror voice inside the first real tap, so iPhone lets
+  // it speak later (after the chime) instead of silently dropping it.
+  useEffect(() => {
+    const prime = () => primeMirrorVoice();
+    window.addEventListener("pointerdown", prime);
+    window.addEventListener("touchend", prime);
+    return () => {
+      window.removeEventListener("pointerdown", prime);
+      window.removeEventListener("touchend", prime);
+    };
+  }, []);
+
+  // New-update popup: show the notes once per version (after a
+  // refresh onto the new build), with Continue to close. Closing for
+  // now keeps it unseen; Recent new updates reopens it any time.
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("marina-coast-update-seen") !== UPDATE_VERSION) {
+        setUpdateOpen(true);
+      }
+    } catch {
+      setUpdateOpen(true);
+    }
+  }, []);
+  // While playing, quietly check whether a newer version was pushed.
+  // /api/health touches no database, so this costs no storage quota.
+  useEffect(() => {
+    let stopped = false;
+    const check = async () => {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        const data = (await res.json()) as { version?: string };
+        if (!stopped && data.version && data.version !== UPDATE_VERSION) {
+          setUpdateAvailable((was) => {
+            if (!was) {
+              window.setTimeout(() => say("New update! Please refresh the page. After you refresh, the new updates will pop up so you can read them, then tap Continue."), 100);
+            }
+            return true;
+          });
+        }
+      } catch {
+        // Offline or waking up — check again later.
+      }
+    };
+    const timer = window.setInterval(() => void check(), 5 * 60 * 1000);
+    const onVisible = () => { if (document.visibilityState === "visible") void check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -1142,11 +1221,19 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   const enterPlace = (dest: PlaceKey) => {
     setGuideDest(null);
     setTraveling(false);
-    if (dest === "park") {
-      // Quest progress: a park visit counts. Fire and forget — the
-      // arrival announcement below is the one that matters.
-      void api.recordVisit({ place: "park" }).catch(() => undefined);
-    }
+    // Quest progress: walking in completes any go-to-place quest for
+    // this place, and the money is paid automatically (server-side).
+    // The quest announcement follows the arrival announcement.
+    const visitResult = api.recordVisit({ place: dest }).catch(() => null);
+    const announceQuestPay = async () => {
+      const result = await visitResult;
+      if (result?.narration) {
+        await playFanfare();
+        await delay(ANNOUNCE_GAP_MS);
+        say(result.narration);
+        invalidate();
+      }
+    };
     // Doors: shops and places get the regular door recording — latch,
     // swing, close — and the announcement comes only after the door
     // sound has finished. The park has no door: just a step inside.
@@ -1185,7 +1272,8 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           : cartHasItems
             ? `You walk into ${PLACES[dest].label.replace(/^the /, "the ")}, your shopping cart rolling along beside you. ${details.description}`
             : `You walk into ${PLACES[dest].label}. ${details.description}`,
-      ).then(() => {
+      ).then(async () => {
+        await announceQuestPay();
         if (dest === "park") void maybeIceCreamTruck(0.4);
       });
       return;
@@ -1199,14 +1287,14 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         cartHasItems
           ? "You walk into the clothing store, and your shopping cart rolls along beside you through the door. Where do you want to check out first — the kids' section, the women's section, or the men's section?"
           : "You walk into the clothing store. Soft music is playing and the racks are full. Where do you want to check out first — the kids' section, the women's section, or the men's section?",
-      );
+      ).then(() => announceQuestPay());
     } else {
       void sayAfterSound(
         doorSound,
         cartHasItems
           ? "You walk into the music shop, your shopping cart rolling along beside you. Guitars, violins, drums, and more are waiting — everything is labeled with exactly what it is."
           : "You walk into the music shop. It smells like polished wood and brass. Guitars, violins, drums, and more are waiting to be browsed.",
-      );
+      ).then(() => announceQuestPay());
     }
   };
 
@@ -1431,6 +1519,32 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     enterPlace(dest as PlaceKey);
   };
 
+  /** Quest Go button (Selena, 2026-12-29): tap Go to the bank and the
+   *  game takes you there AND walks you in, so the quest completes
+   *  and pays automatically on arrival. */
+  const goToQuestPlace = async (place: string) => {
+    setTopTab("game");
+    if (place === "home") {
+      setView("home");
+      say("You're home. Your kitchen, closets, and talking mirror are here — finish the quest and the money is paid automatically.");
+      return;
+    }
+    const dest = place as PlaceKey;
+    const from = mapFromPos();
+    setStreetPos(from);
+    if ((view === "place" && currentPlace === dest) || (view === dest)) {
+      say(`You're already at ${PLACES[dest].label}. Finish the quest here and the money is paid automatically.`);
+      return;
+    }
+    if (stepsBetween(from, PLACES[dest].pos) === 0 && view === "outside") {
+      enterPlace(dest);
+      return;
+    }
+    setView("outside");
+    await autoWalkTo(dest, from);
+    enterPlace(dest);
+  };
+
   const driveTo = async (dest: PlaceKey, mode: "self" | "auto") => {
     if (traveling) return;
     setGuideDest(null);
@@ -1533,7 +1647,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
-              ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map, so you can keep adding money. Claim each one when it is ready."],
+              ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to the mall — and the money is paid automatically when you complete it."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
@@ -1556,6 +1670,61 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             </button>
           ))}
         </nav>
+        {updateAvailable && (
+          <div role="alert" className="mt-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
+            <p className="text-lg font-semibold">New update! Refresh the page to get it.</p>
+            <p className="mt-1 text-base">After you refresh, the new updates will pop up so you can read them, then tap Continue. Your saved progress stays.</p>
+            <button type="button" onClick={() => window.location.reload()} aria-label="Refresh the page now to get the new update" className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+              Refresh page now
+            </button>
+          </div>
+        )}
+        {updateOpen && (
+          <section role="dialog" aria-modal="false" aria-labelledby="update-heading" className="mt-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-4">
+            <h2 id="update-heading" className="font-display text-2xl font-semibold">New updates</h2>
+            <p className="mt-1 text-base">Here is what is new in Marina Coast. Read it all, then tap Continue.</p>
+            <ul className="mt-3 list-disc space-y-2 pl-6 text-base leading-relaxed">
+              {UPDATE_NOTES.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              aria-label="Continue — I have read the new updates"
+              onClick={() => {
+                try { window.localStorage.setItem("marina-coast-update-seen", UPDATE_VERSION); } catch { /* storage unavailable */ }
+                setUpdateOpen(false);
+                say("New updates read. Continue playing — Quests at the top has Go buttons that take you to each place, and quest money pays automatically.");
+              }}
+              className="mt-4 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+            >
+              Continue
+            </button>
+            <button
+              type="button"
+              aria-label="Close the new updates for now — reopen them any time with Recent new updates"
+              onClick={() => {
+                setUpdateOpen(false);
+                say("New updates closed for now. Tap Recent new updates at the top any time to read them again.");
+              }}
+              className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-lg font-medium"
+            >
+              Close for now
+            </button>
+          </section>
+        )}
+        <button
+          type="button"
+          aria-label="Recent new updates — read what is new in Marina Coast"
+          aria-expanded={updateOpen}
+          onClick={() => {
+            setUpdateOpen((open) => !open);
+            say(updateOpen ? "Recent new updates closed." : "Recent new updates open, right here at the top. Read them, then tap Continue.");
+          }}
+          className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
+        >
+          Recent new updates
+        </button>
         <p className="mt-2 text-base font-medium">
           Front door walks you outside, then Map has Auto Walk to every shop and place. Quests has starter quests and three small quests every day. Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
         </p>
@@ -1903,11 +2072,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             aria-label="Hear the talking mirror"
             onClick={async () => {
               unlockAudio();
+              primeMirrorVoice();
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `Hello, I am your talking mirror. This is my voice at ${mirrorVol} percent. Ask me at home and I will tell you honestly about exactly what you are wearing.`;
-              speakMirrorVerdict(spoken);
-              say(spoken, { assertive: true });
+              const spoke = speakMirrorVerdict(spoken);
+              say(spoken, spoke ? { logOnly: true } : { assertive: true });
             }}
             className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg font-medium"
           >
@@ -2019,7 +2189,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           ))}
         </section>
       ) : topTab === "quests" ? (
-        <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} smallQuests={smallQuests} say={say} invalidate={invalidate} />
+        <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} smallQuests={smallQuests} say={say} invalidate={invalidate} onGo={(place) => void goToQuestPlace(place)} />
       ) : topTab === "remodel" ? (
         <section aria-labelledby="remodel-tab-heading" className="mt-6">
           <h2 id="remodel-tab-heading" className="font-display text-2xl font-semibold">Remodel Home</h2>
@@ -2316,7 +2486,7 @@ function CreditsPanel() {
 
 function OutsidePanel(props: {
   player: Player;
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   traveling: boolean;
   streetPos: StreetPos;
   guideDest: DestKey | null;
@@ -2640,7 +2810,7 @@ function BalconyPanel({
 }: {
   player: Player;
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onGoInside: () => void;
 }) {
@@ -2731,7 +2901,7 @@ type FurniturePlacement = (typeof FURNITURE_PLACEMENTS)[number];
  *  closet in every apartment and every beach house. It judges ONLY
  *  what the player is actually wearing (wornPieces of the saved
  *  outfit), so it can never name a color or piece that is not worn. */
-function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?: { assertive?: boolean }) => void }) {
+function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?: { assertive?: boolean; logOnly?: boolean }) => void }) {
   // The verdict is tied to the exact outfit it judged. If the outfit
   // changes, the old verdict disappears instead of being read aloud
   // as if it were about the new clothes (the mirror glitch).
@@ -2747,6 +2917,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
   const outfitKey = wearing.join(" | ");
   const verdict = verdictState && verdictState.outfitKey === outfitKey ? verdictState.verdict : null;
   const ask = async () => {
+    primeMirrorVoice();
     // Home mirror: color feedback on the actual outfit only — it
     // never offers to bring an assistant. That offer is only at
     // the clothing store.
@@ -2759,8 +2930,8 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
     await playMirrorChime();
     await delay(ANNOUNCE_GAP_MS);
     const spoken = `The talking mirror looks at exactly what you are wearing: ${wearing.join(", ")}. ${v.headline} ${detail}`;
-    speakMirrorVerdict(spoken);
-    say(spoken, { assertive: true });
+    const spoke = speakMirrorVerdict(spoken);
+    say(spoken, spoke ? { logOnly: true } : { assertive: true });
     setVerdictState({ outfitKey, verdict: v });
   };
   return (
@@ -2795,7 +2966,7 @@ function HomeMirror({ player, say }: { player: Player; say: (text: string, opts?
  *  with a plain way to move it to another room or spot. */
 function FurniturePanel({ wardrobe, say, invalidate }: {
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const [spots, setSpots] = useState<Record<number, FurniturePlacement>>({});
@@ -2875,7 +3046,7 @@ function FurniturePanel({ wardrobe, say, invalidate }: {
 function RemodelPanel({ player, wardrobe, say, invalidate }: {
   player: Player;
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const remodel = useMutation({
@@ -2996,7 +3167,7 @@ function RemodelPanel({ player, wardrobe, say, invalidate }: {
 function StoragePanel({ player, wardrobe, say, invalidate }: {
   player: Player;
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const isHouse = player.homeKind === "house";
@@ -3093,7 +3264,7 @@ function HomePanel({
 }: {
   player: Player;
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onGoOutside: () => void;
   onOpenWardrobe: () => void;
@@ -3447,7 +3618,7 @@ const JOBS_CLIENT = [
 ] as const;
 type JobClientId = (typeof JOBS_CLIENT)[number]["id"];
 
-function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void; heading: string }) {
+function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void; heading: string }) {
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const apply = useMutation({
     mutationFn: async (jobId: JobClientId) => await api.applyForJob({ jobId }),
@@ -3526,12 +3697,12 @@ function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: 
 }
 
 const QUESTS_CLIENT = [
-  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in — this starter quest gives you $50 as soon as you start. Everybody starts in a basic one-bedroom apartment and works toward bigger places." },
-  { id: "bank-card", title: "Get your bank card", rewardCents: 20000, description: "Go to Harbor Bank — bank and tap Get my debit card — it is free. Then claim this quest: Harbor Bank adds a $200 welcome bonus — quick cash while you get a job established. The ATM next to Harbor Bank transfers money onto your card and lets you withdraw cash." },
-  { id: "first-job", title: "Apply for your first job", rewardCents: 7500, description: "Apply for any job from the Jobs list or the Job Center job board. Claiming pays a $75 signing bonus." },
-  { id: "cook-a-meal", title: "Buy groceries and cook a meal", rewardCents: 4000, description: "Buy food at Fresh and Go — grocery store, bring it home, and cook a meal from your groceries in your kitchen. Claiming pays $40." },
-  { id: "dmv-id", title: "Get your ID at the Job Center", rewardCents: 5000, description: "Go to Job Center — job center and get your ID card there. You can get your driver's license there too. Claiming pays $50 toward the paperwork." },
-  { id: "visit-park", title: "Visit the park", rewardCents: 2500, description: "Go outside, tap Map, tap Auto Walk to the park, and go in. Claiming pays $25." },
+  { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, place: "home", goLabel: "Go home", description: "Pick your character and move in — this starter quest gives you $50 as soon as you start, paid automatically. Everybody starts in a basic one-bedroom apartment and works toward bigger places." },
+  { id: "bank-card", title: "Get your bank card and earn $200", rewardCents: 20000, place: "bank", goLabel: "Go to Harbor Bank — bank", description: "Tap Go to Harbor Bank — bank and the game takes you there. Tap Get my debit card — it is free — and the $200 welcome bonus is paid automatically. The ATM next to Harbor Bank transfers money onto your card and lets you withdraw cash." },
+  { id: "first-job", title: "Apply for your first job and earn $75", rewardCents: 7500, place: "cityhall", goLabel: "Go to Job Center — job center", description: "Tap Go to Job Center — job center, or apply from the Jobs list at home. The $75 signing bonus is paid automatically when you hold a job." },
+  { id: "cook-a-meal", title: "Buy groceries and cook a meal and earn $40", rewardCents: 4000, place: "grocery", goLabel: "Go to Fresh and Go — grocery store", description: "Tap Go to Fresh and Go — grocery store, buy food, bring it home, and cook a meal in your kitchen. The $40 is paid automatically." },
+  { id: "dmv-id", title: "Get your ID at the Job Center and earn $50", rewardCents: 5000, place: "cityhall", goLabel: "Go to Job Center — job center", description: "Tap Go to Job Center — job center and get your ID card there. You can get your driver's license there too. The $50 is paid automatically." },
+  { id: "visit-park", title: "Go to the park and earn $25", rewardCents: 2500, place: "park", goLabel: "Go to the park", description: "Tap Go to the park and the game takes you there and walks you in. The $25 is paid automatically." },
 ] as const;
 type QuestClientId = (typeof QUESTS_CLIENT)[number]["id"];
 
@@ -3546,16 +3717,15 @@ function questReady(id: QuestClientId, player: Player, wardrobe: State["wardrobe
   }
 }
 
-function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, invalidate }: { player: Player; wardrobe: State["wardrobe"]; completedQuestIds: string[]; smallQuests: State["smallQuests"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, invalidate, onGo }: { player: Player; wardrobe: State["wardrobe"]; completedQuestIds: string[]; smallQuests: State["smallQuests"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void; onGo: (place: string) => void }) {
   const claim = useMutation({
     mutationFn: async (questId: QuestClientId) => await api.completeQuest({ questId }),
     onSuccess: async (result) => {
-      // Tada fanfare for unlocking an achievement/quest (bank card + $200).
       await playFanfare();
       await delay(ANNOUNCE_GAP_MS);
       say(result.narration);
     },
-    onError: (error) => say(`That didn't work: ${error.message}`),
+    onError: () => invalidate(),
     onSettled: invalidate,
   });
   const claimSmall = useMutation({
@@ -3565,41 +3735,69 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
       await delay(ANNOUNCE_GAP_MS);
       say(result.narration);
     },
-    onError: (error) => say(`That didn't work: ${error.message}`),
+    onError: () => invalidate(),
     onSettled: invalidate,
   });
+  // Money pays AUTOMATICALLY the moment a quest is complete (Selena,
+  // 2026-12-29) — no Claim button. Go-to-place quests pay on walking
+  // in (server recordVisit); every other ready quest pays itself here
+  // as soon as Quests sees it ready. Each id fires once per mount.
+  const autoPaidRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    for (const quest of QUESTS_CLIENT) {
+      if (completedQuestIds.includes(quest.id)) continue;
+      if (quest.id === "visit-park") continue; // pays on walking in
+      if (!questReady(quest.id, player, wardrobe)) continue;
+      if (autoPaidRef.current.has(quest.id)) continue;
+      autoPaidRef.current.add(quest.id);
+      claim.mutate(quest.id);
+    }
+    for (const smallQuest of smallQuests) {
+      if (smallQuest.claimed || !smallQuest.ready) continue;
+      if (autoPaidRef.current.has(smallQuest.id)) continue;
+      autoPaidRef.current.add(smallQuest.id);
+      claimSmall.mutate(smallQuest.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completedQuestIds, smallQuests, player, wardrobe]);
   const current = QUESTS_CLIENT.find((q) => !completedQuestIds.includes(q.id));
   return (
-    <section aria-labelledby="quests-heading" className="mt-10">
-      <h2 id="quests-heading" className="font-display text-2xl font-semibold">Quests</h2>
+    <section aria-labelledby="quests-heading" className="mt-6">
+      <h2 id="quests-heading" className="font-display text-2xl font-semibold">Quests — earn money</h2>
       <p className="mt-1 text-base leading-relaxed">
+        Every quest has a Go button. Tap Go to the bank, Go to the bakery, Go to the mall, or Go
+        to a specific store, and the game takes you there and walks you in. Right when you
+        complete the quest, the money is paid automatically — there is no Claim button.
+      </p>
+      <p className="mt-2 text-base leading-relaxed">
         {current
-          ? `Your current quest: ${current.title} — reward ${money(current.rewardCents)}. ${current.description}`
+          ? `Your current starter quest: ${current.title} — reward ${money(current.rewardCents)}. ${current.description}`
           : "You've completed every starter quest. Marina Coast is proud of you — the city is yours now: work, shop, cook, and live."}
       </p>
-      <p className="mt-3 text-base leading-relaxed">Three small quests every day, so you can keep adding money. Three new ones come tomorrow.</p>
+      <p className="mt-3 text-base leading-relaxed">Today's three little quests — new ones every day, all kinds: go to the bakery, go to the mall, go to a specific store, cook, read, and more, so you learn every place and keep adding money.</p>
       {smallQuests.map((smallQuest, i) => (
         <div key={smallQuest.id} className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
-          <p className="text-lg font-semibold">Today's small quest {i + 1} of {smallQuests.length}: {smallQuest.title} — reward {money(smallQuest.rewardCents)}</p>
+          <p className="text-lg font-semibold">Today's quest {i + 1} of {smallQuests.length}: {smallQuest.title} — reward {money(smallQuest.rewardCents)}</p>
           <p className="mt-1 text-base leading-relaxed">{smallQuest.description}</p>
           {smallQuest.claimed ? (
-            <p className="mt-2 text-base font-medium">Claimed — reward paid.</p>
-          ) : smallQuest.ready ? (
-            <button
-              type="button"
-              disabled={claimSmall.isPending}
-              onClick={() => claimSmall.mutate(smallQuest.id)}
-              className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-              aria-label={`Claim today's small quest ${i + 1}: ${smallQuest.title}, and receive ${money(smallQuest.rewardCents)}`}
-            >
-              Claim small quest — receive {money(smallQuest.rewardCents)}
-            </button>
+            <p className="mt-2 text-base font-medium">Completed — {money(smallQuest.rewardCents)} paid automatically. Nice work.</p>
           ) : (
-            <p className="mt-2 text-base">Not yet — do it first, then the Claim button appears here.</p>
+            <>
+              <button
+                type="button"
+                onClick={() => onGo(smallQuest.place)}
+                className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+                aria-label={`${smallQuest.goLabel} — quest ${i + 1}: ${smallQuest.title}, earn ${money(smallQuest.rewardCents)}, paid automatically when you complete it`}
+              >
+                {smallQuest.goLabel} — earn {money(smallQuest.rewardCents)}
+              </button>
+              <p className="mt-2 text-base">{smallQuest.ready ? "Done — your money is being paid automatically." : "Tap Go and the game takes you there. The money pays automatically when you complete it."}</p>
+            </>
           )}
         </div>
       ))}
-      <ul className="mt-4 space-y-3">
+      <h3 className="font-display mt-8 text-xl font-semibold">Starter quests</h3>
+      <ul className="mt-3 space-y-3">
         {QUESTS_CLIENT.map((quest) => {
           const done = completedQuestIds.includes(quest.id);
           const ready = !done && questReady(quest.id, player, wardrobe);
@@ -3608,18 +3806,19 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
               <p className="text-lg font-medium">Quest: {quest.title} — reward {money(quest.rewardCents)}</p>
               <p className="mt-1 text-base text-[var(--dim)]">{quest.description}</p>
               {done ? (
-                <p className="mt-2 text-base font-medium">Completed — reward paid. Nice work.</p>
-              ) : ready ? (
-                <button
-                  type="button"
-                  onClick={() => claim.mutate(quest.id)}
-                  className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-                  aria-label={`Claim the quest: ${quest.title}, and receive ${money(quest.rewardCents)}`}
-                >
-                  Claim quest — receive {money(quest.rewardCents)}
-                </button>
+                <p className="mt-2 text-base font-medium">Completed — reward paid automatically. Nice work.</p>
               ) : (
-                <p className="mt-2 text-base">Not yet — do the quest first, then the Claim button appears here.</p>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onGo(quest.place)}
+                    className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+                    aria-label={`${quest.goLabel} — quest: ${quest.title}, earn ${money(quest.rewardCents)}, paid automatically when you complete it`}
+                  >
+                    {quest.goLabel} — earn {money(quest.rewardCents)}
+                  </button>
+                  <p className="mt-2 text-base">{ready ? "Done — your money is being paid automatically." : "Tap Go and the game takes you there. The money pays automatically when you complete it."}</p>
+                </>
               )}
             </li>
           );
@@ -3629,7 +3828,7 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, in
   );
 }
 
-function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function ApartmentsPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const units = useQuery({ queryKey: ["apartments"], queryFn: () => api.viewApartments({}) });
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const move = useMutation({
@@ -3698,7 +3897,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
   player: Player;
   wardrobe: State["wardrobe"];
   petList: Pet[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
@@ -3803,19 +4002,13 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
   );
 }
 
-function LifePanel({ player, wardrobe, childList, childRequests, petList, learnedFacts, discoveredRecipes, say, invalidate, onOpenPeople, onOpenPhone }: { player: Player; wardrobe: State["wardrobe"]; childList: Child[]; childRequests: State["childRequests"]; petList: Pet[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void; onOpenPeople: () => void; onOpenPhone: () => void }) {
+function LifePanel({ player, wardrobe, childList, childRequests, petList, learnedFacts, discoveredRecipes, say, invalidate, onOpenPeople, onOpenPhone }: { player: Player; wardrobe: State["wardrobe"]; childList: Child[]; childRequests: State["childRequests"]; petList: Pet[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void; onOpenPeople: () => void; onOpenPhone: () => void }) {
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const [apartmentsOpen, setApartmentsOpen] = useState(false);
-  const [childName, setChildName] = useState("");
-  const [childNameError, setChildNameError] = useState("");
-  const [petNameError, setPetNameError] = useState("");
   const [roommateNameError, setRoommateNameError] = useState("");
-  const [childAge, setChildAge] = useState(4);
   const [allowanceInputs, setAllowanceInputs] = useState<Record<number, string>>({});
   const [friendUsernames, setFriendUsernames] = useState<Record<number, string>>({});
   const [friendChildNames, setFriendChildNames] = useState<Record<number, string>>({});
-  const [petKind, setPetKind] = useState<"cat" | "dog" | "bird" | "fish" | "turtle" | "bunny">("cat");
-  const [petName, setPetName] = useState("");
   const [roommateNameInput, setRoommateNameInput] = useState("");
   const clean = useMutation({
     mutationFn: async (area: "floors" | "shower" | "bathroom") => await api.cleanHome({ area }),
@@ -3829,24 +4022,9 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
     onError: errorSay,
     onSettled: invalidate,
   });
-  const adoptChildMut = useMutation({
-    mutationFn: async () => await api.adoptChild({ name: childName.trim(), age: childAge }),
-    onSuccess: (result) => { say(result.narration); setChildName(""); },
-    onError: errorSay,
-    onSettled: invalidate,
-  });
   const familyMut = useMutation({
     mutationFn: async (run: () => Promise<{ narration: string }>) => await run(),
     onSuccess: (result) => say(result.narration),
-    onError: errorSay,
-    onSettled: invalidate,
-  });
-  const adoptPetMut = useMutation({
-    mutationFn: async () => await api.adoptPet({ kind: petKind, name: petName.trim() }),
-    onSuccess: async (result) => {
-      if (petKind === "bunny") { await playBoing(); await delay(ANNOUNCE_GAP_MS); }
-      say(result.narration); setPetName("");
-    },
     onError: errorSay,
     onSettled: invalidate,
   });
@@ -4075,59 +4253,16 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
             ))}
           </ul>
         )}
-        <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-          <label htmlFor="child-name" className="text-lg font-medium">Welcome a child — their name</label>
-          <input {...FIELDS.adoptChild.name} id="child-name" className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-lg" value={childName} onChange={(e) => setChildName(e.target.value)} autoComplete="off" />
-          {childNameError && <p role="alert" className="mt-2 text-base text-[var(--danger)]">{childNameError}</p>}
-          <p className="mt-3 text-lg">Age: {childAge} years old</p>
-          <div className="mt-2 flex gap-3">
-            <button type="button" aria-label="Child younger" onClick={() => { const next = Math.max(0, childAge - 1); setChildAge(next); say(`Age: ${next} years old.`); }} className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">− Younger</button>
-            <button type="button" aria-label="Child older" onClick={() => { const next = Math.min(17, childAge + 1); setChildAge(next); say(`Age: ${next} years old.`); }} className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">+ Older</button>
-          </div>
-          <button
-            type="button"
-            onClick={() => { if (!childName.trim()) { setChildNameError("Give your child a name first, then welcome them home."); return; } setChildNameError(""); adoptChildMut.mutate(); }}
-            className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-          >
-            Welcome this child into our family
-          </button>
-        </div>
         {petList.length > 0 && (
           <ul className="mt-4 space-y-1 text-lg">
             {petList.map((pt) => (<li key={pt.id}>{pt.name} the {pt.kind} — {pt.healthText}</li>))}
           </ul>
         )}
-        <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
-          <p className="text-lg font-medium">Adopt a pet</p>
-          <p className="mt-1 text-base text-[var(--dim)]">
-            You can adopt right here, or go meet the pets in person at the pet shop, on the map in
-            Shopping, beside the park — cats, dogs, bunnies, birds, fish, and turtles, plus all the food, beds,
-            bowls, and toys they need.
-          </p>
-          <p className="mt-1 text-base text-[var(--dim)]">
-            {player.petFriendly
-              ? `Your apartment is pet-friendly. ${player.petDepositPaid ? "Your $200 pet deposit is already paid." : "The first pet needs the $200 pet deposit."} Pet rent is $50 a month per pet.`
-              : "Your apartment isn't pet-friendly — visit the Aurora Heights — leasing office to view pet-friendly apartments (some have a built-in aquarium) and move first."}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2" role="radiogroup" aria-label="Kind of pet">
-            {(["cat", "dog", "bunny", "bird", "fish", "turtle"] as const).map((kind) => (
-              <label key={kind} className="flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--border)] px-4 py-2 text-base capitalize has-checked:border-[var(--accent)] has-checked:bg-[var(--accent-soft)]">
-                <input type="radio" name="pet-kind" className="sr-only" value={kind} checked={petKind === kind} onChange={() => setPetKind(kind)} />
-                {kind}
-              </label>
-            ))}
-          </div>
-          <label htmlFor="pet-name" className="mt-3 block text-lg font-medium">Your {petKind}'s name</label>
-          <input {...FIELDS.adoptPet.name} id="pet-name" className="mt-2 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-3 text-lg" value={petName} onChange={(e) => setPetName(e.target.value)} autoComplete="off" />
-          {petNameError && <p role="alert" className="mt-2 text-base text-[var(--danger)]">{petNameError}</p>}
-          <button
-            type="button"
-            onClick={() => { if (!petName.trim()) { setPetNameError("Give your pet a name first, then adopt them."); return; } setPetNameError(""); adoptPetMut.mutate(); }}
-            className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-          >
-            Adopt this {petKind}
-          </button>
-        </div>
+        <p className="mt-3 text-base leading-relaxed">
+          To adopt a pet, go to the pet shop on the Map — naming your pet happens there, when you
+          actually adopt. To welcome a child, go to the Adoption Center — adoption center on the
+          Map — naming happens there, when you actually adopt. Nothing to name pops up at home.
+        </p>
       </div>
 
       <div className="mt-8">
@@ -4233,7 +4368,7 @@ const SERVING_MENU = [
  *  gather ingredients in a basket, cook — by hand, step by step, or
  *  automatically — serve, and run the card machine, which does the
  *  math automatically. Every sound finishes before its announcement. */
-function RestaurantWorkPanel({ placeName, player, say, invalidate }: { placeName: string; player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function RestaurantWorkPanel({ placeName, player, say, invalidate }: { placeName: string; player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const [stage, setStage] = useState<"idle" | "arrived" | "seated" | "ordered" | "gathered" | "cooking" | "served" | "paid">("idle");
   const [completed, setCompleted] = useState(0);
   // Customers come in AUTOMATICALLY during a shift (Selena, Dec 2026)
@@ -4394,7 +4529,7 @@ function StorePanel(props: {
   bagged: CartItem[];
   section: Section;
   onSectionChange: (section: Section) => void;
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onLeave: () => void;
 }) {
@@ -4793,8 +4928,8 @@ function StorePanel(props: {
               await playMirrorChime();
               await delay(ANNOUNCE_GAP_MS);
               const spoken = `The talking mirror looks at exactly what you are trying on. ${v.headline} ${v.detail}`;
-              speakMirrorVerdict(spoken);
-              say(spoken, { assertive: true });
+              const spoke = speakMirrorVerdict(spoken);
+              say(spoken, spoke ? { logOnly: true } : { assertive: true });
               setVerdict(v);
             }}
             className="mt-4 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)] disabled:opacity-50"
@@ -4852,7 +4987,7 @@ function CartAndCheckout(props: {
   onBagItem: (id: number) => void;
   onCashierBag: () => void;
   onFinish: () => void;
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
 }) {
   const { inCart, onCounter, scanned, paid, bagged } = props;
   const totalItems = inCart.length + onCounter.length + scanned.length + paid.length + bagged.length;
@@ -5044,7 +5179,7 @@ function MusicShopPanel(props: {
   scanned: CartItem[];
   paid: CartItem[];
   bagged: CartItem[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onLeave: () => void;
 }) {
@@ -5419,7 +5554,7 @@ type CuddlyPetClientId = (typeof CUDDLY_PETS_CLIENT)[number]["id"];
  *  them a name, and adopt. The pet joins the same saved pets list as
  *  home adoption — pet-friendly apartments only, $200 pet deposit
  *  once, $50 a month pet rent, all said out loud before you tap. */
-function CuddlyAdoptionPanel({ player, petList, say, invalidate }: { player: Player; petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function CuddlyAdoptionPanel({ player, petList, say, invalidate }: { player: Player; petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const [kindFilter, setKindFilter] = useState<string>("all");
   const [petName, setPetName] = useState("");
   const [petNameError, setPetNameError] = useState("");
@@ -5616,7 +5751,7 @@ const CUDDLY_WORK_TASKS: { id: string; title: string; steps: { label: string; de
   },
 ];
 
-function CuddlyWorkPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function CuddlyWorkPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
@@ -5741,7 +5876,7 @@ function CuddlyWorkPanel({ player, say, invalidate }: { player: Player; say: (te
 /** Café extras: pet-friendly (bring cats and dogs), café job application
  *  and shifts. The full menu is the catalog below; café music is the
  *  unchanged Café 1, 6, 8 rotation. */
-function CafePanel({ player, petList, say, invalidate }: { player: Player; petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function CafePanel({ player, petList, say, invalidate }: { player: Player; petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const [broughtPet, setBroughtPet] = useState<string | null>(null);
   const errorSay = (error: Error) => say(`That didn't work: ${error.message}`);
   const applyBarista = useMutation({
@@ -5893,7 +6028,7 @@ const PREP_ITEMS: { id: string; label: string; shape: string; shapeSound: Kitche
  *  and cake orders, prep and bake (manual or automatic), ring up cash
  *  or card with automatic money and change, keep the order book, and
  *  watch the back-room stock. Timed mode is a switch, default not timed. */
-function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const queryClient = useQueryClient();
   const bakery = useQuery({ queryKey: ["bakery-state"], queryFn: () => api.getBakeryState({}) });
   const refreshBakery = () => queryClient.invalidateQueries({ queryKey: ["bakery-state"] });
@@ -6936,7 +7071,7 @@ const HOME_RECIPES: { category: string; name: string; needs: string; steps: stri
 function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalidate }: {
   wardrobe: State["wardrobe"];
   petList: Pet[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   cook: (id: number) => void;
   experiment: (ids: number[]) => void;
   clean: (area: "floors" | "shower" | "bathroom") => void;
@@ -7238,7 +7373,7 @@ type Shell = State["shells"][number];
 
 function SeaCreatureButtons({ creature, say, invalidate, showSell }: {
   creature: SeaCreature;
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   showSell?: boolean;
 }) {
@@ -7300,7 +7435,7 @@ function SeaCreatureButtons({ creature, say, invalidate, showSell }: {
 
 function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
   creatures: SeaCreature[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   showSell?: boolean;
 }) {
@@ -7386,7 +7521,7 @@ function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
 
 function SeaCreatureList({ creatures, say, invalidate, showSell, emptyText }: {
   creatures: SeaCreature[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   showSell?: boolean;
   emptyText: string;
@@ -7421,7 +7556,7 @@ function AquariumPanel({ player, seaCreatures, breedingJournal, say, invalidate 
   player: Player;
   seaCreatures: State["seaCreatures"];
   breedingJournal: State["breedingJournal"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const breed = useMutation({
@@ -7501,7 +7636,7 @@ function AquariumPanel({ player, seaCreatures, breedingJournal, say, invalidate 
 
 function ShellsPanel({ shells, say, invalidate }: {
   shells: State["shells"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const choice = useMutation({
@@ -7569,7 +7704,7 @@ function ShellsPanel({ shells, say, invalidate }: {
 function NetsPanel({ nets, place, say, invalidate }: {
   nets: State["nets"];
   place: "pier" | "dock" | "freshandgo";
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const buy = useMutation({
@@ -7652,7 +7787,7 @@ function NetsPanel({ nets, place, say, invalidate }: {
 function BeachPanel({ player, shells, say, invalidate }: {
   player: Player;
   shells: State["shells"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const walk = useMutation({
@@ -7727,7 +7862,7 @@ function SeaShopPanel({ player, stock, seaCreatures, say, invalidate }: {
   player: Player;
   stock: State["seaShopStock"];
   seaCreatures: State["seaCreatures"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const [filter, setFilter] = useState("all");
@@ -7811,7 +7946,7 @@ function SeaShopPanel({ player, stock, seaCreatures, say, invalidate }: {
  *  here and gives shots/vaccinations. The game tells the player
  *  when shots are due: in the welcome, in the pet list at home,
  *  and right here. Open 24 hours, like everything in town. */
-function HospitalPetPanel({ petList, say, invalidate }: { petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function HospitalPetPanel({ petList, say, invalidate }: { petList: Pet[]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const care = useMutation({
     mutationFn: async (args: { petId: number; care: "treatment" | "shots" }) => await api.hospitalPetCare(args),
     onSuccess: (result) => say(result.narration),
@@ -7879,7 +8014,7 @@ function HospitalPetPanel({ petList, say, invalidate }: { petList: Pet[]; say: (
   );
 }
 
-function JobCenterPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function JobCenterPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const getDoc = useMutation({
     mutationFn: async (kind: "id" | "license") => await api.getJobCenterDocument({ kind }),
     onSuccess: (result) => say(result.narration),
@@ -7914,7 +8049,7 @@ function JobCenterPanel({ player, say, invalidate }: { player: Player; say: (tex
 
 /** Harbor Bank — bank: debit card, credit card, house loans.
  *  The ATM right next door moves money on and off the debit card. */
-function HarborBankPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function HarborBankPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const [loanHouse, setLoanHouse] = useState("");
   const [loanError, setLoanError] = useState("");
   const [repayAmount, setRepayAmount] = useState("100");
@@ -8009,7 +8144,7 @@ function HarborBankPanel({ player, say, invalidate }: { player: Player; say: (te
 
 /** ATM next to Harbor Bank: transfer cash onto the debit card,
  *  or withdraw cash from it. */
-function AtmPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function AtmPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
   const [amount, setAmount] = useState("50");
   const [amountError, setAmountError] = useState("");
   const transfer = useMutation({
@@ -8058,7 +8193,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
   player: Player;
   wardrobe: State["wardrobe"];
   ownedHouses: State["ownedHouses"];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const [visitNumber, setVisitNumber] = useState("");
@@ -8296,7 +8431,7 @@ function HousesPanel({ player, wardrobe, ownedHouses, say, invalidate }: {
  *  pre-teens, and teens waiting for a family, each with age, looks,
  *  and ethnicity told plainly. Adopting is free. */
 function AdoptionCenterPanel({ say, invalidate }: {
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
 }) {
   const [group, setGroup] = useState("all");
@@ -8401,7 +8536,7 @@ function GenericPlacePanel(props: {
   scanned: CartItem[];
   paid: CartItem[];
   bagged: CartItem[];
-  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onLeave: () => void;
   seaCreatures: State["seaCreatures"];
@@ -9316,7 +9451,7 @@ function WardrobePanel({
 }: {
   player: Player;
   wardrobe: State["wardrobe"];
-  say: (text: string, opts?: { assertive?: boolean }) => void;
+  say: (text: string, opts?: { assertive?: boolean; logOnly?: boolean }) => void;
   invalidate: () => void;
   onBack: () => void;
 }) {
@@ -9333,8 +9468,8 @@ function WardrobePanel({
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ")}. ${v.headline} ${detail}`;
-      speakMirrorVerdict(spoken);
-      say(`${result.narration} ${spoken}`, { assertive: true });
+      const spoke = speakMirrorVerdict(spoken);
+      say(`${result.narration} ${spoken}`, spoke ? { logOnly: true } : { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -9355,8 +9490,8 @@ function WardrobePanel({
       await playMirrorChime();
       await delay(ANNOUNCE_GAP_MS);
       const spoken = `The talking mirror looks at exactly what you are wearing: ${wornList(result.outfit).join(", ") || "nothing yet"}. ${v.headline} ${v.detail}`;
-      speakMirrorVerdict(spoken);
-      say(`${result.narration} ${spoken}`, { assertive: true });
+      const spoke = speakMirrorVerdict(spoken);
+      say(`${result.narration} ${spoken}`, spoke ? { logOnly: true } : { assertive: true });
     },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
