@@ -117,6 +117,16 @@ function assertTargetReachable(them: Profile) {
   }
 }
 
+const snippet = (body: string) => body.length > 120 ? `${body.slice(0, 117)}...` : body;
+/** Tagging: @everyone tags all; @[Username] or @Username tags one. */
+function tagInfo(body: string, username: string) {
+  const lower = body.toLowerCase();
+  const mentionsEveryone = /(^|\s)@everyone\b/.test(lower);
+  const taggedMe = mentionsEveryone || lower.includes(`@[${username.toLowerCase()}]`) ||
+    new RegExp(`(^|\\s)@${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(body);
+  return { mentionsEveryone, taggedMe };
+}
+
 /** Ringing calls nobody answered become missed; old signals age out;
  *  Public Chat messages and texts older than two days are cleared. */
 async function tidyPhone(ctx: Ctx) {
@@ -259,8 +269,14 @@ export const phoneActions = {
         .nullable(),
       unreadTexts: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), body: z.string() })),
       publicChat: z.array(z.object({
-        id: z.number(), username: z.string(), isCreator: z.boolean(),
+        id: z.number(), fromId: z.string(), username: z.string(), isCreator: z.boolean(),
         body: z.string(), mine: z.boolean(), at: z.number(),
+        replyToId: z.number().nullable(), replyToUsername: z.string(), replyToBody: z.string(),
+        mentionsEveryone: z.boolean(), taggedMe: z.boolean(),
+      })),
+      reports: z.array(z.object({
+        id: z.number(), reporterUsername: z.string(), kind: z.enum(["public", "text"]),
+        messageId: z.number(), reportedUsername: z.string(), body: z.string(), at: z.number(),
       })),
       signals: z.array(
         z.object({
@@ -391,16 +407,30 @@ export const phoneActions = {
         .limit(50);
       const publicChat = chatRows.reverse().map((m) => ({
         id: m.id,
+        fromId: m.fromPublicId,
         username: m.username,
         isCreator: isCreatorName(m.username.toLowerCase()),
         body: m.body,
         mine: m.fromPublicId === me.publicId,
         at: m.createdAt.getTime(),
+        replyToId: m.replyToId,
+        replyToUsername: m.replyToUsername,
+        replyToBody: m.replyToBody,
+        ...tagInfo(m.body, me.username),
       }));
+      const reports = isCreatorName(me.usernameLower)
+        ? (await db.select().from(schema.messageReports).orderBy(desc(schema.messageReports.id)).limit(50))
+            .map((r) => ({
+              id: r.id, reporterUsername: r.reporterUsername, kind: r.kind,
+              messageId: r.messageId, reportedUsername: r.reportedUsername,
+              body: r.body, at: r.createdAt.getTime(),
+            }))
+        : [];
 
       return {
         me: { id: me.publicId, username: me.username, isCreator: isCreatorName(me.usernameLower), muted: isMuted(me), kicked: isKicked(me) },
         publicChat,
+        reports,
         people,
         incomingRequests: incoming.map((r) => ({
           id: r.id,
@@ -505,7 +535,7 @@ export const phoneActions = {
 
   sendText: defineAction({
     description: "Sends a text message from this player's Marina Coast 18 Pro phone to another player.",
-    request: z.object({ deviceSecret, toId: publicId, body: z.string().trim().min(1).max(1000) }),
+    request: z.object({ deviceSecret, toId: publicId, body: z.string().trim().min(1).max(1000), replyToId: z.number().int().positive().optional() }),
     response: z.object({ narration: z.string(), messageId: z.number() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -515,9 +545,22 @@ export const phoneActions = {
       const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
       assertTargetReachable(them);
+      let reply: { replyToId: number | null; replyToUsername: string; replyToBody: string } =
+        { replyToId: null, replyToUsername: "", replyToBody: "" };
+      if (args.replyToId) {
+        const [orig] = await db.select().from(schema.textMessages).where(eq(schema.textMessages.id, args.replyToId)).limit(1);
+        if (orig && ((orig.fromPublicId === me.publicId && orig.toPublicId === them.publicId) ||
+            (orig.fromPublicId === them.publicId && orig.toPublicId === me.publicId))) {
+          reply = {
+            replyToId: orig.id,
+            replyToUsername: orig.fromPublicId === me.publicId ? me.username : them.username,
+            replyToBody: snippet(orig.body),
+          };
+        }
+      }
       const [row] = await db
         .insert(schema.textMessages)
-        .values({ fromPublicId: me.publicId, toPublicId: them.publicId, body: args.body })
+        .values({ fromPublicId: me.publicId, toPublicId: them.publicId, body: args.body, ...reply })
         .returning({ id: schema.textMessages.id });
       ctx.invalidateQueries();
       return { narration: `Text sent to ${them.username}: ${args.body}`, messageId: row?.id ?? 0 };
@@ -529,7 +572,11 @@ export const phoneActions = {
     request: z.object({ deviceSecret, withId: publicId }),
     response: z.object({
       withUsername: z.string(),
-      messages: z.array(z.object({ id: z.number(), mine: z.boolean(), body: z.string(), at: z.number() })),
+      messages: z.array(z.object({
+        id: z.number(), mine: z.boolean(), body: z.string(), at: z.number(),
+        replyToId: z.number().nullable(), replyToUsername: z.string(), replyToBody: z.string(),
+        mentionsEveryone: z.boolean(), taggedMe: z.boolean(),
+      })),
     }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -555,6 +602,8 @@ export const phoneActions = {
         withUsername: them?.username ?? "another player",
         messages: rows.map((r) => ({
           id: r.id, mine: r.fromPublicId === me.publicId, body: r.body, at: r.createdAt.getTime(),
+          replyToId: r.replyToId, replyToUsername: r.replyToUsername, replyToBody: r.replyToBody,
+          ...tagInfo(r.body, me.username),
         })),
       };
     },
@@ -643,15 +692,24 @@ export const phoneActions = {
 
   postPublicChat: defineAction({
     description: "Posts a message to Public Chat, where every player is automatically in and can talk constantly. Notifications on/off is each player's own setting on their device.",
-    request: z.object({ deviceSecret, body: z.string().trim().min(1).max(500) }),
+    request: z.object({ deviceSecret, body: z.string().trim().min(1).max(500), replyToId: z.number().int().positive().optional() }),
     response: z.object({ narration: z.string(), messageId: z.number() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
       assertCanTalk(me);
+      let reply: { replyToId: number | null; replyToUsername: string; replyToBody: string } =
+        { replyToId: null, replyToUsername: "", replyToBody: "" };
+      if (args.replyToId) {
+        const [orig] = await db.select().from(schema.publicChatMessages)
+          .where(eq(schema.publicChatMessages.id, args.replyToId)).limit(1);
+        if (orig) {
+          reply = { replyToId: orig.id, replyToUsername: orig.username, replyToBody: snippet(orig.body) };
+        }
+      }
       const [row] = await db
         .insert(schema.publicChatMessages)
-        .values({ fromPublicId: me.publicId, username: me.username, body: args.body })
+        .values({ fromPublicId: me.publicId, username: me.username, body: args.body, ...reply })
         .returning({ id: schema.publicChatMessages.id });
       ctx.invalidateQueries();
       return { narration: `Public Chat, you said: ${args.body}`, messageId: row?.id ?? 0 };
@@ -710,6 +768,54 @@ export const phoneActions = {
       });
       ctx.invalidateQueries();
       return { ok: true };
+    },
+  }),
+
+  reportMessage: defineAction({
+    description: "Reports one Public Chat message or text to Phoenix, the Creator, from the message's Report action.",
+    request: z.object({
+      deviceSecret,
+      kind: z.enum(["public", "text"]),
+      messageId: z.number().int().positive(),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      let reportedPublicId = "";
+      let reportedUsername = "";
+      let body = "";
+      if (args.kind === "public") {
+        const [m] = await db.select().from(schema.publicChatMessages)
+          .where(eq(schema.publicChatMessages.id, args.messageId)).limit(1);
+        if (!m) throw new Error("That message is not in Public Chat anymore.");
+        reportedPublicId = m.fromPublicId; reportedUsername = m.username; body = m.body;
+      } else {
+        const [m] = await db.select().from(schema.textMessages)
+          .where(eq(schema.textMessages.id, args.messageId)).limit(1);
+        if (!m || (m.fromPublicId !== me.publicId && m.toPublicId !== me.publicId)) {
+          throw new Error("That text is not in your conversation anymore.");
+        }
+        reportedPublicId = m.fromPublicId;
+        const [them] = await db.select().from(schema.phoneProfiles)
+          .where(eq(schema.phoneProfiles.publicId, m.fromPublicId)).limit(1);
+        reportedUsername = them?.username ?? "another player";
+        body = m.body;
+      }
+      if (reportedPublicId === me.publicId) throw new Error("That is your own message.");
+      const [dupe] = await db.select().from(schema.messageReports).where(and(
+        eq(schema.messageReports.reporterPublicId, me.publicId),
+        eq(schema.messageReports.kind, args.kind),
+        eq(schema.messageReports.messageId, args.messageId),
+      )).limit(1);
+      if (dupe) return { narration: `You already reported that message from ${reportedUsername}. Phoenix, the Creator, has it.` };
+      await db.insert(schema.messageReports).values({
+        reporterPublicId: me.publicId, reporterUsername: me.username,
+        kind: args.kind, messageId: args.messageId,
+        reportedPublicId, reportedUsername, body: snippet(body),
+      });
+      ctx.invalidateQueries();
+      return { narration: `Reported. Phoenix, the Creator, will see that message from ${reportedUsername}: ${snippet(body)}` };
     },
   }),
 

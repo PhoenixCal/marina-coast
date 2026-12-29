@@ -103,6 +103,8 @@ export function PhoneSystem({
   const chatDraftRef = useRef("");
   const chatBoxRef = useRef<HTMLTextAreaElement | null>(null);
   const [chatError, setChatError] = useState("");
+  const [chatReplyTo, setChatReplyTo] = useState<{ id: number; username: string; body: string } | null>(null);
+  const [textReplyTo, setTextReplyTo] = useState<{ id: number; username: string; body: string } | null>(null);
   const [chatNotify, setChatNotify] = useState<boolean>(() => {
     try { return window.localStorage.getItem(CHAT_NOTIFY_KEY) !== "off"; } catch { return true; }
   });
@@ -416,7 +418,9 @@ export function PhoneSystem({
         // One chime for the batch, then each message announced.
         void playChime().catch(() => undefined).then(() => {
           for (const m of fresh) {
-            sayRef.current(`Public Chat, ${m.username}${m.isCreator ? " · Creator badge" : ""}: ${m.body}`);
+            const tag = m.mentionsEveryone ? " tagged everyone" : m.taggedMe ? " tagged you" : "";
+            const reply = m.replyToUsername ? `, replying to ${m.replyToUsername}` : "";
+            sayRef.current(`Public Chat message from ${m.username}${m.isCreator ? ", Creator badge" : ""}${tag}${reply}: ${m.body}`);
           }
         });
       }
@@ -608,7 +612,8 @@ export function PhoneSystem({
     }
     setDraftError("");
     try {
-      const result = await api.sendText({ deviceSecret: secret(), toId: conversationId, body });
+      const result = await api.sendText({ deviceSecret: secret(), toId: conversationId, body, ...(textReplyTo ? { replyToId: textReplyTo.id } : {}) });
+      setTextReplyTo(null);
       draftByConversationRef.current.delete(conversationId);
       if (draftBoxRef.current) draftBoxRef.current.value = "";
       sayRef.current(result.narration);
@@ -629,7 +634,8 @@ export function PhoneSystem({
     }
     setChatError("");
     try {
-      const result = await api.postPublicChat({ deviceSecret: secret(), body });
+      const result = await api.postPublicChat({ deviceSecret: secret(), body, ...(chatReplyTo ? { replyToId: chatReplyTo.id } : {}) });
+      setChatReplyTo(null);
       chatDraftRef.current = "";
       if (chatBoxRef.current) chatBoxRef.current.value = "";
       sayRef.current(result.narration);
@@ -639,6 +645,25 @@ export function PhoneSystem({
       sayRef.current(message);
     }
     void pollRef.current();
+  };
+
+  const reportMessage = async (kind: "public" | "text", messageId: number, username: string) => {
+    try {
+      const result = await api.reportMessage({ deviceSecret: secret(), kind, messageId });
+      sayRef.current(result.narration);
+    } catch (error) {
+      sayRef.current(error instanceof Error ? error.message : `That report about ${username} did not send — try again.`);
+    }
+    void pollRef.current();
+  };
+
+  const insertTag = (box: HTMLTextAreaElement | null, draft: { get: () => string; set: (v: string) => void }, tag: string, who: string) => {
+    const current = box?.value ?? draft.get();
+    const next = current.trim() ? `${current.trimEnd()} ${tag} ` : `${tag} `;
+    if (box) box.value = next;
+    draft.set(next);
+    box?.focus();
+    sayRef.current(`Tagged ${who}. Your message so far: ${next.trim()}`);
   };
 
   const toggleChatNotify = (on: boolean) => {
@@ -1061,7 +1086,26 @@ export function PhoneSystem({
 
           {rulesSection}
 
+          {sync?.me.isCreator && (sync.reports.length > 0) && (
+            <div className="mt-4 rounded-xl border-2 border-[var(--danger)] bg-[var(--surface)] px-4 py-4">
+              <h3 className="font-display text-xl font-semibold">Message reports — Creator only</h3>
+              <ul className="mt-2 space-y-2">
+                {sync.reports.map((r) => (
+                  <li key={r.id} className="text-base">
+                    {r.reporterUsername} reported {r.reportedUsername} in {r.kind === "public" ? "Public Chat" : "a text"}: {r.body}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-base text-[var(--dim)]">Mute or kick from the Friends tab if they broke the rules.</p>
+            </div>
+          )}
+
           <h3 className="font-display mt-6 text-xl font-semibold">Messages</h3>
+          <p className="mt-1 text-base text-[var(--dim)]">
+            Each message says who it is from. Swipe to a message, then keep swiping for its
+            Reply and Report buttons. Tag people with the tag buttons under the message box,
+            or type @everyone or @[username].
+          </p>
           <p className="mt-1 text-base text-[var(--dim)]">Messages clear automatically after two days.</p>
           {(sync?.publicChat.length ?? 0) === 0 ? (
             <p className="mt-2 text-base text-[var(--dim)]">
@@ -1071,8 +1115,33 @@ export function PhoneSystem({
             <ol className="mt-3 space-y-2" aria-label="Public Chat messages">
               {sync!.publicChat.map((m) => (
                 <li key={m.id} className={`rounded-xl px-3 py-2 text-base ${m.mine ? "bg-[var(--accent-soft)]" : "bg-[var(--surface)] border border-[var(--border)]"}`}>
-                  <span className="font-semibold">{m.mine ? "You" : m.username}{m.isCreator ? " · Creator badge" : ""}: </span>
-                  {m.body}
+                  <p aria-label={`Message from ${m.mine ? "you" : m.username}${m.isCreator ? ", Creator badge" : ""}${m.mentionsEveryone ? ", tagged everyone" : m.taggedMe && !m.mine ? ", tagged you" : ""}${m.replyToUsername ? `, replying to ${m.replyToUsername}: ${m.replyToBody}` : ""}. ${m.body}. Actions: Reply${m.mine ? "" : " and Report"} buttons follow this message.`}>
+                    <span className="font-semibold">{m.mine ? "You" : m.username}{m.isCreator ? " · Creator badge" : ""}: </span>
+                    {m.replyToUsername && <span className="text-[var(--dim)]">replying to {m.replyToUsername} (“{m.replyToBody}”) — </span>}
+                    {m.body}
+                    {m.mentionsEveryone && <span className="font-semibold"> [tagged everyone]</span>}
+                    {m.taggedMe && !m.mine && !m.mentionsEveryone && <span className="font-semibold"> [tagged you]</span>}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button"
+                      onClick={() => {
+                        setChatReplyTo({ id: m.id, username: m.username, body: m.body });
+                        sayRef.current(`Replying to ${m.mine ? "your message" : `${m.username}'s message`}: ${m.body}. Type your reply in the message box below, then Send to Public Chat.`);
+                        chatBoxRef.current?.focus();
+                      }}
+                      aria-label={`Reply to ${m.mine ? "your" : `${m.username}'s`} Public Chat message: ${m.body}`}
+                      className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                      Reply
+                    </button>
+                    {!m.mine && (
+                      <button type="button"
+                        onClick={() => void reportMessage("public", m.id, m.username)}
+                        aria-label={`Report ${m.username}'s Public Chat message to Phoenix, the Creator: ${m.body}`}
+                        className="min-h-11 rounded-lg border-2 border-[var(--danger)] px-4 py-2 text-base font-semibold">
+                        Report
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ol>
@@ -1098,6 +1167,34 @@ export function PhoneSystem({
             onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; stopComposing(); }}
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
           />
+          {chatReplyTo && (
+            <p className="mt-2 rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-base">
+              Replying to {chatReplyTo.username}: “{chatReplyTo.body}”
+              <button type="button" onClick={() => { setChatReplyTo(null); sayRef.current("Reply cancelled. Your next message will not be a reply."); }}
+                aria-label="Cancel reply" className="ml-3 min-h-11 rounded-lg border border-[var(--border)] px-3 py-1 font-medium">
+                Cancel reply
+              </button>
+            </p>
+          )}
+          <div className="mt-3">
+            <p className="text-base font-medium">Tag someone in your message</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button"
+                onClick={() => insertTag(chatBoxRef.current, { get: () => chatDraftRef.current, set: (v) => { chatDraftRef.current = v; } }, "@everyone", "everyone")}
+                aria-label="Tag everyone in my Public Chat message"
+                className="min-h-11 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-semibold text-[var(--on-accent)]">
+                Tag everyone
+              </button>
+              {people.map((person) => (
+                <button key={person.id} type="button"
+                  onClick={() => insertTag(chatBoxRef.current, { get: () => chatDraftRef.current, set: (v) => { chatDraftRef.current = v; } }, `@[${person.username}]`, person.username)}
+                  aria-label={`Tag ${person.username} in my Public Chat message`}
+                  className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                  Tag {person.username}
+                </button>
+              ))}
+            </div>
+          </div>
           {chatError && <p className="mt-2 text-base text-[var(--danger)]">{chatError}</p>}
           <button
             type="button"
@@ -1146,8 +1243,31 @@ export function PhoneSystem({
                 <ol className="mt-3 space-y-2" aria-label={`Texts with ${thread.withUsername}`}>
                   {thread.messages.map((m) => (
                     <li key={m.id} className={`rounded-xl px-3 py-2 text-base ${m.mine ? "bg-[var(--accent-soft)]" : "bg-[var(--bg)]"}`}>
-                      <span className="font-medium">{m.mine ? "You" : thread.withUsername}: </span>
-                      {m.body}
+                      <p aria-label={`Message from ${m.mine ? "you" : thread.withUsername}${m.replyToUsername ? `, replying to ${m.replyToUsername}: ${m.replyToBody}` : ""}. ${m.body}. Actions: Reply${m.mine ? "" : " and Report"} buttons follow this message.`}>
+                        <span className="font-medium">{m.mine ? "You" : thread.withUsername}: </span>
+                        {m.replyToUsername && <span className="text-[var(--dim)]">replying to {m.replyToUsername} (“{m.replyToBody}”) — </span>}
+                        {m.body}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <button type="button"
+                          onClick={() => {
+                            setTextReplyTo({ id: m.id, username: m.mine ? (sync?.me.username ?? "You") : thread.withUsername, body: m.body });
+                            sayRef.current(`Replying to ${m.mine ? "your text" : `${thread.withUsername}'s text`}: ${m.body}. Type your reply in the text box below, then Send text.`);
+                            draftBoxRef.current?.focus();
+                          }}
+                          aria-label={`Reply to ${m.mine ? "your" : `${thread.withUsername}'s`} text: ${m.body}`}
+                          className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                          Reply
+                        </button>
+                        {!m.mine && (
+                          <button type="button"
+                            onClick={() => void reportMessage("text", m.id, thread.withUsername)}
+                            aria-label={`Report ${thread.withUsername}'s text to Phoenix, the Creator: ${m.body}`}
+                            className="min-h-11 rounded-lg border-2 border-[var(--danger)] px-4 py-2 text-base font-semibold">
+                            Report
+                          </button>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ol>
@@ -1177,6 +1297,15 @@ export function PhoneSystem({
                 onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); stopComposing(); }}
                 className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
               />
+              {textReplyTo && (
+                <p className="mt-2 rounded-xl bg-[var(--accent-soft)] px-3 py-2 text-base">
+                  Replying to {textReplyTo.username}: “{textReplyTo.body}”
+                  <button type="button" onClick={() => { setTextReplyTo(null); sayRef.current("Reply cancelled."); }}
+                    aria-label="Cancel reply" className="ml-3 min-h-11 rounded-lg border border-[var(--border)] px-3 py-1 font-medium">
+                    Cancel reply
+                  </button>
+                </p>
+              )}
               {draftError && <p className="mt-2 text-base text-[var(--danger)]">{draftError}</p>}
               <button
                 type="button"

@@ -429,6 +429,9 @@ export const textMessages = sqliteTable("text_messages", {
   fromPublicId: text("from_public_id").notNull(),
   toPublicId: text("to_public_id").notNull(),
   body: text("body").notNull(),
+  replyToId: integer("reply_to_id"),
+  replyToUsername: text("reply_to_username").notNull().default(""),
+  replyToBody: text("reply_to_body").notNull().default(""),
   readAt: integer("read_at", { mode: "timestamp_ms" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
@@ -466,6 +469,23 @@ export const publicChatMessages = sqliteTable("public_chat_messages", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   fromPublicId: text("from_public_id").notNull(),
   username: text("username").notNull(),
+  body: text("body").notNull(),
+  replyToId: integer("reply_to_id"),
+  replyToUsername: text("reply_to_username").notNull().default(""),
+  replyToBody: text("reply_to_body").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Message reports (Selena, 2026-12-28): Reply/Report actions on every
+// message; reports go to Phoenix, the Creator, only.
+export const messageReports = sqliteTable("message_reports", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  reporterPublicId: text("reporter_public_id").notNull(),
+  reporterUsername: text("reporter_username").notNull(),
+  kind: text("kind", { enum: ["public", "text"] }).notNull(),
+  messageId: integer("message_id").notNull(),
+  reportedPublicId: text("reported_public_id").notNull(),
+  reportedUsername: text("reported_username").notNull(),
   body: text("body").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });

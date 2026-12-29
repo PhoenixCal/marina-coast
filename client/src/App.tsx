@@ -824,7 +824,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"game" | "map" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
@@ -1332,22 +1332,22 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     stepDirection(dir);
   };
 
-  const startStepByStep = (dest: DestKey) => {
-    if (stepsBetween(streetPos, PLACES[dest].pos) === 0) {
+  const startStepByStep = (dest: DestKey, fromPos: StreetPos = streetPos) => {
+    if (stepsBetween(fromPos, PLACES[dest].pos) === 0) {
       say(`You're already standing in front of ${PLACES[dest].label}. Use the "${PLACES[dest].enterLabel}" button to go in.`);
       return;
     }
     setGuideDest(dest);
-    const dir = nextStepDir(streetPos, PLACES[dest].pos);
+    const dir = nextStepDir(fromPos, PLACES[dest].pos);
     say(
-      `Walking step by step to ${PLACES[dest].label}: ${stepsBetween(streetPos, PLACES[dest].pos)} steps in all — ${directionsText(streetPos, PLACES[dest].pos)}. First, head ${dir ?? ""}. Press the big "Walk next step" button, or Walk ${dir ?? ""}, and I'll tell you each step as you go.`,
+      `Walking step by step to ${PLACES[dest].label}: ${stepsBetween(fromPos, PLACES[dest].pos)} steps in all — ${directionsText(fromPos, PLACES[dest].pos)}. First, head ${dir ?? ""}. Press the big "Walk next step" button, or Walk ${dir ?? ""}, and I'll tell you each step as you go.`,
     );
   };
 
-  const autoWalkTo = async (dest: DestKey) => {
+  const autoWalkTo = async (dest: DestKey, fromPos: StreetPos = streetPos) => {
     if (traveling || steppingRef.current) return;
     const target = PLACES[dest].pos;
-    if (stepsBetween(streetPos, target) === 0) {
+    if (stepsBetween(fromPos, target) === 0) {
       say(`Auto Walk: you're already standing in front of ${PLACES[dest].label}. Use the "${PLACES[dest].enterLabel}" button to go in.`);
       return;
     }
@@ -1363,7 +1363,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     // before the arrival announcement.
     startWalkLoop(player.shoeSound);
     const walkStartedAt = Date.now();
-    let pos = streetPos;
+    let pos = fromPos;
     try {
       await delay(1200);
       while (stepsBetween(pos, target) > 0) {
@@ -1396,6 +1396,39 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
       steppingRef.current = false;
       setTraveling(false);
     }
+  };
+
+  // Map tab at the top (Selena, 2026-12-28): Auto Walk to every
+  // shop/place from wherever she is — home, a place, or the street.
+  const mapFromPos = (): StreetPos =>
+    view === "place" && currentPlace ? PLACES[currentPlace].pos
+    : view === "store" ? PLACES.store.pos
+    : view === "music" ? PLACES.music.pos
+    : view === "outside" ? streetPos
+    : PLACES.home.pos;
+  const mapAutoWalk = (dest: DestKey) => {
+    const from = mapFromPos();
+    setStreetPos(from);
+    setView("outside");
+    setTopTab("game");
+    if (stepsBetween(from, PLACES[dest].pos) === 0) {
+      say(`You're already at ${PLACES[dest].label}. Use the entrance button at the top of the street screen to go in.`);
+      return;
+    }
+    void autoWalkTo(dest, from);
+  };
+  const mapStepByStep = (dest: DestKey) => {
+    const from = mapFromPos();
+    setStreetPos(from);
+    setView("outside");
+    setTopTab("game");
+    startStepByStep(dest, from);
+  };
+  const mapEnter = (dest: DestKey) => {
+    setTopTab("game");
+    if (dest === "home") { setView("home"); say("You're home."); return; }
+    setStreetPos(PLACES[dest].pos);
+    enterPlace(dest as PlaceKey);
   };
 
   const driveTo = async (dest: PlaceKey, mode: "self" | "auto") => {
@@ -1478,10 +1511,11 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-display text-3xl font-semibold">{locationTitle}</h1>
         </div>
-        <nav aria-label="Game, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <nav aria-label="Game, Map, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
+              ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
@@ -1498,14 +1532,14 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
                 setTopTab(tab);
                 say(announcement);
               }}
-              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
             >
               {label}
             </button>
           ))}
         </nav>
         <p className="mt-2 text-base font-medium">
-          Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
+          Map has Auto Walk to every shop and place. Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
         </p>
         <p className="mt-2 text-base text-[var(--dim)]">
           {player.name}{player.isCreator ? " · Creator badge" : ""}{player.lookDescription ? ` — ${player.lookDescription}` : ""} · {SEASON_LABELS[player.season]} · Money: {money(player.moneyCents)}
@@ -1918,6 +1952,53 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             announcements speak, so they don't fight VoiceOver.
           </p>
         </div>
+        </section>
+      ) : topTab === "map" ? (
+        <section aria-labelledby="map-tab-heading" className="mt-6">
+          <h2 id="map-tab-heading" className="font-display text-2xl font-semibold">Map — Auto Walk</h2>
+          <p className="mt-1 text-base leading-relaxed">
+            Every shop and place in Marina Coast, grouped by area. Tap Auto Walk to a place and
+            the game walks you there — at least six seconds of walking in your shoes — then tap
+            its entrance button to go in. Everything is open 24 hours.
+          </p>
+          {MAP_GROUPS.map((group) => (
+            <div key={group.title} className="mt-6">
+              <h3 className="font-display text-xl font-semibold">{group.title}</h3>
+              <div className="mt-3 space-y-3">
+                {group.keys.map((key) => {
+                  const place = PLACES[key];
+                  const here = stepsBetween(mapFromPos(), place.pos) === 0 && view !== "home";
+                  return (
+                    <div key={key} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                      <p className="text-lg font-medium capitalize">{place.label}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {here ? (
+                          <button type="button" onClick={() => mapEnter(key)}
+                            aria-label={`${place.enterLabel} — you are already here`}
+                            className="min-h-12 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-semibold text-[var(--on-accent)]">
+                            {place.enterLabel}
+                          </button>
+                        ) : (
+                          <>
+                            <button type="button" disabled={traveling} onClick={() => mapAutoWalk(key)}
+                              aria-label={`Auto Walk to ${place.label}`}
+                              className="min-h-12 rounded-lg bg-[var(--accent)] px-4 py-2 text-base font-semibold text-[var(--on-accent)]">
+                              Auto Walk to {place.label}
+                            </button>
+                            <button type="button" disabled={traveling} onClick={() => mapStepByStep(key)}
+                              aria-label={`Walk step by step to ${place.label}`}
+                              className="min-h-12 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                              Walk step-by-step
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </section>
       ) : topTab === "remodel" ? (
         <section aria-labelledby="remodel-tab-heading" className="mt-6">
@@ -7197,6 +7278,92 @@ function SeaCreatureButtons({ creature, say, invalidate, showSell }: {
   );
 }
 
+function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
+  creatures: SeaCreature[];
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
+  invalidate: () => void;
+  showSell?: boolean;
+}) {
+  const first = creatures[0]!;
+  const [amount, setAmount] = useState("1");
+  const bulk = useMutation({
+    mutationFn: async (action: "sell" | "kitchen" | "tank" | "cook") => {
+      const typed = Math.floor(Number(amount));
+      const count = Number.isFinite(typed) && typed > 0 ? Math.min(typed, creatures.length) : 1;
+      return await api.bulkSeaCreatures({ ids: creatures.slice(0, count).map((c) => c.id), action });
+    },
+    onSuccess: async (result, action) => {
+      if (action === "cook") {
+        await playKitchenSound("grilled-cheese");
+        await delay(ANNOUNCE_GAP_MS);
+      }
+      say(result.narration);
+    },
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const typed = Math.floor(Number(amount));
+  const count = Number.isFinite(typed) && typed > 0 ? Math.min(typed, creatures.length) : 1;
+  const totalSell = creatures.slice(0, count).reduce((sum, c) => sum + c.sellPriceCents, 0);
+  const inputId = `creature-amount-${first.location}-${first.species}-${first.label.replace(/[^a-z0-9]+/gi, "-")}`;
+  return (
+    <li className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+      <p className="text-lg font-medium">
+        {creatures.length} {first.label} — {first.rarity}, {first.size}
+        <span className="block text-sm font-normal text-[var(--dim)]">
+          {first.location === "tank" ? "In your tank" : first.location === "kitchen" ? "In your kitchen, ready to cook" : "In your catch basket"} · grouped together so you don't scroll through every one · sells for {money(first.sellPriceCents)} each
+          {!first.canTank ? " · can't put in tank" : ""}{!first.canCook ? " · can't cook" : ""}{first.breedable ? " · can breed in pairs" : ""}
+        </span>
+      </p>
+      <label htmlFor={inputId} className="mt-3 block text-base font-medium">
+        How many {first.label}? You have {creatures.length}. Type an amount, then pick what to do.
+      </label>
+      <input
+        id={inputId}
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={creatures.length}
+        step={1}
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        aria-label={`Amount of ${first.label}, from 1 to ${creatures.length}`}
+        className="mt-1 min-h-12 w-32 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
+      />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {first.location !== "tank" && first.canTank && (
+          <button type="button" disabled={bulk.isPending} onClick={() => bulk.mutate("tank")}
+            aria-label={`Put ${count} ${first.label} in my tank`}
+            className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-2 text-base font-medium text-[var(--on-accent)]">
+            Put {count} in my tank
+          </button>
+        )}
+        {first.location !== "kitchen" && first.canCook && (
+          <button type="button" disabled={bulk.isPending} onClick={() => bulk.mutate("kitchen")}
+            aria-label={`Take ${count} ${first.label} out to cook`}
+            className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
+            Take {count} out to cook
+          </button>
+        )}
+        {first.location === "kitchen" && first.canCook && (
+          <button type="button" disabled={bulk.isPending} onClick={() => bulk.mutate("cook")}
+            aria-label={`Cook ${count} ${first.label} now and eat them`}
+            className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-2 text-base font-medium text-[var(--on-accent)]">
+            Cook {count} now
+          </button>
+        )}
+        {(showSell || first.location === "tank") && (
+          <button type="button" disabled={bulk.isPending} onClick={() => bulk.mutate("sell")}
+            aria-label={`Sell ${count} ${first.label} to the Sea Shop for ${money(totalSell)} altogether — sells automatically`}
+            className="min-h-11 rounded-lg border border-[var(--border)] px-3 py-2 text-base font-medium">
+            Sell {count} for {money(totalSell)}
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function SeaCreatureList({ creatures, say, invalidate, showSell, emptyText }: {
   creatures: SeaCreature[];
   say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void;
@@ -7205,19 +7372,26 @@ function SeaCreatureList({ creatures, say, invalidate, showSell, emptyText }: {
   emptyText: string;
 }) {
   if (creatures.length === 0) return <p className="mt-2 text-base text-[var(--dim)]">{emptyText}</p>;
+  // Grouped by kind + place (Selena, 2026-12-28): 12 shrimp is ONE
+  // entry with a typed amount, in every tank and list — never a
+  // messy scroll of identical creatures.
+  const groups = new Map<string, SeaCreature[]>();
+  for (const creature of creatures) {
+    const key = [creature.location, creature.species, creature.label, creature.rarity, creature.size].join("|");
+    const list = groups.get(key) ?? [];
+    list.push(creature);
+    groups.set(key, list);
+  }
   return (
     <ul className="mt-3 space-y-3">
-      {creatures.map((creature) => (
-        <li key={creature.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
-          <p className="text-lg font-medium">
-            {creature.label} — {creature.rarity}, {creature.size}
-            <span className="block text-sm font-normal text-[var(--dim)]">
-              {creature.location === "tank" ? "In your tank" : creature.location === "kitchen" ? "In your kitchen, ready to cook" : "In your catch basket"} · {creature.source} · sells for {money(creature.sellPriceCents)}
-              {!creature.canTank ? " · can't put in tank" : ""}{!creature.canCook ? " · can't cook" : ""}{creature.breedable ? " · can breed in pairs" : ""}
-            </span>
-          </p>
-          <SeaCreatureButtons creature={creature} say={say} invalidate={invalidate} showSell={showSell} />
-        </li>
+      {[...groups.values()].map((group) => (
+        <SeaCreatureGroup
+          key={`${group[0]!.location}-${group[0]!.species}-${group[0]!.label}`}
+          creatures={group}
+          say={say}
+          invalidate={invalidate}
+          showSell={showSell}
+        />
       ))}
     </ul>
   );

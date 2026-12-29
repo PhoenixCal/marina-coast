@@ -228,6 +228,9 @@ CREATE TABLE IF NOT EXISTS text_messages (
   from_public_id TEXT NOT NULL,
   to_public_id TEXT NOT NULL,
   body TEXT NOT NULL,
+  reply_to_id INTEGER,
+  reply_to_username TEXT NOT NULL DEFAULT '',
+  reply_to_body TEXT NOT NULL DEFAULT '',
   read_at INTEGER,
   created_at INTEGER NOT NULL
 );
@@ -253,6 +256,20 @@ CREATE TABLE IF NOT EXISTS public_chat_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   from_public_id TEXT NOT NULL,
   username TEXT NOT NULL,
+  body TEXT NOT NULL,
+  reply_to_id INTEGER,
+  reply_to_username TEXT NOT NULL DEFAULT '',
+  reply_to_body TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS message_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_public_id TEXT NOT NULL,
+  reporter_username TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  message_id INTEGER NOT NULL,
+  reported_public_id TEXT NOT NULL,
+  reported_username TEXT NOT NULL,
   body TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -305,6 +322,12 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   // by the migration itself.
   addColumnIfMissing("phone_profiles", "muted", "muted INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("phone_profiles", "kicked", "kicked INTEGER NOT NULL DEFAULT 0");
+  // Message actions: replies + reports, additive only.
+  for (const table of ["text_messages", "public_chat_messages"]) {
+    addColumnIfMissing(table, "reply_to_id", "reply_to_id INTEGER");
+    addColumnIfMissing(table, "reply_to_username", "reply_to_username TEXT NOT NULL DEFAULT ''");
+    addColumnIfMissing(table, "reply_to_body", "reply_to_body TEXT NOT NULL DEFAULT ''");
+  }
 
   const runOne = (sql: string, params: unknown[], method: string) => {
     const stmt = sqlite.prepare(sql);

@@ -451,7 +451,7 @@ const isCreatorAccount = (account: Account) =>
 const PHONE_ACTIONS = new Set([
   "phoneRegister", "phoneSync", "sendFriendRequest", "respondFriendRequest",
   "sendText", "getTexts", "startCall", "respondCall", "postPublicChat",
-  "postSignal", "moderatePlayer",
+  "postSignal", "moderatePlayer", "reportMessage",
 ]);
 
 // A phone profile belongs to its account, not to a device: the secret

@@ -4431,6 +4431,68 @@ export const Actions = {
     },
   }),
 
+  bulkSeaCreatures: defineAction({
+    description: "Grouped tank action (Selena, 2026-12-28): sell, take out to kitchen, put in tank, or cook a typed amount of one grouped kind of creature at once, in every tank/list.",
+    request: z.object({
+      ids: z.array(z.number().int().positive()).min(1).max(500),
+      action: z.enum(["sell", "kitchen", "tank", "cook"]),
+    }),
+    response: z.object({ narration: z.string(), count: z.number(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const all = await db.select().from(schema.seaCreatures);
+      const byId = new Map(all.map((r) => [r.id, r]));
+      const rows = [...new Set(args.ids)].map((id) => byId.get(id))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r) && r!.location !== "sold" && r!.location !== "cooked");
+      if (rows.length === 0) throw new Error("Those creatures are not here anymore.");
+      const label = rows[0]!.label;
+      let usable = rows;
+      if (args.action === "kitchen" || args.action === "cook") usable = rows.filter((r) => r.canCook === 1);
+      if (args.action === "tank") usable = rows.filter((r) => r.canTank === 1 && r.location !== "tank");
+      if (args.action === "cook") usable = usable.filter((r) => r.location === "kitchen");
+      if (usable.length === 0) {
+        throw new Error(args.action === "tank"
+          ? `Can't put in tank: the ${label} can't go in your tank, or it is already there.`
+          : `You can't cook the ${label}.`);
+      }
+      if (args.action === "tank") {
+        const inTank = all.filter((r) => r.location === "tank").length;
+        const room = Math.max(0, tankCapacity(p) - inTank);
+        if (room === 0) throw new Error(`Can't put in tank: your tank is full at ${inTank} creatures.`);
+        usable = usable.slice(0, room);
+      }
+      const dest = args.action === "sell" ? "sold" : args.action === "cook" ? "cooked" : args.action;
+      const total = usable.reduce((sum, r) => sum + r.sellPriceCents, 0);
+      const balance = args.action === "sell" ? p.moneyCents + total : p.moneyCents;
+      const statements: BatchItem<"sqlite">[] = usable.map((r) =>
+        db.update(schema.seaCreatures).set({ location: dest }).where(eq(schema.seaCreatures.id, r.id)));
+      if (args.action === "sell") {
+        statements.push(db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)));
+      }
+      if (args.action === "cook") {
+        statements.push(db.update(schema.player).set({
+          hunger: clampNeed(p.hunger + 30),
+          mealsCooked: p.mealsCooked + usable.length,
+          knowCooking: p.knowCooking + usable.length,
+        }).where(eq(schema.player.id, p.id)));
+      }
+      const [first, ...rest] = statements;
+      if (first) await db.batch([first, ...rest]);
+      ctx.invalidateQueries();
+      const n = usable.length;
+      const narration =
+        args.action === "sell"
+          ? `Sold ${n} ${label} to the Sea Shop for $${(total / 100).toFixed(2)} altogether. Your new balance is $${(balance / 100).toFixed(2)}.`
+          : args.action === "kitchen"
+            ? `You take ${n} ${label} out to the kitchen, ready to cook.`
+            : args.action === "tank"
+              ? `${n} ${label} go into your home aquarium and settle into the water.`
+              : `You cook ${n} ${label} and eat them hot and fresh. Delicious.`;
+      return { narration, count: n, balanceCents: balance };
+    },
+  }),
+
   moveSeaCreature: defineAction({
     description: "Moves one sea creature between the catch basket, the home tank, and the kitchen. Says plainly when a creature can't put in tank.",
     request: z.object({
