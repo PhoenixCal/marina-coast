@@ -550,7 +550,7 @@ export function App() {
               seaShopStock={state.data.seaShopStock}
               ownedHouses={state.data.ownedHouses}
               childRequests={state.data.childRequests}
-              smallQuest={state.data.smallQuest}
+              smallQuests={state.data.smallQuests}
             />
           ) : (
             // New players pick a username and how their character
@@ -791,7 +791,7 @@ function CharacterCreator({ existing, starterQuestDone }: { existing: Player | n
 type Child = State["children"][number];
 type Pet = State["pets"][number];
 
-function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learnedFacts, discoveredRecipes, seaCreatures, shells, nets, breedingJournal, seaShopStock, ownedHouses, childRequests, smallQuest }: { player: Player; wardrobe: State["wardrobe"]; cart: State["cart"]; children: Child[]; pets: Pet[]; completedQuestIds: string[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; seaCreatures: State["seaCreatures"]; shells: State["shells"]; nets: State["nets"]; breedingJournal: State["breedingJournal"]; seaShopStock: State["seaShopStock"]; ownedHouses: State["ownedHouses"]; childRequests: State["childRequests"]; smallQuest: State["smallQuest"] }) {
+function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learnedFacts, discoveredRecipes, seaCreatures, shells, nets, breedingJournal, seaShopStock, ownedHouses, childRequests, smallQuests }: { player: Player; wardrobe: State["wardrobe"]; cart: State["cart"]; children: Child[]; pets: Pet[]; completedQuestIds: string[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; seaCreatures: State["seaCreatures"]; shells: State["shells"]; nets: State["nets"]; breedingJournal: State["breedingJournal"]; seaShopStock: State["seaShopStock"]; ownedHouses: State["ownedHouses"]; childRequests: State["childRequests"]; smallQuests: State["smallQuests"] }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
 
@@ -824,7 +824,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "map" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
@@ -1511,11 +1511,29 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="font-display text-3xl font-semibold">{locationTitle}</h1>
         </div>
-        <nav aria-label="Game, Map, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => {
+            if (view === "home" || view === "balcony" || view === "wardrobe") {
+              setTopTab("game");
+              void goOutside();
+            } else {
+              setTopTab("map");
+              say("You are already outside. Map tab. Pick Auto Walk to a shop or place, or Walk step-by-step.");
+            }
+          }}
+          aria-label={view === "home" || view === "balcony" || view === "wardrobe" ? "Front door — walk outside, then pick a place on the Map" : "Front door — you are outside, open the Map to pick where to go"}
+          className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--accent)] px-4 py-3 text-left text-lg font-semibold text-[var(--on-accent)]"
+        >
+          Front door — walk outside
+          <span className="block text-sm font-normal opacity-90">Step outside, then pick a shop or place on the Map</span>
+        </button>
+        <nav aria-label="Game, Map, Quests, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
+              ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map, so you can keep adding money. Claim each one when it is ready."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
@@ -1532,14 +1550,14 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
                 setTopTab(tab);
                 say(announcement);
               }}
-              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "quests" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
             >
               {label}
             </button>
           ))}
         </nav>
         <p className="mt-2 text-base font-medium">
-          Map has Auto Walk to every shop and place. Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
+          Front door walks you outside, then Map has Auto Walk to every shop and place. Quests has starter quests and three small quests every day. Friends lists every player with an Add button. Phone is for texts and calls. Public Chat has everyone in it automatically. Remodel Home has paints, flooring, countertops, furniture, and room names.
         </p>
         <p className="mt-2 text-base text-[var(--dim)]">
           {player.name}{player.isCreator ? " · Creator badge" : ""}{player.lookDescription ? ` — ${player.lookDescription}` : ""} · {SEASON_LABELS[player.season]} · Money: {money(player.moneyCents)}
@@ -2000,6 +2018,8 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             </div>
           ))}
         </section>
+      ) : topTab === "quests" ? (
+        <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} smallQuests={smallQuests} say={say} invalidate={invalidate} />
       ) : topTab === "remodel" ? (
         <section aria-labelledby="remodel-tab-heading" className="mt-6">
           <h2 id="remodel-tab-heading" className="font-display text-2xl font-semibold">Remodel Home</h2>
@@ -2061,7 +2081,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
       {view === "home" && (
         <>
           <HomePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} onGoOutside={goOutside} onOpenWardrobe={openWardrobe} onBalcony={goBalcony} fireplaceLit={fireplaceLit} onToggleFireplace={toggleFireplace} seaCreatures={seaCreatures} breedingJournal={breedingJournal} shells={shells} kitchenSlot={<KitchenSection player={player} wardrobe={wardrobe} petList={pets} say={say} invalidate={invalidate} />} />
-          <QuestsPanel player={player} wardrobe={wardrobe} completedQuestIds={completedQuestIds} smallQuest={smallQuest} say={say} invalidate={invalidate} />
           <LifePanel player={player} wardrobe={wardrobe} childList={children} childRequests={childRequests} petList={pets} learnedFacts={learnedFacts} discoveredRecipes={discoveredRecipes} say={say} invalidate={invalidate} onOpenPeople={() => setTopTab("people")} onOpenPhone={() => setTopTab("phone")} />
         </>
       )}
@@ -3527,7 +3546,7 @@ function questReady(id: QuestClientId, player: Player, wardrobe: State["wardrobe
   }
 }
 
-function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuest, say, invalidate }: { player: Player; wardrobe: State["wardrobe"]; completedQuestIds: string[]; smallQuest: State["smallQuest"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
+function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuests, say, invalidate }: { player: Player; wardrobe: State["wardrobe"]; completedQuestIds: string[]; smallQuests: State["smallQuests"]; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean }) => void; invalidate: () => void }) {
   const claim = useMutation({
     mutationFn: async (questId: QuestClientId) => await api.completeQuest({ questId }),
     onSuccess: async (result) => {
@@ -3558,19 +3577,20 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuest, say, inv
           ? `Your current quest: ${current.title} — reward ${money(current.rewardCents)}. ${current.description}`
           : "You've completed every starter quest. Marina Coast is proud of you — the city is yours now: work, shop, cook, and live."}
       </p>
-      {smallQuest && (
-        <div className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
-          <p className="text-lg font-semibold">Today's random small quest: {smallQuest.title} — reward {money(smallQuest.rewardCents)}</p>
-          <p className="mt-1 text-base leading-relaxed">{smallQuest.description} A new random small quest comes every day.</p>
+      <p className="mt-3 text-base leading-relaxed">Three small quests every day, so you can keep adding money. Three new ones come tomorrow.</p>
+      {smallQuests.map((smallQuest, i) => (
+        <div key={smallQuest.id} className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4">
+          <p className="text-lg font-semibold">Today's small quest {i + 1} of {smallQuests.length}: {smallQuest.title} — reward {money(smallQuest.rewardCents)}</p>
+          <p className="mt-1 text-base leading-relaxed">{smallQuest.description}</p>
           {smallQuest.claimed ? (
-            <p className="mt-2 text-base font-medium">Claimed — reward paid. A new random small quest comes tomorrow.</p>
+            <p className="mt-2 text-base font-medium">Claimed — reward paid.</p>
           ) : smallQuest.ready ? (
             <button
               type="button"
               disabled={claimSmall.isPending}
               onClick={() => claimSmall.mutate(smallQuest.id)}
               className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-              aria-label={`Claim today's small quest: ${smallQuest.title}, and receive ${money(smallQuest.rewardCents)}`}
+              aria-label={`Claim today's small quest ${i + 1}: ${smallQuest.title}, and receive ${money(smallQuest.rewardCents)}`}
             >
               Claim small quest — receive {money(smallQuest.rewardCents)}
             </button>
@@ -3578,7 +3598,7 @@ function QuestsPanel({ player, wardrobe, completedQuestIds, smallQuest, say, inv
             <p className="mt-2 text-base">Not yet — do it first, then the Claim button appears here.</p>
           )}
         </div>
-      )}
+      ))}
       <ul className="mt-4 space-y-3">
         {QUESTS_CLIENT.map((quest) => {
           const done = completedQuestIds.includes(quest.id);

@@ -888,10 +888,6 @@ const childRequestShape = z.object({
   itemName: z.string(), priceCents: z.number(),
   status: z.enum(["pending", "approved", "declined"]),
 });
-const smallQuestShape = z.object({
-  id: z.string(), title: z.string(), description: z.string(),
-  rewardCents: z.number(), ready: z.boolean(), claimed: z.boolean(),
-}).nullable();
 const petShape = z.object({
   id: z.number(),
   kind: z.enum(["cat", "dog", "bird", "fish", "turtle", "bunny"]),
@@ -934,7 +930,10 @@ const stateResponse = z.object({
   cart: z.array(cartShape),
   children: z.array(childShape),
   childRequests: z.array(childRequestShape),
-  smallQuest: smallQuestShape,
+  smallQuests: z.array(z.object({
+    id: z.string(), title: z.string(), description: z.string(),
+    rewardCents: z.number(), ready: z.boolean(), claimed: z.boolean(),
+  })),
   pets: z.array(petShape),
   completedQuestIds: z.array(z.string()),
   ownedHouses: z.array(z.object({
@@ -987,8 +986,8 @@ export const QUESTS = [
 export type QuestId = (typeof QUESTS)[number]["id"];
 
 // --- Random small money quests (v37) ----------------------------------------
-// One small quest a day, picked at random (seeded by the day, so it is
-// the same quest all day and a new one tomorrow), paying a little
+// Three small quests a day, picked at random (seeded by the day, so
+// they are the same all day and new ones come tomorrow), paying a little
 // money — $5 to $20. Readiness is checked from real game state, the
 // same as the starter quests. Cooking your FIRST meal at home is
 // special: until a player has cooked once, that is their small quest
@@ -1034,13 +1033,22 @@ function smallQuestReady(id: string, f: SmallQuestFacts): boolean {
     default: return false;
   }
 }
-/** Today's small quest: the first-cooked-meal quest until it is done,
- *  then a random pick from the rest, changing every day. */
-function smallQuestForDay(dayIndex: number, firstMealClaimed: boolean) {
-  if (!firstMealClaimed) return SMALL_QUESTS[0];
+/** Today's THREE small quests (Selena: more than one quest a day so
+ *  players can keep adding money). Deterministic per day, all distinct.
+ *  Until the first meal is cooked, that quest holds the first slot and
+ *  two daily quests fill the other slots; after that, three daily picks.
+ *  The first pick keeps the old single-quest rotation, so a quest a
+ *  player already claimed today stays claimed (same claim id). */
+function smallQuestsForDay(dayIndex: number, firstMealClaimed: boolean) {
   const pool = SMALL_QUESTS.slice(1);
-  const pick = Math.abs(Math.imul(dayIndex + 1, 2654435761)) % pool.length;
-  return pool[pick]!;
+  const picks: (typeof SMALL_QUESTS)[number][] = [];
+  for (let slot = 0; picks.length < (firstMealClaimed ? 3 : 2); slot++) {
+    const pick = Math.abs(Math.imul(dayIndex + 1 + slot * 7919, 2654435761)) % pool.length;
+    let idx = pick;
+    while (picks.some((q) => q.id === pool[idx]!.id)) idx = (idx + 1) % pool.length;
+    picks.push(pool[idx]!);
+  }
+  return firstMealClaimed ? picks : [SMALL_QUESTS[0], ...picks];
 }
 const smallQuestClaimId = (dayIndex: number, id: string) =>
   id === "first-cooked-meal" ? "small-quest:first-cooked-meal" : `small-quest:${dayIndex}:${id}`;
@@ -1722,13 +1730,11 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
         childName: kids.find((c) => c.id === r.childId)?.name ?? "Your child",
         itemName: r.itemName, priceCents: r.priceCents, status: r.status,
       })),
-    smallQuest: (() => {
-      if (!p) return null;
+    smallQuests: (() => {
+      if (!p) return [];
       const dayIndex = Math.floor(Date.now() / 86400000);
       const firstMealClaimed = questRows.some((q) => q.questId === "small-quest:first-cooked-meal");
-      const quest = smallQuestForDay(dayIndex, firstMealClaimed);
-      const claimed = questRows.some((q) => q.questId === smallQuestClaimId(dayIndex, quest.id));
-      const ready = !claimed && smallQuestReady(quest.id, {
+      const facts = {
         mealsCooked: p.mealsCooked, parkVisits: p.parkVisits, beachSteps: p.beachSteps,
         knowledgeTotal: p.knowHistory + p.knowCooking + p.knowScience + p.knowMusic + p.knowGardening,
         keptShells: shellRows.filter((sh) => sh.status === "kept" || sh.status === "crafted").length,
@@ -1737,8 +1743,12 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
         petCount: petRows.length, childCount: kids.length,
         tankCount: seaRows.filter((r) => r.location === "tank").length,
         floorDirtiness: p.floorDirtiness,
+      };
+      return smallQuestsForDay(dayIndex, firstMealClaimed).map((quest) => {
+        const claimed = questRows.some((q) => q.questId === smallQuestClaimId(dayIndex, quest.id));
+        const ready = !claimed && smallQuestReady(quest.id, facts);
+        return { id: quest.id, title: quest.title, description: quest.description, rewardCents: quest.rewardCents, ready, claimed };
       });
-      return { id: quest.id, title: quest.title, description: quest.description, rewardCents: quest.rewardCents, ready, claimed };
     })(),
     pets: petRows.map((pt) => {
       const health = petHealthFor(pt);
@@ -3329,7 +3339,7 @@ export const Actions = {
   }),
 
   claimSmallQuest: defineAction({
-    description: "Claims today's random small money quest once its real condition is met. Cooking your first meal at home is the small quest until it is done, and pays once ever; the daily ones pay once a day.",
+    description: "Claims one of today's three random small money quests once its real condition is met. Cooking your first meal at home holds a slot until it is done and pays once ever; the daily ones pay once a day each.",
     request: z.object({ questId: z.string().trim().min(1).max(40) }),
     response: z.object({ narration: z.string(), balanceCents: z.number() }),
     async handler(ctx, args) {
@@ -3338,13 +3348,14 @@ export const Actions = {
       const dayIndex = Math.floor(Date.now() / 86400000);
       const done = await db.select().from(schema.completedQuests);
       const firstMealClaimed = done.some((d) => d.questId === "small-quest:first-cooked-meal");
-      const quest = smallQuestForDay(dayIndex, firstMealClaimed);
-      if (quest.id !== args.questId) {
-        throw new Error(`Today's small quest is "${quest.title}" — ${quest.description}`);
+      const todays = smallQuestsForDay(dayIndex, firstMealClaimed);
+      const quest = todays.find((q) => q.id === args.questId);
+      if (!quest) {
+        throw new Error(`Today's three small quests are: ${todays.map((q) => q.title).join("; ")}.`);
       }
       const claimId = smallQuestClaimId(dayIndex, quest.id);
       if (done.some((d) => d.questId === claimId)) {
-        throw new Error("You already claimed this small quest — a new random one comes tomorrow.");
+        throw new Error("You already claimed this small quest today — claim the other quests, and three new ones come tomorrow.");
       }
       const [wardrobe, petRows, kidRows, shellRows, seaRows] = await Promise.all([
         db.select().from(schema.wardrobeItems),
@@ -3371,7 +3382,7 @@ export const Actions = {
       ]);
       ctx.invalidateQueries();
       return {
-        narration: `Small quest complete: ${quest.title}! You earned $${(quest.rewardCents / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. A new random small quest comes tomorrow.`,
+        narration: `Small quest complete: ${quest.title}! You earned $${(quest.rewardCents / 100).toFixed(2)}. Your new balance is $${(balance / 100).toFixed(2)}. Check the Quests tab for today's other small quests — three new ones come tomorrow.`,
         balanceCents: balance,
       };
     },

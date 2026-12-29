@@ -186,14 +186,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
             quiet so you can hear real voices, then come back when you finish.
           </li>
           <li>
-            <strong>Getting around:</strong> the Map button opens Auto Walk to every place — shops,
+            <strong>Getting around:</strong> the Front door button at the top walks you outside,
+            then the Map tab opens Auto Walk to every place — shops,
             the beach, the Adoption Center — and Walk step-by-step, right next to Map, walks you
             there one step at a time. The talking mirror at home tells you honestly how your
             outfit looks, naming exactly what you are wearing.
           </li>
           <li>
             <strong>Money and quests:</strong> you start with money and a basic one-bedroom
-            apartment. Quests at home pay you — including a random small quest every day — and
+            apartment. The Quests tab at the top pays you — starter quests plus three small
+            quests every day — and
             jobs pay per shift, so the beach houses are a goal you can really reach.
           </li>
           <li>
