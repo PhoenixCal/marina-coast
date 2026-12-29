@@ -34,13 +34,23 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    authFetch("/api/me")
-      .then((result) => {
-        if (!cancelled) setMe(result);
-      })
-      .catch(() => {
-        if (!cancelled) setMe({ username: null, isCreator: false });
-      });
+    // Stay signed in: only show the log-in screen when the server
+    // definitely says nobody is signed in. If the town is still waking
+    // up (free hosting can take a minute) or the connection hiccups,
+    // keep checking instead of looking logged out.
+    const check = async () => {
+      for (let attempt = 0; attempt < 30 && !cancelled; attempt++) {
+        try {
+          const result = await authFetch("/api/me");
+          if (!cancelled) setMe(result);
+          return;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+      }
+      if (!cancelled) setMe({ username: null, isCreator: false });
+    };
+    void check();
     return () => {
       cancelled = true;
     };
@@ -62,7 +72,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
           <p className="text-base">
             Logged in as {me.username}
             {me.isCreator ? " · Creator badge." : "."}{" "}
-            Your town saves itself as you play, and everything in Marina Coast is open 24 hours.
+            You stay signed in on this device. Your town saves itself as you play, and everything in Marina Coast is open 24 hours.
           </p>
           <button
             type="button"

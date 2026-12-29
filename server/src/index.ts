@@ -48,7 +48,10 @@ const PORT = Number(process.env.PORT ?? 3000);
 const DATABASE_URL = process.env.DATABASE_URL ?? "";
 const CREATOR_USERNAME = (process.env.CREATOR_USERNAME ?? "").trim().toLowerCase();
 const SESSION_COOKIE = "marina_session";
-const SESSION_DAYS = 180;
+// Stay signed in: the longest cookie browsers reliably keep (400 days),
+// renewed on every visit/action below, so an active player never reaches
+// expiry and is never logged out. There is no login lockout.
+const SESSION_DAYS = 400;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIR = process.env.CLIENT_DIR ?? path.resolve(here, "../dist-client");
@@ -69,6 +72,7 @@ interface Store {
   createSession(accountId: number, tokenHash: string, expiresAt: Date): Promise<void>;
   accountBySession(tokenHash: string): Promise<Account | null>;
   deleteSession(tokenHash: string): Promise<void>;
+  refreshSession(tokenHash: string, expiresAt: Date): Promise<void>;
   /** Run fn against the player's save under lock; persist what it returns. */
   withPlayerSave<T>(
     accountId: number,
@@ -158,6 +162,12 @@ class PgStore implements Store {
   }
   async deleteSession(tokenHash: string) {
     await this.pool.query("DELETE FROM marina_sessions WHERE token_hash = $1", [tokenHash]);
+  }
+  async refreshSession(tokenHash: string, expiresAt: Date) {
+    await this.pool.query(
+      "UPDATE marina_sessions SET expires_at = $2 WHERE token_hash = $1",
+      [tokenHash, expiresAt],
+    );
   }
   async withPlayerSave<T>(
     accountId: number,
@@ -285,6 +295,15 @@ class FileStore implements Store {
       await this.persist();
     });
   }
+  async refreshSession(tokenHash: string, expiresAt: Date) {
+    return this.locked(async () => {
+      const session = this.data.sessions.find((x) => x.tokenHash === tokenHash);
+      if (session) {
+        session.expiresAt = expiresAt.toISOString();
+        await this.persist();
+      }
+    });
+  }
   async withPlayerSave<T>(
     accountId: number,
     fn: (account: Account) => Promise<{ result: T; save: Buffer }>,
@@ -345,33 +364,36 @@ async function currentAccount(req: IncomingMessage): Promise<Account | null> {
   return token ? store.accountBySession(tokenHash(token)) : null;
 }
 
+function sessionCookie(req: IncomingMessage, token: string, expires: Date): string {
+  const proto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]!.trim();
+  const secure = proto === "https" ? "; Secure" : "";
+  return (
+    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; ` +
+    `Max-Age=${SESSION_DAYS * 24 * 60 * 60}; Expires=${expires.toUTCString()}${secure}`
+  );
+}
+
 async function startSession(req: IncomingMessage, res: ServerResponse, accountId: number) {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await store.createSession(accountId, tokenHash(token), expires);
-  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
-  res.setHeader(
-    "set-cookie",
-    `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; ` +
-      `Max-Age=${SESSION_DAYS * 24 * 60 * 60}${secure}`,
-  );
+  res.setHeader("set-cookie", sessionCookie(req, token, expires));
 }
 
-// Simple per-IP throttle for login/register attempts.
-const attempts = new Map<string, { count: number; resetAt: number }>();
-function throttled(req: IncomingMessage): boolean {
-  const ip = String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "?")
-    .split(",")[0]!
-    .trim();
-  const now = Date.now();
-  const entry = attempts.get(ip);
-  if (!entry || entry.resetAt < now) {
-    attempts.set(ip, { count: 1, resetAt: now + 10 * 60 * 1000 });
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > 30;
+/** Rolling stay-signed-in: every authenticated visit pushes the session
+ *  (database row + cookie) another SESSION_DAYS out, so players who keep
+ *  playing are never logged out. Existing sessions (Phoenix included)
+ *  are extended in place — no re-login, saves untouched. */
+async function renewSession(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const token = sessionToken(req);
+  if (!token) return;
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await store.refreshSession(tokenHash(token), expires).catch(() => undefined);
+  if (!res.headersSent) res.setHeader("set-cookie", sessionCookie(req, token, expires));
 }
+
+// No login lockout: players are never locked out for trying. (PINs are
+// still scrypt-hashed and checked server-side; a wrong PIN just fails.)
 
 // ------------------------------------------------------------------ http
 
@@ -516,6 +538,7 @@ async function removeStrayCreatorMark(
 async function handleAction(req: IncomingMessage, res: ServerResponse) {
   const account = await currentAccount(req);
   if (!account) return sendJson(res, 401, { error: "Please log in first." });
+  await renewSession(req, res);
   const body = await readJson(req);
   const actionName = typeof body.action === "string" ? body.action : "";
   const action = (Actions as Record<string, (typeof Actions)[keyof typeof Actions]>)[actionName];
@@ -698,6 +721,7 @@ const server = createServer(async (req, res) => {
 
     if (route === "GET /api/me") {
       const account = await currentAccount(req);
+      if (account) await renewSession(req, res);
       return sendJson(res, 200, {
         username: account?.username ?? null,
         isCreator: account ? isCreatorAccount(account) : false,
@@ -705,9 +729,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (route === "POST /api/register" || route === "POST /api/login") {
-      if (throttled(req)) {
-        return sendJson(res, 429, { error: "Too many tries. Wait a few minutes and try again." });
-      }
       const body = await readJson(req);
       const username = cleanUsername(body.username);
       const pin = cleanPin(body.pin);
