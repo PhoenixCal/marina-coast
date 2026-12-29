@@ -30,7 +30,7 @@ const DEVICE_KEY = "marina-coast-phone-device";
 const VOICE_KEY = "frost-springs-voice-chat";
 const CHAT_NOTIFY_KEY = "marina-coast-public-chat-notifications";
 
-function deviceSecret(): string {
+export function phoneDeviceSecret(): string {
   try {
     let secret = window.localStorage.getItem(DEVICE_KEY);
     if (!secret) {
@@ -81,7 +81,7 @@ export function PhoneSystem({
   const sayRef = useRef(say);
   sayRef.current = say;
   const secretRef = useRef<string>("");
-  if (!secretRef.current) secretRef.current = deviceSecret();
+  if (!secretRef.current) secretRef.current = phoneDeviceSecret();
 
   const [sync, setSync] = useState<Sync | null>(null);
   const [micOn, setMicOn] = useState(false);

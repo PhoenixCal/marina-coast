@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS player (
   house_countertop TEXT NOT NULL DEFAULT 'warm butcher block',
   room_customizations TEXT NOT NULL DEFAULT '{}',
   starter_cookware_granted INTEGER NOT NULL DEFAULT 0,
+  inconvenience_grant_done INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wardrobe_items (
@@ -206,6 +207,14 @@ CREATE TABLE IF NOT EXISTS phone_profiles (
   muted INTEGER NOT NULL DEFAULT 0,
   kicked INTEGER NOT NULL DEFAULT 0,
   audience TEXT NOT NULL DEFAULT 'everyone',
+  home_kind TEXT NOT NULL DEFAULT 'apartment',
+  home_label TEXT NOT NULL DEFAULT '',
+  home_detail TEXT NOT NULL DEFAULT '',
+  area TEXT NOT NULL DEFAULT '',
+  area_label TEXT NOT NULL DEFAULT '',
+  area_at INTEGER,
+  together_with TEXT NOT NULL DEFAULT '',
+  together_name TEXT NOT NULL DEFAULT '',
   last_seen_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -274,6 +283,29 @@ CREATE TABLE IF NOT EXISTS message_reports (
   body TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS door_visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_public_id TEXT NOT NULL, from_username TEXT NOT NULL,
+  to_public_id TEXT NOT NULL, kind TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at INTEGER NOT NULL, responded_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS player_gifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_public_id TEXT NOT NULL, from_username TEXT NOT NULL,
+  to_public_id TEXT NOT NULL, title TEXT NOT NULL,
+  contents TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'waiting',
+  created_at INTEGER NOT NULL, collected_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY, public_id TEXT NOT NULL,
+  p256dh TEXT NOT NULL, auth TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS server_keys (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 `;
 
 export interface PlayerGameDb {
@@ -329,6 +361,18 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   // Creator moderation: existing shared phone profiles gain the
   // mute/kick flags with safe defaults; nobody is muted or kicked
   // by the migration itself.
+  // $100 inconvenience gift (Selena, 2026-12-29): existing players
+  // gain the flag at 0, so loadState pays it exactly once.
+  addColumnIfMissing("player", "inconvenience_grant_done", "inconvenience_grant_done INTEGER NOT NULL DEFAULT 0");
+  // Apartments directory / nearby / together on phone profiles.
+  addColumnIfMissing("phone_profiles", "home_kind", "home_kind TEXT NOT NULL DEFAULT 'apartment'");
+  addColumnIfMissing("phone_profiles", "home_label", "home_label TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "home_detail", "home_detail TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "area", "area TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "area_label", "area_label TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "area_at", "area_at INTEGER");
+  addColumnIfMissing("phone_profiles", "together_with", "together_with TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "together_name", "together_name TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("phone_profiles", "muted", "muted INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("phone_profiles", "kicked", "kicked INTEGER NOT NULL DEFAULT 0");
   // Message actions: replies + reports, additive only.

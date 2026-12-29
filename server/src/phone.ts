@@ -19,6 +19,7 @@ import { defineAction, z, type Ctx } from "./sdk-shim";
 import { and, asc, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import * as schema from "./schema";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
+import { sendPushTo } from "./push";
 
 // Standalone hosting: the creator username comes from the host's
 // CREATOR_USERNAME env (live value: Phoenix, already registered).
@@ -577,6 +578,13 @@ export const phoneActions = {
         .insert(schema.textMessages)
         .values({ fromPublicId: me.publicId, toPublicId: them.publicId, body: args.body, ...reply })
         .returning({ id: schema.textMessages.id });
+      // Real phone notification (Selena, 2026-12-29): buzz their
+      // actual phone, even with the game closed.
+      await sendPushTo(ctx, them.publicId, {
+        title: `Marina Coast text from ${me.username}`,
+        body: snippet(args.body),
+        tag: "marina-text",
+      });
       ctx.invalidateQueries();
       return { narration: `Text sent to ${them.username}: ${args.body}`, messageId: row?.id ?? 0 };
     },
@@ -656,6 +664,11 @@ export const phoneActions = {
         .insert(schema.phoneCalls)
         .values({ callerPublicId: me.publicId, calleePublicId: them.publicId })
         .returning({ id: schema.phoneCalls.id });
+      await sendPushTo(ctx, them.publicId, {
+        title: "Marina Coast call",
+        body: `${me.username} is calling you. Open Marina Coast to answer.`,
+        tag: "marina-call",
+      });
       ctx.invalidateQueries();
       const online = Date.now() - them.lastSeenAt.getTime() < ONLINE_MS;
       return {

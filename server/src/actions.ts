@@ -10,6 +10,7 @@ import { asc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import * as schema from "./schema";
 import { phoneActions } from "./phone";
+import { socialActions } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
 const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
@@ -949,6 +950,9 @@ const cartShape = z.object({
 });
 
 const stateResponse = z.object({
+  // One-time announcements the client speaks on load (for example
+  // the $100 inconvenience gift landing).
+  notices: z.array(z.string()),
   player: playerShape.nullable(),
   wardrobe: z.array(wardrobeShape),
   cart: z.array(cartShape),
@@ -1677,7 +1681,20 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
   const db = ctx.db<typeof schema>();
   await ensureSeaStarter(ctx);
   await ensureStarterCookware(ctx);
-  const [p] = await db.select().from(schema.player).limit(1);
+  let [p] = await db.select().from(schema.player).limit(1);
+  // $100 inconvenience gift (Selena, 2026-12-29): everyone gets $100
+  // for the database lockout the night before, paid exactly once.
+  const notices: string[] = [];
+  if (p && p.inconvenienceGrantDone !== 1) {
+    await db
+      .update(schema.player)
+      .set({ moneyCents: p.moneyCents + 10000, inconvenienceGrantDone: 1 })
+      .where(eq(schema.player.id, p.id));
+    p = { ...p, moneyCents: p.moneyCents + 10000, inconvenienceGrantDone: 1 };
+    notices.push(
+      "Phoenix, the Creator, gave everyone $100 for the inconvenience when the game storage locked last night. Your $100 just landed — sorry for the trouble, and thank you for playing Marina Coast.",
+    );
+  }
   const seaRows = await db.select().from(schema.seaCreatures).orderBy(asc(schema.seaCreatures.id));
   const shellRows = await db.select().from(schema.shells).orderBy(asc(schema.shells.id));
   const netRows = await db.select().from(schema.nets).orderBy(asc(schema.nets.id));
@@ -1699,6 +1716,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
   const basketRow = wardrobe.find((w) => w.name.toLowerCase().includes("laundry basket"));
   const outfit = p ? outfitFromEquipped(p, wardrobe) : null;
   return {
+    notices,
     player: p
       ? {
           name: p.name,
@@ -5258,6 +5276,211 @@ export const Actions = {
     },
   }),
 
+
+  putInBasket: defineAction({
+    description: "Puts anything you own — food, treats, any thing at all — into a gift basket you grabbed from your supplies closet.",
+    request: z.object({ itemId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.wardrobeItems);
+      const basket = rows.find(
+        (r) => r.name.toLowerCase().includes("gift basket") && r.homePlace !== "gift-basket",
+      );
+      if (!basket) {
+        throw new Error("Grab a gift basket first: gift baskets live in the basket aisle at Fresh and Go — grocery store, and in your supplies closet once you own one. Open your supplies closet and tap Grab gift basket.");
+      }
+      const item = rows.find((r) => r.id === args.itemId);
+      if (!item) throw new Error("That thing is not in your supplies closet.");
+      if (item.id === basket.id) throw new Error("The basket cannot go inside itself.");
+      if (item.homePlace === "gift-basket") throw new Error(`The ${item.name.toLowerCase()} is already in your gift basket.`);
+      await db.update(schema.wardrobeItems)
+        .set({ homePlace: "gift-basket", equipped: 0 })
+        .where(eq(schema.wardrobeItems.id, item.id));
+      ctx.invalidateQueries();
+      const count = rows.filter((r) => r.homePlace === "gift-basket").length + 1;
+      return {
+        narration: `You put the ${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()} in your gift basket. The basket now holds ${count} thing${count === 1 ? "" : "s"}. Put in anything you like — food, treats, clothing, cute things — then send it from the Apartments tab.`,
+      };
+    },
+  }),
+
+  takeOutOfBasket: defineAction({
+    description: "Takes a thing back out of your gift basket and puts it back in your supplies closet.",
+    request: z.object({ itemId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems)
+        .where(eq(schema.wardrobeItems.id, args.itemId)).limit(1);
+      if (!item || item.homePlace !== "gift-basket") {
+        throw new Error("That thing is not in your gift basket.");
+      }
+      await db.update(schema.wardrobeItems)
+        .set({ homePlace: "" })
+        .where(eq(schema.wardrobeItems.id, item.id));
+      ctx.invalidateQueries();
+      return { narration: `You take the ${item.name.toLowerCase()} back out of the gift basket and put it in your supplies closet.` };
+    },
+  }),
+
+  emptyGiftBasket: defineAction({
+    description: "After a customized gift basket is sent, the basket and everything that was in it leave your supplies closet — they are on their way to the other player.",
+    request: z.object({ itemIds: z.array(z.number().int().positive()).max(24) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.wardrobeItems);
+      const basket = rows.find(
+        (r) => r.name.toLowerCase().includes("gift basket") && r.homePlace !== "gift-basket",
+      );
+      for (const id of args.itemIds) {
+        await db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, id));
+      }
+      if (basket) {
+        await db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, basket.id));
+      }
+      ctx.invalidateQueries();
+      return { narration: "Your gift basket, with everything you put in it, is on its way." };
+    },
+  }),
+
+  buyGiftCombo: defineAction({
+    description: "Buys a ready-made cute gift to send another player: a basket of goodies, a random basket, chocolate and a teddy bear, a decorative mug, or another combo. The contents are returned so the gift can be sent to wait by their front door.",
+    request: z.object({
+      combo: z.enum(["goodies", "random", "chocolate-teddy", "mug", "cozy", "beach"]),
+    }),
+    response: z.object({
+      narration: z.string(),
+      title: z.string(),
+      contents: z.array(z.object({
+        name: z.string(), type: z.string(),
+        category: z.enum(CATEGORIES), color: z.string(), priceCents: z.number(),
+      })),
+    }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const item = (name: string, type: string, category: Category, priceCents: number, color = "") =>
+        ({ name, type, category, priceCents, color });
+      const combos: Record<string, { title: string; priceCents: number; contents: ReturnType<typeof item>[] }> = {
+        goodies: {
+          title: "basket of goodies", priceCents: 2500,
+          contents: [
+            item("chocolate truffles", "candy", "food", 900),
+            item("butter cookies", "cookies", "food", 700),
+            item("strawberry jam", "jam", "food", 600),
+            item("sparkling lemonade", "drink", "food", 500),
+            item("gift basket with ribbon", "basket", "other", 800),
+          ],
+        },
+        random: {
+          title: "random surprise basket", priceCents: 2000,
+          contents: [],
+        },
+        "chocolate-teddy": {
+          title: "chocolate and a teddy bear", priceCents: 2200,
+          contents: [
+            item("box of chocolates", "candy", "food", 1000),
+            item("soft teddy bear", "plush", "toy", 1200, "warm brown"),
+          ],
+        },
+        mug: {
+          title: "decorative mug gift", priceCents: 1500,
+          contents: [
+            item("decorative mug with seashells", "mug", "other", 900, "seafoam green"),
+            item("hot chocolate mix", "drink", "food", 600),
+          ],
+        },
+        cozy: {
+          title: "cozy night basket", priceCents: 3000,
+          contents: [
+            item("soft throw blanket", "blanket", "other", 1600, "dusty blue"),
+            item("vanilla candle", "candle", "other", 700),
+            item("chamomile tea", "tea", "food", 700),
+          ],
+        },
+        beach: {
+          title: "beach day basket", priceCents: 2400,
+          contents: [
+            item("beach towel", "towel", "other", 900, "striped coral"),
+            item("sunscreen", "supply", "supply", 600),
+            item("seashell necklace", "jewelry", "accessory", 900),
+          ],
+        },
+      };
+      const combo = combos[args.combo]!;
+      if (args.combo === "random") {
+        const pool = [
+          item("gummy bears", "candy", "food", 500),
+          item("lemon drops", "candy", "food", 450),
+          item("tiny plush turtle", "plush", "toy", 900, "sea green"),
+          item("scented soap bar", "soap", "supply", 600, "lavender"),
+          item("picture postcard of Harbor Bay", "postcard", "other", 300),
+          item("chocolate bar", "candy", "food", 400),
+          item("fuzzy socks", "socks", "accessory", 700, "pink"),
+          item("mini puzzle", "puzzle", "toy", 800),
+        ];
+        const picked = [...pool].sort(() => Math.random() - 0.5).slice(0, 4);
+        combo.contents = [...picked, item("gift basket with ribbon", "basket", "other", 800)];
+      }
+      if (p.moneyCents < combo.priceCents) {
+        throw new Error(`The ${combo.title} costs $${(combo.priceCents / 100).toFixed(2)} and you have $${(p.moneyCents / 100).toFixed(2)}. Earn a little more first — quests pay every day.`);
+      }
+      await db.update(schema.player)
+        .set({ moneyCents: p.moneyCents - combo.priceCents })
+        .where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You buy the ${combo.title} for $${(combo.priceCents / 100).toFixed(2)}: ${combo.contents.map((i) => i.name).join(", ")}.`,
+        title: combo.title,
+        contents: combo.contents,
+      };
+    },
+  }),
+
+  addCollectedGift: defineAction({
+    description: "Puts everything from a collected front-door gift into your supplies closet, once per gift.",
+    request: z.object({
+      giftId: z.number().int().positive(),
+      contents: z.array(z.object({
+        name: z.string().trim().min(1).max(120),
+        type: z.string().trim().max(60),
+        category: z.enum(CATEGORIES),
+        color: z.string().trim().max(80),
+        priceCents: z.number().int().min(0).max(1000000),
+      })).min(1).max(24),
+    }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const marker = `collected-gift:${args.giftId}`;
+      const done = await db.select().from(schema.completedQuests)
+        .where(eq(schema.completedQuests.questId, marker)).limit(1);
+      if (done.length > 0) {
+        return { narration: "That gift is already in your supplies closet." };
+      }
+      for (const item of args.contents) {
+        await db.insert(schema.wardrobeItems).values({
+          name: item.name, type: item.type || "gift", category: item.category,
+          color: item.color, priceCents: item.priceCents, equipped: 0, homePlace: "",
+        });
+      }
+      await db.insert(schema.completedQuests).values({ questId: marker }).onConflictDoNothing();
+      ctx.invalidateQueries();
+      return {
+        narration: `Everything from the gift is in your supplies closet now: ${args.contents.map((i) => i.name).join(", ")}.`,
+      };
+    },
+  }),
+
   // People tab, 18 Pro phone, texts, calls, and real voice chat.
   ...phoneActions,
+  // Apartments directory, door visits, invites, together, nearby,
+  // gifts, and real phone notifications (shared database).
+  ...socialActions,
 } satisfies ActionsModule;

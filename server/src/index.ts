@@ -559,6 +559,12 @@ const PHONE_ACTIONS = new Set([
   "phoneRegister", "phoneSync", "sendFriendRequest", "respondFriendRequest",
   "sendText", "getTexts", "startCall", "respondCall", "postPublicChat",
   "postSignal", "moderatePlayer", "reportMessage",
+  // Apartments / door visits / invites / together / nearby / gifts /
+  // real phone notifications: shared by every player too.
+  "syncMyHome", "listHomes", "knockOnDoor", "inviteToHome",
+  "listDoorVisits", "respondDoorVisit", "togetherActivity",
+  "syncMyArea", "listNearby", "sendGift", "listGifts", "collectGift",
+  "getPushKey", "registerPush",
 ]);
 
 // A phone profile belongs to its account, not to a device: the secret
@@ -761,6 +767,7 @@ const MIME: Record<string, string> = {
   ".css": "text/css; charset=utf-8",
   ".mp3": "audio/mpeg",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".svg": "image/svg+xml",
@@ -830,7 +837,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = `${req.method} ${url.pathname}`;
 
-    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-29-look-jobs-family" });
+    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-29-apartments-gifts-notifications" });
 
     if (route === "GET /api/me") {
       const account = await currentAccount(req);

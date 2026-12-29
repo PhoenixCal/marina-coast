@@ -4,7 +4,8 @@ import { SafeAreaTopScrim } from "./sdk-client";
 import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
-import { PhoneSystem } from "./phone";
+import { PhoneSystem, phoneDeviceSecret } from "./phone";
+import { ApartmentsPanel as SocialApartmentsPanel, NotificationsPanel, SocialAnnouncer, homeLabelFor } from "./social";
 import {
 ANNOUNCE_GAP_MS,
 getAudioStatus,
@@ -139,14 +140,14 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-look-jobs-family";
+const UPDATE_VERSION = "2026-12-29-apartments-gifts-notifications";
 const UPDATE_NOTES = [
-  "Pick your look again: everyone chooses how their character looks one more time — hairstyles for everyone, men's hairstyles included, and a None choice for bows and brooches. Your username and all your progress stay exactly as they are.",
-  "The talking mirror talks in its picked voice again — Princess Voice 5, elegant and smooth — then tells you exactly what it judged.",
-  "Job Center is a tab at the top now, beside Quests, listing every job. The food court job is gone — no mall anymore.",
-  "Reading: lots more facts in every book — history, cooking, science, music, and gardening.",
-  "The Adoption Center is Family Starts Here now, with adoption center underneath, and every shop says plainly what it is underneath its name.",
-  "Messages: a Back button to get out, Send right next to the message box, and the tag buttons right next to Send.",
+  "Bakery: checkout is right under your tray now, and the prep and back-room stuff only shows when you clock in to work — grabbing a tray as a customer stays simple.",
+  "Apartments tab at the top, under Harbor Complex: see who lives in which apartment or house, knock or ring the doorbell, and they can open the door or say not now. Invite players over from the top of the directory.",
+  "Together anywhere: walk to the amenities together, walk the beach together, eat together, or go places together. When another player is in the same area as you, a chime tells you they are nearby.",
+  "Gifts: send a basket of goodies, a random basket, chocolate and a teddy bear, a decorative mug, or your own customized gift basket — fill it with anything from your supplies closet. Gifts wait by the front door for Collect gift.",
+  "Real phone notifications: add Marina Coast to your home screen, then turn them on in Settings, and texts and calls buzz your actual phone.",
+  "Everyone got $100 for the inconvenience when the game storage locked last night. Sorry for the trouble.",
 ];
 
 /** Travel, organized the way Selena asked (Dec 2026): the Map button
@@ -601,6 +602,7 @@ export function App() {
               ownedHouses={state.data.ownedHouses}
               childRequests={state.data.childRequests}
               smallQuests={state.data.smallQuests}
+              notices={state.data.notices}
             />
           ) : (
             // New players pick a username and how their character
@@ -909,7 +911,7 @@ function CharacterCreator({ existing, starterQuestDone, repick }: { existing: Pl
 type Child = State["children"][number];
 type Pet = State["pets"][number];
 
-function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learnedFacts, discoveredRecipes, seaCreatures, shells, nets, breedingJournal, seaShopStock, ownedHouses, childRequests, smallQuests }: { player: Player; wardrobe: State["wardrobe"]; cart: State["cart"]; children: Child[]; pets: Pet[]; completedQuestIds: string[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; seaCreatures: State["seaCreatures"]; shells: State["shells"]; nets: State["nets"]; breedingJournal: State["breedingJournal"]; seaShopStock: State["seaShopStock"]; ownedHouses: State["ownedHouses"]; childRequests: State["childRequests"]; smallQuests: State["smallQuests"] }) {
+function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learnedFacts, discoveredRecipes, seaCreatures, shells, nets, breedingJournal, seaShopStock, ownedHouses, childRequests, smallQuests, notices }: { player: Player; wardrobe: State["wardrobe"]; cart: State["cart"]; children: Child[]; pets: Pet[]; completedQuestIds: string[]; learnedFacts: State["learnedFacts"]; discoveredRecipes: State["discoveredRecipes"]; seaCreatures: State["seaCreatures"]; shells: State["shells"]; nets: State["nets"]; breedingJournal: State["breedingJournal"]; seaShopStock: State["seaShopStock"]; ownedHouses: State["ownedHouses"]; childRequests: State["childRequests"]; smallQuests: State["smallQuests"]; notices: string[] }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
 
@@ -942,7 +944,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "jobs" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "jobs" | "apartments" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
@@ -1084,6 +1086,27 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // One-time notices from the server (the $100 inconvenience gift).
+  const noticesRef = useRef(false);
+  useEffect(() => {
+    if (noticesRef.current || notices.length === 0) return;
+    noticesRef.current = true;
+    const t = window.setTimeout(() => {
+      for (const notice of notices) say(notice);
+    }, 2500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notices]);
+
+  // Apartments directory: tell the shared directory where this
+  // player lives (write only when it changes, server-side).
+  const homeSyncKey = `${player.homeKind}|${player.houseNumber}|${player.apartmentTier}|${player.apartmentBedrooms}|${player.apartmentFloor}|${player.houseWallColor}|${player.houseFlooring}|${JSON.stringify(player.roomCustomizations)}`;
+  useEffect(() => {
+    const home = homeLabelFor(player);
+    void api.syncMyHome({ deviceSecret: phoneDeviceSecret(), ...home }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeSyncKey]);
 
   // Browsers block audio until the first tap or key press. The first
   // interaction anywhere unlocks audio and reliably starts the clock.
@@ -1741,12 +1764,13 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Front door — walk outside
           <span className="block text-sm font-normal opacity-90">Step outside, then pick a shop or place on the Map</span>
         </button>
-        <nav aria-label="Game, Map, Quests, Job Center, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <nav aria-label="Game, Map, Quests, Apartments, Job Center, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
               ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to a specific store — and the money is paid automatically when you complete it."],
+              ["apartments", "Apartments — Harbor Complex", "Apartments tab — Harbor Complex directory, invite players, knock on doors, send gifts", "Apartments tab. Harbor Complex — apartment complex, with everyone's home listed: apartment number first, username underneath. Invite players over from the top, knock or ring a doorbell, send gifts that wait by the front door, and do things together anywhere."],
               ["jobs", "Job Center — all jobs", "Job Center tab — every job in Marina Coast, with pay and workplace", "Job Center tab. Every job in Marina Coast is listed here beside Quests: tap Apply and the job is yours, then its button says Clock in to work shifts and earn."],
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
@@ -1764,7 +1788,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
                 setTopTab(tab);
                 say(announcement);
               }}
-              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "quests" || tab === "jobs" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
+              className={`min-h-14 rounded-xl border-2 px-3 py-3 text-lg leading-snug font-semibold ${topTab === tab ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : tab === "map" || tab === "quests" || tab === "jobs" || tab === "apartments" || tab === "people" || tab === "phone" || tab === "chat" ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-[var(--border)] bg-[var(--surface)]"}`}
             >
               {label}
             </button>
@@ -1850,6 +1874,11 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         </p>
       </header>
 
+      <SocialAnnouncer
+        area={view === "place" && currentPlace ? currentPlace : view === "home" || view === "wardrobe" || view === "balcony" ? "home" : view}
+        areaLabel={view === "place" && currentPlace ? PLACE_DETAILS[currentPlace].heading : view === "home" || view === "wardrobe" || view === "balcony" ? "at home" : VIEW_TITLES[view]}
+        say={say}
+      />
       <PhoneSystem
         say={say}
         playerName={player.name}
@@ -2239,6 +2268,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             announcements speak, so they don't fight VoiceOver.
           </p>
         </div>
+                <NotificationsPanel say={say} />
         </section>
       ) : topTab === "map" ? (
         <section aria-labelledby="map-tab-heading" className="mt-6">
@@ -2287,6 +2317,14 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             </div>
           ))}
         </section>
+      ) : topTab === "apartments" ? (
+        <SocialApartmentsPanel
+          player={player}
+          wardrobe={wardrobe}
+          say={say}
+          invalidate={invalidate}
+          onGoPlace={() => setTopTab("map")}
+        />
       ) : topTab === "jobs" ? (
         <section aria-labelledby="jobs-tab-heading" className="mt-6">
           <h2 id="jobs-tab-heading" className="font-display text-2xl font-semibold">Job Center — job center</h2>
@@ -6648,11 +6686,9 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
     <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
       <h3 className="font-display text-xl font-semibold">Behind the bakery counter</h3>
       <p className="mt-1 text-base leading-relaxed">
-        Customers grab a tray and pick their own pastries; you handle drinks and cake orders, bagging,
-        and checkout. Plushy booths, the shop bell over the door, regulars who know your name.
-        Everything here is in order: first the counter shift (Step 1 bag, Step 2 drink, Step 3 checkout),
-        then the Prep popup in the back, then the order book, then back-room stock.
-        Customers served this shift: {served}. The bakery pays $20.00 for every two customers you serve — $10.00 a customer — when you finish your shift. Customers order different amounts, like real people: sometimes one thing, sometimes ten.
+        {shiftActive
+          ? `Customers grab a tray and pick their own pastries; you handle drinks and cake orders, bagging, and checkout. Everything here is in order: first the counter shift (Step 1 bag, Step 2 drink, Step 3 checkout), then the Prep popup in the back, then the order book, then back-room stock. Customers served this shift: ${served}. The bakery pays $20.00 for every two customers you serve — $10.00 a customer — when you finish your shift.`
+          : "Working here? Clock in and the counter, Prep, order book, and back-room stock appear. Just grabbing a tray as a customer? The tray and checkout are above — no prep stuff in your way."}
       </p>
       {!canWork && (
         <div className="mt-3">
@@ -6663,6 +6699,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
         </div>
       )}
 
+      {shiftActive && (
       <fieldset className="mt-5">
         <legend className="text-lg font-semibold">Bakery switches — manual or automatic</legend>
         <div className="mt-2 space-y-2">
@@ -6690,6 +6727,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
           ))}
         </div>
       </fieldset>
+      )}
 
       {canWork && (
         <div className="mt-5 space-y-3">
@@ -6811,6 +6849,8 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
         </div>
       )}
 
+      {shiftActive && (
+      <>
       <div className="mt-6">
         <h4 className="text-lg font-semibold">Prep in the back</h4>
         <p className="mt-1 text-base text-[var(--dim)]">
@@ -7237,6 +7277,8 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
           </ul>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }
@@ -9403,6 +9445,31 @@ function GenericPlacePanel(props: {
             <GroupedOrderPicker title="Your tray — pick a pastry group" groups={PLACE_MENU_GROUPS.bakery ?? []}
               items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} say={say} />
           )}
+          <h4 className="font-display mt-6 text-xl font-semibold">Bakery checkout — pay for your tray</h4>
+          <p className="mt-1 text-base text-[var(--dim)]">
+            Checkout is right here under your tray. Put your tray on the counter, scan, pay,
+            and bag — no beeps at the bakery, just the bag rustling.
+          </p>
+          <CartAndCheckout
+            inCart={props.inCart}
+            onCounter={props.onCounter}
+            scanned={props.scanned}
+            paid={props.paid}
+            bagged={props.bagged}
+            scannedTotal={scannedTotal}
+            busy={checkoutBusy}
+            tryOnIds={[]}
+            setTryOnIds={() => () => []}
+            onRemove={(id) => removeFromCart.mutate(id)}
+            onMoveToCounter={() => moveToCounter.mutate()}
+            onScanItem={(id) => scanItem.mutate(id)}
+            onAutoScan={autoScan}
+            onPay={() => pay.mutate()}
+            onBagItem={(id) => bagItem.mutate(id)}
+            onCashierBag={cashierBag}
+            onFinish={() => finish.mutate()}
+            say={say}
+          />
         </div>
       )}
       {placeKey === "bakery" && (
@@ -9579,7 +9646,7 @@ function GenericPlacePanel(props: {
         </fieldset>
       )}
 
-      {!["beach", "pier", "castingdock", "houses", "seashop", "atm"].includes(placeKey) && (
+      {!["beach", "pier", "castingdock", "houses", "seashop", "atm", "bakery"].includes(placeKey) && (
       <>
       <h3 className="font-display mt-7 text-xl font-semibold">
         {placeKey === "cafe"
@@ -9884,8 +9951,23 @@ function WardrobePanel({
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });
-  const clothing = wardrobe.filter((w) => ["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(w.category));
-  const materials = wardrobe.filter((w) => !["top", "bottom", "dress", "shoes", "outerwear", "accessory", "furniture"].includes(w.category));
+  const [suppliesOpen, setSuppliesOpen] = useState(false);
+  const putInBasket = useMutation({
+    mutationFn: async (id: number) => await api.putInBasket({ itemId: id }),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const takeOutOfBasket = useMutation({
+    mutationFn: async (id: number) => await api.takeOutOfBasket({ itemId: id }),
+    onSuccess: (result) => say(result.narration),
+    onError: (error) => say(`That didn't work: ${error.message}`),
+    onSettled: invalidate,
+  });
+  const clothing = wardrobe.filter((w) => ["top", "bottom", "dress", "shoes", "outerwear", "accessory" ].includes(w.category) && w.homePlace !== "gift-basket");
+  const materials = wardrobe.filter((w) => !["furniture"].includes(w.category) && w.homePlace !== "gift-basket");
+  const basketContents = wardrobe.filter((w) => w.homePlace === "gift-basket");
+  const giftBasket = materials.find((w) => w.name.toLowerCase().includes("gift basket"));
   const equipped = wardrobe.filter((w) => w.equipped);
   const itemLabel = (item: State["wardrobe"][number]) =>
     `${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()}`;
@@ -9910,6 +9992,13 @@ function WardrobePanel({
           className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
           {item.equipped ? "Unequip it" : "Equip it"}
         </button>
+        {!item.name.toLowerCase().includes("gift basket") && (
+          <button type="button" disabled={putInBasket.isPending} onClick={() => putInBasket.mutate(item.id)}
+            aria-label={`Put the ${itemLabel(item)} in the gift basket`}
+            className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+            Put in basket
+          </button>
+        )}
       </div>
     </li>
   );
@@ -9950,20 +10039,84 @@ function WardrobePanel({
 
       <HomeMirror player={player} say={say} />
 
-      <h3 className="font-display mt-8 text-xl font-semibold">Materials closet</h3>
+      <h3 className="font-display mt-8 text-xl font-semibold">Supplies closet — materials closet</h3>
       <p className="mt-1 text-base text-[var(--dim)]">
-        Next to your bedroom, past the talking mirror. Baskets, towels, blankets, tools, books, food,
-        and every useful thing you own — furniture lives in the room where you placed it, and casting
-        nets equip themselves automatically when you buy them. Go through your stuff and equip
-        whatever you need — more than one item at a time, like a shell basket and a beach towel together.
+        Next to your bedroom, past the talking mirror. Open the supplies closet to see everything
+        in there: baskets, towels, blankets, tools, books, food, treats, and every useful thing
+        you own. Grab a gift basket, then put anything you want to give someone in it — food,
+        treats, clothing, cute things — with Put in basket on each thing. Send the filled basket
+        from the Apartments tab.
       </p>
-      {materials.length === 0 ? (
-        <p className="mt-3 text-base text-[var(--dim)]">
-          Nothing here yet. Useful things from Odds and Ends — odds-and-ends shop, baskets from Fresh and
-          Go — grocery store, and everything else you buy will be kept here.
-        </p>
-      ) : (
-        <ul className="mt-3 space-y-3">{materials.map((item) => renderItem(item, false))}</ul>
+      <button
+        type="button"
+        aria-expanded={suppliesOpen}
+        aria-label={suppliesOpen ? "Close supplies closet" : "Open supplies closet — see everything in there"}
+        onClick={() => {
+          setSuppliesOpen(!suppliesOpen);
+          say(suppliesOpen
+            ? "Supplies closet closed."
+            : `Supplies closet open. ${materials.length === 0 ? "Nothing in here yet — gift baskets live in the basket aisle at Fresh and Go, grocery store." : `Inside: ${materials.map(itemLabel).join(", ")}.`}${giftBasket ? " Tap Grab gift basket, then Put in basket on anything you want to give." : ""}`);
+        }}
+        className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-semibold text-[var(--on-accent)]"
+      >
+        {suppliesOpen ? "Close supplies closet" : "Open supplies closet"}
+        <span className="block text-sm font-normal opacity-90">See everything in there, grab a gift basket, fill it with anything</span>
+      </button>
+      {suppliesOpen && (
+        <>
+          {giftBasket ? (
+            <button
+              type="button"
+              disabled={equip.isPending}
+              aria-label={`Grab gift basket — the ${itemLabel(giftBasket)}`}
+              onClick={() => {
+                if (!giftBasket.equipped) equip.mutate(giftBasket.id);
+                say(`You grab the ${itemLabel(giftBasket)}. Now tap Put in basket on anything below — food, treats, clothing, anything at all — and it goes in the basket. When it is full of good things, send it from the Apartments tab.`);
+              }}
+              className="mt-3 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-left text-lg font-medium"
+            >
+              Grab gift basket
+              <span className="block text-sm font-normal text-[var(--dim)]">
+                {basketContents.length > 0
+                  ? `In it now: ${basketContents.map(itemLabel).join(", ")}`
+                  : "Empty right now — put anything in it"}
+              </span>
+            </button>
+          ) : (
+            <p className="mt-3 text-base">
+              No gift basket in here yet. Gift baskets live in the basket aisle at Fresh and Go —
+              grocery store. Buy one and it will be kept here, ready to grab and fill.
+            </p>
+          )}
+          {basketContents.length > 0 && (
+            <div className="mt-4">
+              <h4 className="text-lg font-semibold">In your gift basket</h4>
+              <ul className="mt-2 space-y-3">
+                {basketContents.map((item) => (
+                  <li key={item.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                    <span className="text-lg capitalize">{itemLabel(item)}</span>
+                    <div className="mt-2">
+                      <button type="button" disabled={takeOutOfBasket.isPending}
+                        onClick={() => takeOutOfBasket.mutate(item.id)}
+                        aria-label={`Take the ${itemLabel(item)} out of the gift basket`}
+                        className="min-h-11 rounded-lg border border-[var(--border)] px-4 py-2 text-base font-medium">
+                        Take out of basket
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {materials.length === 0 ? (
+            <p className="mt-3 text-base text-[var(--dim)]">
+              Nothing here yet. Useful things from Odds and Ends — odds-and-ends shop, baskets from Fresh and
+              Go — grocery store, and everything else you buy will be kept here.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-3">{materials.map((item) => renderItem(item, false))}</ul>
+          )}
+        </>
       )}
     </section>
   );

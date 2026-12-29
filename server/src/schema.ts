@@ -102,6 +102,9 @@ export const player = sqliteTable("player", {
   houseCountertop: text("house_countertop").notNull().default("warm butcher block"),
   roomCustomizations: text("room_customizations").notNull().default("{}"),
   starterCookwareGranted: integer("starter_cookware_granted").notNull().default(0),
+  // $100 inconvenience gift (Selena, 2026-12-29) for the database
+  // lockout the night before: paid once to every player on load.
+  inconvenienceGrantDone: integer("inconvenience_grant_done").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -405,6 +408,17 @@ export const phoneProfiles = sqliteTable("phone_profiles", {
   muted: integer("muted").notNull().default(0),
   kicked: integer("kicked").notNull().default(0),
   audience: text("audience", { enum: ["everyone", "friends"] }).notNull().default("everyone"),
+  // Apartments directory + nearby + together (Selena, 2026-12-29):
+  // where this player lives (synced from their own save), which area
+  // they are in right now, and who they are together with.
+  homeKind: text("home_kind").notNull().default("apartment"),
+  homeLabel: text("home_label").notNull().default(""),
+  homeDetail: text("home_detail").notNull().default(""),
+  area: text("area").notNull().default(""),
+  areaLabel: text("area_label").notNull().default(""),
+  areaAt: integer("area_at", { mode: "timestamp_ms" }),
+  togetherWith: text("together_with").notNull().default(""),
+  togetherName: text("together_name").notNull().default(""),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });
@@ -493,4 +507,53 @@ export const messageReports = sqliteTable("message_reports", {
   reportedUsername: text("reported_username").notNull(),
   body: text("body").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+// Door visits (Selena, 2026-12-29): knock / ring the doorbell /
+// invite over, from the Apartments tab under Harbor Complex. The
+// resident answers Open door / Accept or Not now. Only Phoenix,
+// Creator, can go inside any apartment or house.
+export const doorVisits = sqliteTable("door_visits", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  fromPublicId: text("from_public_id").notNull(),
+  fromUsername: text("from_username").notNull(),
+  toPublicId: text("to_public_id").notNull(),
+  kind: text("kind", { enum: ["knock", "doorbell", "invite"] }).notNull(),
+  status: text("status", { enum: ["pending", "opened", "declined"] }).notNull().default("pending"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  respondedAt: integer("responded_at", { mode: "timestamp_ms" }),
+});
+
+// Gifts sent to another player (Selena, 2026-12-29): a basket of
+// goodies, a random basket, chocolate and a teddy bear, a decorative
+// mug, another cute combo, or a customized gift basket. The gift
+// waits by their front door until Collect gift puts everything
+// inside it in their supplies closet. Contents are a JSON list.
+export const playerGifts = sqliteTable("player_gifts", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  fromPublicId: text("from_public_id").notNull(),
+  fromUsername: text("from_username").notNull(),
+  toPublicId: text("to_public_id").notNull(),
+  title: text("title").notNull(),
+  contents: text("contents").notNull().default("[]"),
+  status: text("status", { enum: ["waiting", "collected"] }).notNull().default("waiting"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+  collectedAt: integer("collected_at", { mode: "timestamp_ms" }),
+});
+
+// Real phone notifications (Selena, 2026-12-29): Web Push
+// subscriptions for players who added Marina Coast to their home
+// screen and turned notifications on, plus the server's own VAPID
+// keys (kept here, in the shared save — never in code or git).
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  publicId: text("public_id").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});
+
+export const serverKeys = sqliteTable("server_keys", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });
