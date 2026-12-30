@@ -140,8 +140,10 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-bakery-pay-close-shift";
+const UPDATE_VERSION = "2026-12-30-music-smaller";
 const UPDATE_NOTES = [
+  "The music files are much smaller now — same songs, same places — and your phone keeps the music and sounds it has already heard, so the game loads faster and uses far less data. Nothing about your save, money, or home changed.",
+
   "Bakery checkout: Pay with my card is right at the top of checkout now, under the Checkout heading — never at the bottom under the list. Bagging is much faster too: one quick bag rustle for everything instead of bagging item by item.",
   "Bakery work: when you clock in, the customer Grab a tray option goes away so it cannot confuse serving. Close shop stops new customers coming in while you prep in the back; Open shop lets them in again. End shift is right at the top of the counter whenever you are fully done, and it pays you for the customers you served.",
   "Send a basket works in every store now — grocery, restaurant, café, bakery, clothing, anywhere. Tap Send a basket at the top of the store, pick which player it is for, then put anything in the store in the basket with the Put in basket buttons, as many things as you like. Pay there and it sends automatically to their mailbox. Your regular cart stays separate, and your basket is only yours.",

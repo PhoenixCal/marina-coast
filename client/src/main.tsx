@@ -21,6 +21,20 @@ const queryClient = new QueryClient({
   },
 });
 
+// Register the service worker for everyone, not only players who
+// turn on notifications: it caches music/sounds on the phone so
+// they download once (2026-12-30 bandwidth lesson). It never caches
+// the game itself, so updates still arrive fresh. Notification
+// permission stays a separate opt-in in Settings.
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {
+      // No worker, no problem: the game plays the same, sounds
+      // just stream from the server as before.
+    });
+  });
+}
+
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing root element");
 
