@@ -234,7 +234,7 @@ export const cartItems = sqliteTable("cart_items", {
   }).notNull(),
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
-  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
+  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
   // "gift-basket" / "gift-basket-paid" are the Send a basket rows
   // (Selena, 2026-12-29): a separate basket in this player's OWN
   // save, never the shared database, so one player's cart and

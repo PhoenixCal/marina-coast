@@ -13,7 +13,7 @@ import { phoneActions } from "./phone";
 import { socialActions } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
-const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
 
@@ -208,7 +208,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -659,6 +659,13 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     ...SUPPLY_MENU("bath-aromatherapy", 1699, ["lavender", "eucalyptus", "peppermint", "vanilla", "sandalwood"], "Aromatherapy from All Things Bath — bath shop: calming scents for bath and bedroom.", ["aromatherapy essential oil", "aromatherapy candle", "reed diffuser for the bathroom", "linen and pillow spray", "aromatherapy shower mist"]),
     ...SUPPLY_MENU("bath-decor", 2499, ["ocean blue", "cream", "sage green", "blush pink", "white"], "Bathroom decoration from All Things Bath — bath shop.", ["bath mat, soft and thick", "shower curtain with ocean waves", "towel set, bath towels and hand towels", "soap dish, ceramic", "toothbrush holder", "bathroom storage basket", "shell-shaped bathroom mirror", "bath caddy tray across the tub", "non-slip bath stickers, seashells", "bathroom wall art, beach scene"]),
   ],
+  pharmacy: [
+    ...SUPPLY_MENU("pharmacy-medicines", 899, [], "Medicine from the pharmacy — pharmacy. It goes in your medicine cabinet at home when you check out.", ["pain reliever tablets, a bottle","ibuprofen tablets, a bottle","acetaminophen tablets, a bottle","cold and flu medicine","cough syrup, a bottle","cough drops, a bag","allergy medicine, a box","antacid tablets, a bottle","stomach relief medicine","anti-diarrhea medicine","laxative tablets, a box","sleep aid tablets, a box","melatonin gummies, a bottle","vitamin D gummies, a bottle","multivitamins, a bottle","vitamin C tablets, a bottle","iron tablets, a bottle","calcium tablets, a bottle","probiotic capsules, a bottle","eye drops, a small bottle","ear drops, a small bottle","nasal spray, a bottle","saline nose spray","sore throat spray","fever reducer for kids","children's cough syrup","electrolyte drink packets, a box","motion sickness tablets","heartburn medicine, a box","gas relief tablets"]),
+    ...SUPPLY_MENU("pharmacy-first-aid", 699, [], "First aid from the pharmacy — pharmacy. It goes in your medicine cabinet at home when you check out.", ["adhesive bandages, a big box","gauze pads, a box","medical tape, a roll","antibiotic ointment, a tube","hydrogen peroxide, a bottle","rubbing alcohol, a bottle","antiseptic spray","hydrocortisone cream, a tube","anti-itch cream, a tube","burn relief gel, a tube","aloe vera gel, a bottle","elastic bandage wrap","instant cold pack","heating pad","digital thermometer","blood pressure cuff for home","pulse oximeter","cotton balls, a bag","cotton swabs, a box","tweezers and nail clippers set"]),
+    ...SUPPLY_MENU("pharmacy-wipes", 599, [], "Wipes and disinfecting basics from the pharmacy — pharmacy. They go in your bathroom at home when you check out.", ["disinfecting wipes, a packet","disinfecting wipes, a big tub","antibacterial hand wipes, a packet","baby wipes, a packet","flushable wipes, a packet","makeup remover wipes, a packet","hand sanitizer, a bottle","disinfectant spray, a bottle","surface disinfectant cleaner","toilet bowl disinfectant","bleach wipes, a packet","glass cleaning wipes, a packet"]),
+    ...SUPPLY_MENU("pharmacy-personal", 799, [], "Everyday basics from the pharmacy — pharmacy. They go in your bathroom at home when you check out.", ["toothpaste, a tube","toothbrush, a pack of two","mouthwash, a bottle","dental floss, a pack","deodorant, a stick","shampoo, a bottle","conditioner, a bottle","body wash, a bottle","hand soap, a bottle","lotion, a bottle","sunscreen, a bottle","lip balm, a pack","facial tissues, a box","toilet paper, a pack","paper towels, a pack","laundry detergent, a bottle","dish soap, a bottle","trash bags, a box","batteries, a pack","reading glasses"]),
+    ...MENU("pharmacy-candy", 249, [], "Candy by the pharmacy counter — a little treat while you shop.", ["milk chocolate bar","dark chocolate bar","gummy bears, a bag","sour gummy worms, a bag","jelly beans, a bag","lollipops, a bunch","peppermint candies, a bag","caramels, a bag","peanut butter cups, a pack","bubble gum, a pack","fruit chews, a pack","licorice twists, a bag"]),
+  ],
   shoestore: [],
   babystore: [],
   fancystore: [],
@@ -1004,6 +1011,24 @@ const stateResponse = z.object({
 // card, and receive $200: quick cash while a player gets a job
 // established. Readiness is always checked on the server from real
 // game state (owning the card, holding a job, having cooked, ...).
+function autoHomePlaceFor(r:{name:string;type:string;category:string;section:string}):string|null{
+ const n=r.name.toLowerCase(), t=r.type.toLowerCase();
+ if(r.section==="pharmacy"||t.startsWith("pharmacy-medicines")||t.startsWith("pharmacy-first-aid")) {
+   if(t==="pharmacy-candy") return "pantry";
+   if(t==="pharmacy-wipes"||t==="pharmacy-personal") return "bathroom";
+   return "medicine-cabinet";
+ }
+ if(t.startsWith("bath-")||/wipe|disinfect|toothpaste|deodorant|shampoo|conditioner|body wash|hand soap|toilet paper|facial tissues/.test(n)) return "bathroom";
+ if(r.category!=="food") return null;
+ if(/bacon|sausage|hot dog|deli|ham|turkey slices|pepperoni/.test(n)) return "fridge";
+ if(/frozen|ice cream|popsicle/.test(n)||t==="frozen") return "freezer";
+ if(["meat","seafood"].includes(t)||/chicken breast|ground beef|steak|pork chop|salmon fillet|shrimp|fish fillet/.test(n)) return "freezer";
+ if(["produce","dairy","deli","bakery"].includes(t)||/milk|cheese|yogurt|butter|egg|cream|juice|lettuce|tomato|apple|banana|carrot|bread|tortilla/.test(n)) return "fridge";
+ if(["baking","cereal","pantry","spices","mexican"].includes(t)) return "pantry";
+ return "pantry";
+}
+const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door"};
+
 export const QUESTS = [
   { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment and works toward bigger places and beach houses." },
   { id: "bank-card", title: "Get your bank card", rewardCents: 20000, description: "Go to Harbor Bank — bank on the map, get your free debit card or open the free bank account starter kit (it comes with your debit card), and check it out like any purchase — it costs nothing. Then claim this quest: the bank adds a $200 welcome bonus to get you started while you find a job." },
@@ -2845,11 +2870,12 @@ export const Actions = {
     },
   }),
 
+
   finishCheckout: defineAction({
     description: "Finishes checkout: bagged items move into the player's things at home, furniture is delivered automatically to the room and spot the player chose in their own apartment or beach house (no house number typed), Bulk Supplies purchases are delivered straight to the bakery back room, and the cart empties.",
-    request: z.object({}),
+    request: z.object({ autoPutAway: z.boolean().optional() }),
     response: z.object({ narration: z.string(), count: z.number() }),
-    async handler(ctx) {
+    async handler(ctx, args) {
       const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const bagged = await db
@@ -2886,7 +2912,7 @@ export const Actions = {
           placement: r.category === "furniture" ? (r.placement ?? "living room, against the wall") : null,
           // Groceries come home to the KITCHEN, waiting for the player
           // to choose pantry, kitchen cabinets, or fridge for each one.
-          homePlace: r.category === "food" ? "kitchen" : "",
+          homePlace: args.autoPutAway === false ? (r.category === "food" ? "kitchen" : "") : (autoHomePlaceFor(r) ?? (r.category === "food" ? "kitchen" : "")),
           equipped: r.category === "furniture" ? 1 : 0,
         }),
       );
@@ -2899,9 +2925,14 @@ export const Actions = {
         ? ` Your furniture was delivered automatically to ${homeLabelFor(p)} — no house number needed, the game knows which home is yours — and put exactly where you chose: ${furnitureItems.map((r) => `the ${r.color ? `${r.color} ` : ""}${r.name.toLowerCase()} in the ${r.placement ?? "living room, against the wall"}`).join("; ")}. You can move it any time from your living room at home.`
         : "";
       const groceryItems = homeItems.filter((r) => r.category === "food");
-      const groceryNote = groceryItems.length > 0
-        ? ` Your groceries are in your kitchen at home — ${groceryItems.map((r) => `the ${r.name.toLowerCase()}`).join(", ")} — ready for you to put away: tap Place next to each one and choose pantry, kitchen cabinets, or fridge. Or take anything straight to the counter and cook with it, mix ingredients freely, or follow a step-by-step recipe by the stove.`
-        : "";
+      let groceryNote = "";
+      if (args.autoPutAway !== false) {
+        const grouped = new Map<string, number>();
+        for (const r of homeItems) { const dest = autoHomePlaceFor(r); if (dest) grouped.set(`${r.name.toLowerCase()}|${dest}`, (grouped.get(`${r.name.toLowerCase()}|${dest}`) ?? 0) + 1); }
+        if (grouped.size > 0) groceryNote = ` Put away for you automatically: ${[...grouped.entries()].map(([k,c])=>{const [name,dest]=k.split("|"); return `${c} × ${name} ${AUTO_PLACE_LABEL[dest!]}`;}).join("; ")}.`;
+      } else if (groceryItems.length > 0) {
+        groceryNote = ` Your groceries are in your kitchen at home — ${groceryItems.map((r) => `the ${r.name.toLowerCase()}`).join(", ")} — ready for you to put away: tap Place next to each one and choose pantry, kitchen cabinets, fridge, or freezer.`;
+      }
       const bulkNote = bulkItems.length > 0
         ? ` Your ${bulkItems.length} bulk ${bulkItems.length === 1 ? "supply was" : "supplies were"} delivered straight to the bakery's back room — the shelves there are stocked up again.`
         : "";
@@ -3690,7 +3721,7 @@ export const Actions = {
     description: "Puts one owned thing where the player chooses at home: groceries to pantry, kitchen cabinets, fridge, or counter; anything to the garage (beach houses) or balcony storage unit (apartments); or back to the kitchen/closet.",
     request: z.object({
       id: z.number().int().positive(),
-      place: z.enum(["kitchen", "pantry", "fridge", "cabinets", "counter", "garage", "balcony-storage", "closet"]),
+      place: z.enum(["kitchen", "pantry", "fridge", "freezer", "cabinets", "counter", "bathroom", "medicine-cabinet", "garage", "balcony-storage", "closet"]),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -3705,6 +3736,9 @@ export const Actions = {
         kitchen: "in your kitchen, waiting to be put away",
         pantry: "on a pantry shelf",
         fridge: "in the fridge, cold and fresh",
+        freezer: "in the freezer, frozen solid",
+        bathroom: "in the bathroom",
+        "medicine-cabinet": "in the medicine cabinet next to the bathroom door",
         cabinets: "in your kitchen cabinets",
         counter: "on the kitchen counter, ready to cook with",
         garage: "in your garage, stored safely",

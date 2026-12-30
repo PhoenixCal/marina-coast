@@ -68,7 +68,7 @@ type NewPlaceKey =
   | "bookstore" | "library" | "carshop" | "bank" | "dmv" | "antique"
   | "thrift" | "phone" | "daycare" | "hospital" | "park" | "cityhall" | "leasing"
   | "cuddly" | "bulk" | "seashop" | "oddsends" | "beach" | "pier"
-  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "shoestore" | "babystore" | "fancystore" | "foodcourt";
+  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "pharmacy" | "shoestore" | "babystore" | "fancystore" | "foodcourt";
 type PlaceKey = "store" | "music" | NewPlaceKey;
 /** Everywhere the map can take you, including back home. */
 type DestKey = PlaceKey | "home";
@@ -104,6 +104,7 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   library: { label: "the library — library", pos: { x: 2, y: -1 }, enterLabel: "Enter the library" },
   mall: { label: "the shops", pos: { x: 3, y: 2 }, enterLabel: "Enter the shops" },
   bath: { label: "All Things Bath — bath shop", pos: { x: 3, y: 2 }, enterLabel: "Enter All Things Bath — bath shop" },
+  pharmacy: { label: "the pharmacy — pharmacy", pos: { x: 4, y: 3 }, enterLabel: "Enter the pharmacy — pharmacy" },
   shoestore: { label: "the shoe store — shoe store", pos: { x: 3, y: 2 }, enterLabel: "Enter the shoe store" },
   babystore: { label: "the baby store — baby store, babies, toddlers, and kids", pos: { x: 3, y: 3 }, enterLabel: "Enter the baby store — baby store" },
   fancystore: { label: "the fancy clothing store — fancy clothing store, expensive clothing", pos: { x: 2, y: 2 }, enterLabel: "Enter the fancy clothing store" },
@@ -140,8 +141,11 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-help-settings-grocery";
+const UPDATE_VERSION = "2026-12-30-pharmacy-auto-putaway";
 const UPDATE_NOTES = [
+  "New place: the pharmacy — pharmacy, by the hospital on the Map. All types of medicines, first aid, disinfecting wipes and wipes of every kind, everyday basics, and candy by the counter. Checkout is at the top like every store.",
+  "Medicine cabinet at home, next to the bathroom door: medicines and first aid from the pharmacy go straight in there. Open it in your bathroom to hear everything inside.",
+  "Automatic put-away is on in Settings: when you pay and bag your shopping, groceries and pharmacy things are put where they belong and the game tells you — for example, 5 × disinfecting wipes in the bathroom, meats in the freezer (bacon and sausage in the fridge), medicines in the medicine cabinet. Turn it off in Settings if you would rather place everything yourself.",
   "New Help tab at the very top, beside Settings: detailed help by category — getting around, home and kitchen, shopping and checkout, jobs and quests, friends, phone and notifications, gifts and baskets, beach and pets, and money. Open a category and read exactly what to tap.",
   "Settings is at the top now too, right beside Help, so music, sounds, loudness, and real phone notifications are never buried. Real phone notifications: add Marina Coast to your home screen, open it from there, then Settings, Turn on real phone notifications — texts, calls, knocks, invites, and gifts buzz your actual phone in real time, even with the game closed. Your phone picks the sound.",
   "Fresh and Go grocery shopping is easier: Previous aisle and Next aisle still move between aisles, and now every item in the aisle is listed — tap any item to open it, choose how many with One fewer and One more, then Add to cart. No more clicking Next item through the whole aisle.",
@@ -173,7 +177,7 @@ const UPDATE_NOTES = [
 const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
   { title: "Home", keys: ["home", "leasing"] },
   { title: "Harbor Bay area", keys: ["beach", "pier", "castingdock", "houses", "seashop", "oddsends"] },
-  { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift"] },
+  { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "pharmacy", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift"] },
   { title: "Food and drink stores", keys: ["cafe", "restaurant", "bakery", "foodcourt"] },
   { title: "City services and family", keys: ["cityhall", "library", "bank", "atm", "dmv", "hospital", "daycare", "adoption"] },
   { title: "Outdoors", keys: ["park"] },
@@ -192,6 +196,13 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     description: "All Things Bath — bath shop. All types of shampoos, conditioners, body washes, soap bars, scrubbers for the body, loofahs, bath salts, bath bombs, bubble bath, aromatherapy, and decorations for your bathroom. Pick a shelf below, tap an item, pick your scent or color, and add it to your cart.",
     services: [
       { label: "Smell the lavender bath salts and chat with the shopkeeper", hint: "Free", narration: "The shopkeeper opens a jar of lavender bath salts for you to smell. \"For sleepy nights,\" she says. \"Eucalyptus for sore muscles, rose for a treat, and the bath bombs fizz like soda.\" The whole shop smells calm and clean.", feeCents: 0 },
+    ],
+  },
+  pharmacy: {
+    heading: "The pharmacy — pharmacy",
+    description: "The pharmacy — pharmacy, right by the hospital. All types of medicines: pain relievers, cold and flu, cough, allergy, stomach, vitamins, eye and ear drops, and more. First aid, disinfecting wipes and every kind of wipes, everyday basics like toothpaste and tissues, and candy by the counter. Pick a shelf below, tap an item, choose how many, and add it to your cart. Checkout is at the top. With automatic put-away on in Settings, medicines go to your medicine cabinet next to the bathroom door and wipes go to your bathroom — and the game tells you where everything went.",
+    services: [
+      { label: "Ask the pharmacist what to take for a stuffy nose", hint: "Free", narration: "The pharmacist smiles: \"Saline nose spray, allergy medicine if it is allergies, cough drops for your throat, and rest. The medicines shelf has all of it — and it all goes in your medicine cabinet at home.\"", feeCents: 0 },
     ],
   },
   shoestore: {
@@ -523,6 +534,7 @@ const itemLabel = (color: string, name: string) =>
 // Background music stays ON by default; an explicit off she chose
 // is still respected.
 const SOUND_SETTINGS_KEY = "frost-springs-sound-settings";
+function autoPutAwayEnabled(): boolean { try { const raw=window.localStorage.getItem(SOUND_SETTINGS_KEY); if(!raw) return true; const p=JSON.parse(raw) as {autoPutAway?:unknown}; return typeof p.autoPutAway==="boolean"?p.autoPutAway:true; } catch { return true; } }
 const SOUND_BALANCE_VERSION = 2;
 interface SoundSettings {
   soundOn: boolean;
@@ -532,9 +544,10 @@ interface SoundSettings {
   wavesOn: boolean;
   wavesVol: number;
   mirrorVol: number;
+  autoPutAway: boolean;
 }
 function loadSoundSettings(): SoundSettings {
-  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, wavesOn: true, wavesVol: 40, mirrorVol: 90 };
+  const fallback: SoundSettings = { soundOn: true, musicOn: true, musicVol: 80, volume: 90, wavesOn: true, wavesVol: 40, mirrorVol: 90, autoPutAway: true };
   try {
     const raw = window.localStorage.getItem(SOUND_SETTINGS_KEY);
     if (!raw) return fallback;
@@ -555,6 +568,7 @@ function loadSoundSettings(): SoundSettings {
       // Mirror loudness defaults to a decent, clearly audible 90;
       // older saved settings have no mirrorVol and get the default.
       mirrorVol: pct(parsed.mirrorVol, fallback.mirrorVol),
+      autoPutAway: bool(parsed.autoPutAway, fallback.autoPutAway),
     };
   } catch {
     return fallback;
@@ -968,6 +982,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   const [wavesOn, setWavesOn] = useState(initialSettings.wavesOn);
   const [wavesVol, setWavesVol] = useState(initialSettings.wavesVol);
   const [mirrorVol, setMirrorVol] = useState(initialSettings.mirrorVol);
+  const [autoPutAway, setAutoPutAway] = useState(initialSettings.autoPutAway);
   // The fireplace (luxury apartments only): lit or not.
   const [fireplaceLit, setFireplaceLitState] = useState(false);
   // The ice cream truck: not here, passing (call it within ~15
@@ -1227,12 +1242,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     try {
       window.localStorage.setItem(
         SOUND_SETTINGS_KEY,
-        JSON.stringify({ soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol, balanceVersion: SOUND_BALANCE_VERSION }),
+        JSON.stringify({ soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol, autoPutAway, balanceVersion: SOUND_BALANCE_VERSION }),
       );
     } catch {
       // Storage unavailable — settings just won't persist this time.
     }
-  }, [soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol]);
+  }, [soundOn, musicOn, musicVol, volume, wavesOn, wavesVol, mirrorVol, autoPutAway]);
 
   // One status refresh on arrival. After that, say() keeps the
   // snapshot current — there is deliberately NO polling interval
@@ -1965,6 +1980,12 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Vibes," and "Vibing Over Venus" — inside the café, which take over while you're there. It holds one constant level, takes effect
           immediately, and your choice is saved on this phone.
         </p>
+        <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-lg">
+          <input type="checkbox" className="h-6 w-6" checked={autoPutAway} aria-label="Automatically put groceries and pharmacy things away"
+            onChange={(e)=>{setAutoPutAway(e.target.checked); say(e.target.checked?"Automatic put-away on. When you pay and bag your shopping, groceries and pharmacy things go where they belong — pantry, fridge, freezer, bathroom, or the medicine cabinet next to the bathroom door — and the game tells you, like 5 packets of wipes in the bathroom.":"Automatic put-away off. Groceries will wait in your kitchen for you to place yourself with the Place buttons.");}} />
+          Automatically put groceries and pharmacy things away — and tell me where they went
+        </label>
+        <p className="text-sm text-[var(--dim)]">Meats go in the freezer, bacon and sausage in the fridge, medicines in the medicine cabinet next to the bathroom door, wipes in the bathroom. Saved on this phone.</p>
         <div className="mt-2">
           <p className="text-lg">Music loudness: {musicVol} percent</p>
           <div className="mt-2 flex gap-4">
@@ -3730,6 +3751,15 @@ function HomePanel({
 
       <h3 id="room-bathroom" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Bathroom — shower and toilet right here together</h3>
       <p className="mt-1 text-base leading-relaxed">All the bathroom things are in the bathroom: the shower, the bathtub, and the toilet are right here together, never scattered around the home.</p>
+      <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+        <h4 className="text-lg font-semibold">Medicine cabinet — next to the bathroom door</h4>
+        <p className="mt-1 text-base">{wardrobe.filter((w)=>w.homePlace==="medicine-cabinet").length>0?`Inside: ${wardrobe.filter((w)=>w.homePlace==="medicine-cabinet").map((w)=>w.name.toLowerCase()).join(", ")}.`:"Nothing in here yet — medicines and first aid from the pharmacy — pharmacy go straight in here when you check out."}{wardrobe.filter((w)=>w.homePlace==="bathroom").length>0?` In the bathroom: ${wardrobe.filter((w)=>w.homePlace==="bathroom").map((w)=>w.name.toLowerCase()).join(", ")}.`:""}</p>
+        <button type="button" className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]"
+          aria-label="Open the medicine cabinet next to the bathroom door"
+          onClick={()=>{const meds=wardrobe.filter((w)=>w.homePlace==="medicine-cabinet"); const bath=wardrobe.filter((w)=>w.homePlace==="bathroom"); say(`You open the medicine cabinet next to the bathroom door. ${meds.length>0?`Inside: ${meds.map((w)=>w.name.toLowerCase()).join(", ")}.`:"It is empty — buy medicines at the pharmacy and they will be put right here."}${bath.length>0?` In the bathroom: ${bath.map((w)=>w.name.toLowerCase()).join(", ")}.`:""}`);}}>
+          Open the medicine cabinet
+        </button>
+      </div>
       <div className="mt-3 space-y-3">
         {activityButton("shower")}
         {activityButton("showerheads")}
@@ -4962,7 +4992,7 @@ function StorePanel(props: {
     onSettled: invalidate,
   });
   const finish = useMutation({
-    mutationFn: async () => await api.finishCheckout({}),
+    mutationFn: async () => await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() }),
     onSuccess: async (result) => {
       await playBagging();
       await delay(ANNOUNCE_GAP_MS);
@@ -5007,7 +5037,7 @@ function StorePanel(props: {
       say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
       await playBagging();
       await delay(ANNOUNCE_GAP_MS);
-      const done = await api.finishCheckout({});
+      const done = await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() });
       say(done.narration);
       invalidate();
     } catch (error) {
@@ -5589,7 +5619,7 @@ function MusicShopPanel(props: {
     onSettled: invalidate,
   });
   const finish = useMutation({
-    mutationFn: async () => await api.finishCheckout({}),
+    mutationFn: async () => await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() }),
     onSuccess: async (result) => { await playBagging(); await delay(ANNOUNCE_GAP_MS); say(result.narration); },
     onError: errorSay,
     onSettled: invalidate,
@@ -5623,7 +5653,7 @@ function MusicShopPanel(props: {
       say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
       await playBagging();
       await delay(ANNOUNCE_GAP_MS);
-      const done = await api.finishCheckout({});
+      const done = await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() });
       say(done.narration);
       invalidate();
     } catch (error) {
@@ -7421,7 +7451,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
   const [recipeCategory, setRecipeCategory] = useState<string | null>(null);
   const [openRecipe, setOpenRecipe] = useState<string | null>(null);
   const placeItem = useMutation({
-    mutationFn: async (args: { id: number; place: "kitchen" | "pantry" | "fridge" | "cabinets" | "counter" }) => await api.placeHomeItem(args),
+    mutationFn: async (args: { id: number; place: "kitchen" | "pantry" | "fridge" | "freezer" | "cabinets" | "counter" }) => await api.placeHomeItem(args),
     onSuccess: (result) => { say(result.narration); setPlacingId(null); },
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -7443,6 +7473,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
         ["pantry", "Pantry"],
         ["cabinets", "Kitchen cabinets"],
         ["fridge", "Fridge"],
+        ["freezer", "Freezer"],
         ["counter", "Counter — cook with it"],
       ] as const).map(([place, label]) => (
         <button key={place} type="button" disabled={placeItem.isPending}
@@ -7454,7 +7485,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
       ))}
     </div>
   );
-  const shelfSection = (place: "pantry" | "cabinets" | "fridge", title: string, emptyText: string) => {
+  const shelfSection = (place: "pantry" | "cabinets" | "fridge" | "freezer", title: string, emptyText: string) => {
     const items = byPlace(place);
     const open = openPlace === place;
     return (
@@ -7489,7 +7520,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
   };
   return (
     <div className="mt-8">
-      <h3 className="font-display text-xl font-semibold">Kitchen — pantry, kitchen cabinets, fridge, counter, and stove</h3>
+      <h3 className="font-display text-xl font-semibold">Kitchen — pantry, kitchen cabinets, fridge, freezer, counter, and stove</h3>
       <p className="mt-1 text-base leading-relaxed">
         Every home has a pantry, kitchen cabinets, and a fridge. Groceries you buy come home to
         your kitchen — tap Place next to each one and choose pantry, kitchen cabinets, or fridge.
@@ -7536,6 +7567,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
         {shelfSection("pantry", "Pantry", "nothing yet — place groceries here from your kitchen")}
         {shelfSection("cabinets", "Kitchen cabinets", "your starter cookware lives here")}
         {shelfSection("fridge", "Fridge", "nothing yet — place cold groceries here from your kitchen")}
+        {shelfSection("freezer", "Freezer", "nothing yet — meats and frozen things go here")}
       </div>
 
       <div className="mt-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
@@ -7713,6 +7745,14 @@ const PLACE_MENU_GROUPS: Partial<Record<NewPlaceKey, { key: string; label: strin
     { key: "bath-bubbles", label: "Bubble bath" },
     { key: "bath-aromatherapy", label: "Aromatherapy — oils, candles, diffusers" },
     { key: "bath-decor", label: "Bathroom decorations — mats, towels, curtains" },
+  ],
+  pharmacy: [
+    { key: "all", label: "All of the pharmacy — pharmacy" },
+    { key: "pharmacy-medicines", label: "Medicines — pain, cold, cough, allergy, vitamins" },
+    { key: "pharmacy-first-aid", label: "First aid — bandages, ointment, thermometer" },
+    { key: "pharmacy-wipes", label: "Wipes and disinfecting — disinfecting wipes and more" },
+    { key: "pharmacy-personal", label: "Everyday basics — toothpaste, tissues, soap" },
+    { key: "pharmacy-candy", label: "Candy by the counter" },
   ],
   oddsends: [
     { key: "all", label: "All the shelves at Odds and Ends — odds-and-ends shop" },
@@ -9180,7 +9220,7 @@ function GenericPlacePanel(props: {
     onSettled: invalidate,
   });
   const finish = useMutation({
-    mutationFn: async () => await api.finishCheckout({}),
+    mutationFn: async () => await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() }),
     onSuccess: async (result) => { await playBagging(); await delay(ANNOUNCE_GAP_MS); say(result.narration); },
     onError: errorSay,
     onSettled: invalidate,
@@ -9232,7 +9272,7 @@ function GenericPlacePanel(props: {
       say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
       await playBagging();
       await delay(ANNOUNCE_GAP_MS);
-      const done = await api.finishCheckout({});
+      const done = await api.finishCheckout({ autoPutAway: autoPutAwayEnabled() });
       say(done.narration);
       invalidate();
     } catch (error) {
@@ -9501,7 +9541,7 @@ function GenericPlacePanel(props: {
       >
         Leave {PLACES[placeKey].label} — go back outside to Map and Walk step-by-step
       </button>
-      {(["grocery","cafe","restaurant","bakery","bookstore","library","bath","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) || props.inCart.length + props.onCounter.length + props.scanned.length + props.paid.length + props.bagged.length > 0) && (
+      {(["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) || props.inCart.length + props.onCounter.length + props.scanned.length + props.paid.length + props.bagged.length > 0) && (
         <CartAndCheckout
             inCart={props.inCart}
             onCounter={props.onCounter}
@@ -9523,7 +9563,7 @@ function GenericPlacePanel(props: {
             say={say}
           />
       )}
-      {["grocery","cafe","restaurant","bakery","bookstore","library","bath","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) && (
+      {["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) && (
         <StoreBasketPanel storeLabel={details.heading} basketItems={props.basketItems} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bakery" && (
@@ -9802,7 +9842,7 @@ function GenericPlacePanel(props: {
       {PLACE_MENU_GROUPS[placeKey] && (
         <fieldset className="mt-6">
           <legend className="text-lg font-medium">
-            {placeKey === "cafe" ? "Which part of the café menu?" : placeKey === "bakery" ? "Which part of the bakery menu?" : placeKey === "restaurant" ? "Which part of the restaurant menu?" : placeKey === "bath" ? "Which shelf at All Things Bath — bath shop?" : placeKey === "oddsends" ? "Which shelf at Odds and Ends — odds-and-ends shop?" : "Which aisle at Bulk Supplies — bulk supplies store?"}
+            {placeKey === "cafe" ? "Which part of the café menu?" : placeKey === "bakery" ? "Which part of the bakery menu?" : placeKey === "restaurant" ? "Which part of the restaurant menu?" : placeKey === "bath" ? "Which shelf at All Things Bath — bath shop?" : placeKey === "pharmacy" ? "Which shelf at the pharmacy — pharmacy?" : placeKey === "oddsends" ? "Which shelf at Odds and Ends — odds-and-ends shop?" : "Which aisle at Bulk Supplies — bulk supplies store?"}
           </legend>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {PLACE_MENU_GROUPS[placeKey]!.map((g) => (
