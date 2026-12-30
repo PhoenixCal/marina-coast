@@ -2059,6 +2059,12 @@ const KITCHEN_SOUNDS: Record<KitchenSound, { url: string; maxMs?: number }> = {
 
 /** Play one of Selena's picked kitchen/bakery/effect recordings, short,
  *  resolving when it ends so the announcement follows the sound. */
+
+const PICKED = import.meta.glob("./assets/sounds/{eat,hosp}-*.mp3", { eager: true, query: "?url", import: "default" }) as Record<string,string>;
+export function playPicked(name: string): Promise<void> {
+  const url = PICKED[`./assets/sounds/${name}.mp3`];
+  return url ? playRecording(url, 4000) : wait(300);
+}
 export function playKitchenSound(kind: KitchenSound): Promise<void> {
   const entry = KITCHEN_SOUNDS[kind];
   return playRecording(entry.url, entry.maxMs);

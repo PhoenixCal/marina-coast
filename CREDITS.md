@@ -95,3 +95,6 @@ that track or buy the license first. Kevin MacLeod tracks are CC BY 4.0
 - Achievement tada fanfare: "Tada Fanfare A" by plasterbrain (freesound.org), CC0.
 - Phone sparkle ringtone: "magical sound effect.mp3" by reasanka (freesound.org), CC0, looped four times.
 - The clock, doorbell, doors, walking shoes, shower, toilet, hot tub, cart, car, beach waves, fireplace, and book page sounds are recordings Selena auditioned and chose for Marina Coast.
+
+- Electric blood pressure monitor pumping by TeamEnFil (Freesound 700719), Attribution license.
+- Eating/hospital picked sounds: CC0 Freesound recordings (see sources in workspace).

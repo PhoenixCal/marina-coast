@@ -138,11 +138,15 @@ export function PhoneSystem({
   // restores sound and catches everything up at once.
   const composingRef = useRef(false);
   const announcedSilencedRef = useRef("");
+  const mirrorTimerRef = useRef<number | undefined>(undefined);
   const startComposing = () => {
+    window.clearInterval(mirrorTimerRef.current);
+    mirrorTimerRef.current = window.setInterval(() => { if (chatBoxRef.current) chatDraftRef.current = chatBoxRef.current.value; const cid = conversationRef.current; if (draftBoxRef.current && cid) draftByConversationRef.current.set(cid, draftBoxRef.current.value); }, 400);
     composingRef.current = true;
     setDictationQuiet(true);
   };
   const stopComposing = () => {
+    window.clearInterval(mirrorTimerRef.current);
     composingRef.current = false;
     setDictationQuiet(false);
     void pollRef.current();
@@ -1180,7 +1184,7 @@ export function PhoneSystem({
             autoCapitalize="sentences"
             autoCorrect="on"
             spellCheck={true}
-            onInput={(e) => { chatDraftRef.current = e.currentTarget.value; }}
+            onInput={(e) => { chatDraftRef.current = e.currentTarget.value; }} onCompositionEnd={(e) => { chatDraftRef.current = e.currentTarget.value; }}
             onFocus={startComposing}
             onBlur={(e) => { chatDraftRef.current = e.currentTarget.value; stopComposing(); }}
             className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"
@@ -1322,7 +1326,7 @@ export function PhoneSystem({
                 autoCapitalize="sentences"
                 autoCorrect="on"
                 spellCheck={true}
-                onInput={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
+                onInput={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }} onCompositionEnd={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); }}
                 onFocus={startComposing}
                 onBlur={(e) => { draftByConversationRef.current.set(conversationId, e.currentTarget.value); stopComposing(); }}
                 className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-lg"

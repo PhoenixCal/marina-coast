@@ -5,6 +5,7 @@ import { FIELDS } from "./fields";
 import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem, phoneDeviceSecret } from "./phone";
+import { KitchenInteractive, HospitalInteractive, BakeryCards, RestaurantWork, TruckInteractive, SideQuests, JobDepth } from "./interactive";
 import { ApartmentsPanel as SocialApartmentsPanel, MailboxPanel, NotificationsPanel, SocialAnnouncer, StoreBasketPanel, homeLabelFor } from "./social";
 import {
 ANNOUNCE_GAP_MS,
@@ -141,8 +142,14 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-pharmacy-auto-putaway";
+const UPDATE_VERSION = "2026-12-30-interactive-everything";
 const UPDATE_NOTES = [
+  "Interactive cooking at home: the pan and pot are already on the stove — no equipping. Cook spaghetti and meatballs, plain spaghetti, grilled cheese, or chicken Alfredo step by step: put butter in the pan, put the onion in with the butter, add onto what is already there, and eat your meal in eight bites. Missing ingredients? Order ingredients automatically and they arrive in your mailbox by the front door to grab to the counter.",
+  "Every house and apartment now has a usable microwave, coffee machine, and toaster. Fresh and Go has a coffee aisle — beans, creamer, sugar packets, tea, cocoa — and fresh bakery bread works at home for sandwiches and toast.",
+  "Eating feels real: eight bites with real eating and drinking sounds — crunchy food crunches, drinks gulp — and when you finish eating out, Throw trash away cleans your spot.",
+  "Jobs are hands-on everywhere: clock in and do the real steps. Doctor and nurse: patient comes in, back room, blood pressure, heartbeat, ask what's wrong, give medicine. Veterinarian: gentle pet checks with real sounds. Restaurant server and the new Chef job: table orders step by step, tray loaded right, orders never mixed up — same at the café. Truck and delivery driving narrates turning and stopping, each destination takes about a second, and truck shifts pay $85 plus delivery pay.",
+  "Bakery order cards: when the shop is closed, customers drop off cards for big orders — a dozen cupcakes for tomorrow, a dozen apple pies for next week. Start making, box it up with the customer's name, open the shop, and they come back to pick up their boxed order.",
+  "More side quests in Quests, and dictation in Public Chat and texts holds your words steadier while you dictate.",
   "New place: the pharmacy — pharmacy, by the hospital on the Map. All types of medicines, first aid, disinfecting wipes and wipes of every kind, everyday basics, and candy by the counter. Checkout is at the top like every store.",
   "Medicine cabinet at home, next to the bathroom door: medicines and first aid from the pharmacy go straight in there. Open it in your bathroom to hear everything inside.",
   "Automatic put-away is on in Settings: when you pay and bag your shopping, groceries and pharmacy things are put where they belong and the game tells you — for example, 5 × disinfecting wipes in the bathroom, meats in the freezer (bacon and sausage in the fridge), medicines in the medicine cabinet. Turn it off in Settings if you would rather place everything yourself.",
@@ -3900,7 +3907,7 @@ function HomePanel({
 const JOBS_CLIENT = [
   { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the shops", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
   { id: "shop-assistant", label: "Shop assistant", payCents: 5600, where: "the clothing store", blurb: "Help shoppers, fetch what the talking mirror suggests, and keep the racks lovely." },
-  { id: "truck-driver", label: "Truck driver", payCents: 8800, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there. A commercial license from the DMV is the trucker's license for this work." },
+  { id: "truck-driver", label: "Truck driver", payCents: 8500, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there. A commercial license from the DMV is the trucker's license for this work." },
   { id: "delivery-driver", label: "Delivery driver", payCents: 6800, where: "all over town", blurb: "An Amazon-style delivery person: load the van, follow the route, and bring packages to doors." },
   { id: "doctor", label: "Doctor", payCents: 24000, where: "the hospital", blurb: "See patients, listen carefully, and help people feel better." },
   { id: "veterinarian", label: "Veterinarian", payCents: 18000, where: "the hospital pet area", blurb: "Be the animal doctor in the hospital pet area: checkups for sick animals, gentle treatment for minor illnesses like sneezing, and shots and vaccinations — and tell every player when their pet's shots are due." },
@@ -3908,6 +3915,7 @@ const JOBS_CLIENT = [
   { id: "cleaner", label: "Cleaner", payCents: 6000, where: "the hospital", blurb: "Keep every hospital room safe and spotless; the work that makes all the other work possible." },
   { id: "janitor", label: "Janitor", payCents: 5800, where: "the hospital", blurb: "The hospital's janitor: floors, halls, and waiting rooms kept gleaming and safe." },
   { id: "daycare-teacher", label: "Daycare worker", payCents: 6400, where: "Little Snowflakes Daycare", blurb: "Stories, songs, snacks, and nap time with the little ones." },
+  { id: "chef", label: "Chef", payCents: 9000, where: "the restaurant and café kitchens", blurb: "Cook table orders step by step — patty on the grill, fries, drinks — and hand the tray to the server." },
   { id: "server", label: "Restaurant server", payCents: 5600, where: "the restaurant, the café, and the bakery", blurb: "Seat customers, take orders, cook, serve, and run the card machine — worked hands-on inside the restaurant, café, or bakery." },
   { id: "barista", label: "Barista", payCents: 5400, where: "the café", blurb: "Steam the milk, pour mochas and boba, and learn every regular's usual at the pet-friendly café." },
   { id: "baker", label: "Baker", payCents: 6200, where: "the bakery", blurb: "Up before dawn at the Mexican-style bakery: conchas, churros, pan dulce, cakes to order, and the counter. Counter shifts pay $20.00 for every two customers you serve." },
@@ -3975,7 +3983,7 @@ function JobsPanel({ player, say, invalidate, heading }: { player: Player; say: 
         </p>
       )}
       <ul className="mt-4 space-y-3">
-        {JOBS_CLIENT.map((job) => (
+        <JobDepth jobLabel={player.currentJobLabel} say={say} /><SideQuests say={say} />{(player.currentJob==="truck-driver"||player.currentJob==="delivery-driver")&&<TruckInteractive say={say} invalidate={invalidate} />}{JOBS_CLIENT.map((job) => (
           <li key={job.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
             <p className="text-lg font-medium">{job.label} — {job.id === "pet-shop-worker" ? "$12.00 for every area you clean" : job.id === "baker" ? "$20.00 for every two counter customers" : `${money(job.payCents)} per shift`}</p>
             <p className="mt-1 text-base text-[var(--dim)]">Workplace: {job.where}. {job.blurb}</p>
@@ -4256,6 +4264,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
         invalidate={invalidate}
       />
 
+      <KitchenInteractive wardrobe={wardrobe} say={say} invalidate={invalidate} />
       <div className="mt-8">
         <h3 className="font-display text-xl font-semibold">Cook from your groceries</h3>
         <p className="mt-1 text-base text-[var(--dim)]">Meals you've cooked at home so far: {player.mealsCooked}. Cooking uses up one food you bought and fills you up properly.</p>
@@ -9567,7 +9576,7 @@ function GenericPlacePanel(props: {
         <StoreBasketPanel storeLabel={details.heading} basketItems={props.basketItems} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bakery" && (
-        <BakeryWorkPanel player={props.player} say={say} invalidate={invalidate} onShiftChange={(active) => { setBakeryShiftActive(active); if (active) setTrayOpen(false); }} />
+        <><BakeryWorkPanel player={props.player} say={say} invalidate={invalidate} onShiftChange={(active) => { setBakeryShiftActive(active); if (active) setTrayOpen(false); }} /><BakeryCards say={say} /></>
       )}
       <p className="mt-3 text-base leading-relaxed">{details.description}</p>
 
@@ -9654,7 +9663,7 @@ function GenericPlacePanel(props: {
             aria-label="Sit in a booth and enjoy my food"
             onClick={async () => {
               const mine = props.inCart.filter((c) => c.section === placeKey);
-              await playEat();
+              for (let bite = 1; bite <= 8; bite++) { say(`Bite ${bite} of 8.`); await playEat(); }
               await delay(ANNOUNCE_GAP_MS);
               say(mine.length > 0
                 ? `You slide into a cozy booth with your order: ${mine.map((c) => c.name).join(", ")}. Take your time and enjoy every bite — the booth is yours as long as you like. Checkout is at the top, right under Leave.`
@@ -9662,12 +9671,13 @@ function GenericPlacePanel(props: {
             }}
             className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left">
             <span className="block text-lg font-semibold">Sit in a booth and enjoy my food</span>
-            <span className="block text-sm text-[var(--dim)]">Your order, brought to your booth</span>
+            <span className="block text-sm text-[var(--dim)]">Eight bites, brought to your booth</span>
           </button>
+          <button type="button" aria-label="Throw trash away" onClick={() => say("You throw the trash away. Trash has been thrown away, and your booth is clean.")} className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg">Throw trash away</button>
         </div>
       )}
       {(placeKey === "restaurant" || placeKey === "cafe") && (
-        <RestaurantWorkPanel placeName={PLACES[placeKey].label} player={props.player} say={say} invalidate={invalidate} />
+        <><RestaurantWorkPanel placeName={PLACES[placeKey].label} player={props.player} say={say} invalidate={invalidate} /><RestaurantWork place={placeKey} say={say} invalidate={invalidate} /></>
       )}
       {placeKey === "bakery" && !bakeryShiftActive && (
         <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
@@ -9715,7 +9725,7 @@ function GenericPlacePanel(props: {
       )}
 
       {placeKey === "hospital" && (
-        <HospitalPetPanel petList={props.petList} say={say} invalidate={invalidate} />
+        <><HospitalPetPanel petList={props.petList} say={say} invalidate={invalidate} /><HospitalInteractive job={props.player.currentJob} say={say} /></>
       )}
       {placeKey === "cityhall" && <JobCenterPanel player={props.player} say={say} invalidate={invalidate} />}
       {placeKey === "dmv" && (

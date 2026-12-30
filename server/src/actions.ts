@@ -389,7 +389,12 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("orange juice, half a gallon", "drinks", "food", 399, [], "Half a gallon of orange juice, pulp and all — breakfast in a glass."),
     PI("apple juice, half a gallon", "drinks", "food", 379, [], "Half a gallon of apple juice, clear and sweet, tasting like fall orchards."),
     PI("cola, a pack of six cans", "drinks", "food", 449, [], "Six cans of cola, best served very cold over a lot of ice."),
-    PI("ground coffee, one bag", "drinks", "food", 899, [], "A bag of ground coffee — open it and the whole bag breathes out that rich coffee smell."),
+    PI("coffee beans, one bag", "coffee", "food", 999, [], "Whole coffee beans for the coffee machine at home."),
+    PI("coffee creamer, one bottle", "coffee", "food", 349, [], "Creamy coffee creamer for your home coffee machine."),
+    PI("sugar packets, a box", "coffee", "food", 249, [], "Sugar packets for coffee and tea."),
+    PI("tea bags, a box", "coffee", "food", 399, [], "Tea bags for a warm mug at home."),
+    PI("hot cocoa mix, a tub", "coffee", "food", 499, [], "Hot cocoa mix for cozy nights."),
+    PI("ground coffee, one bag", "coffee", "food", 899, [], "A bag of ground coffee — open it and the whole bag breathes out that rich coffee smell."),
     PI("tortilla chips, one bag", "snacks", "food", 349, [], "A big bag of crunchy tortilla chips, sturdy enough for serious dipping."),
     PI("salsa, one jar", "snacks", "food", 329, [], "A jar of chunky salsa with a gentle kick — chips required, dancing optional."),
     PI("chocolate chip cookies, one pack", "snacks", "food", 379, [], "A pack of chocolate chip cookies from the snack aisle — soft in the middle, loaded with chips."),
@@ -1183,13 +1188,14 @@ const CHILD_SHOPPING_WISHES = [
 export const JOBS = [
   { id: "cashier", label: "Cashier", payCents: 6000, where: "Fresh and Go — grocery store and the shops", blurb: "Run the register, scan, take cards on the card machine, and bag with a smile." },
   { id: "shop-assistant", label: "Shop assistant", payCents: 5600, where: "the clothing store", blurb: "Help shoppers, fetch what the talking mirror suggests, and keep the racks lovely." },
-  { id: "truck-driver", label: "Truck driver", payCents: 8800, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there." },
+  { id: "truck-driver", label: "Truck driver", payCents: 8500, where: "the roads around town", blurb: "Drive diesel trucks full of deliveries. Choose to drive to the destination yourself, or automatically be there." },
   { id: "delivery-driver", label: "Delivery driver", payCents: 6800, where: "all over town", blurb: "An Amazon-style delivery person: load the van, follow the route, and bring packages to doors." },
   { id: "doctor", label: "Doctor", payCents: 24000, where: "the hospital", blurb: "See patients, listen carefully, and help people feel better." },
   { id: "veterinarian", label: "Veterinarian", payCents: 18000, where: "the hospital pet area", blurb: "Be the animal doctor in the hospital pet area: checkups for sick animals, gentle treatment for minor illnesses like sneezing, and shots and vaccinations — and tell every player when their pet's shots are due." },
   { id: "nurse", label: "Nurse", payCents: 14000, where: "the hospital", blurb: "Care for patients ward by ward — checks, comfort, and calm." },
   { id: "cleaner", label: "Cleaner", payCents: 6000, where: "the hospital", blurb: "Keep every hospital room safe and spotless; the work that makes all the other work possible." },
   { id: "daycare-teacher", label: "Daycare worker", payCents: 6400, where: "Little Snowflakes Daycare", blurb: "Stories, songs, snacks, and nap time with the little ones." },
+  { id: "chef", label: "Chef", payCents: 9000, where: "the restaurant and café kitchens", blurb: "Cook table orders step by step in the kitchen — patty on the grill, fries, drinks — and hand the tray to the server." },
   { id: "server", label: "Restaurant server", payCents: 5600, where: "the restaurant, the café, and the bakery", blurb: "Seat customers, take orders, cook, serve, and run the card machine — work this job hands-on inside the restaurant, the café, or the bakery." },
   { id: "janitor", label: "Janitor", payCents: 5800, where: "the hospital", blurb: "The hospital's janitor: floors, halls, and waiting rooms kept gleaming and safe, early mornings and quiet evenings." },
   { id: "barista", label: "Barista", payCents: 5400, where: "the café", blurb: "Steam the milk, pour the mochas and boba teas, and learn every regular's usual order at the pet-friendly café — cats and dogs welcome." },
@@ -3249,7 +3255,7 @@ export const Actions = {
 
   applyForJob: defineAction({
     description: "Applies for one of Marina Coast' jobs from the Job Center job board (cashier, shop assistant, truck driver, delivery driver, doctor, veterinarian for the hospital pet area, nurse, cleaner, daycare teacher, restaurant server, and more) and, on success, the player holds that job.",
-    request: z.object({ jobId: z.enum(["cashier", "shop-assistant", "truck-driver", "delivery-driver", "doctor", "veterinarian", "nurse", "cleaner", "daycare-teacher", "server", "janitor", "barista", "baker", "librarian", "bank-teller", "music-assistant", "city-hall-clerk", "pet-shop-worker", "beach-cleaner"]) }),
+    request: z.object({ jobId: z.enum(["cashier", "shop-assistant", "truck-driver", "delivery-driver", "doctor", "veterinarian", "nurse", "cleaner", "daycare-teacher", "chef", "server", "janitor", "barista", "baker", "librarian", "bank-teller", "music-assistant", "city-hall-clerk", "pet-shop-worker", "beach-cleaner"]) }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
@@ -3261,6 +3267,24 @@ export const Actions = {
       return {
         narration: `You apply for the ${job.label} job at ${job.where} — and you got it! The application was read through with you, every question answered, and your first shift is whenever you're ready. You now work as a ${job.label}, ${job.id === "pet-shop-worker" ? "earning $12.00 for every area you clean" : job.id === "beach-cleaner" ? "earning $25.00 for every 10 minutes you clean the beach" : job.id === "baker" ? "earning $20.00 for every two counter customers you serve" : `earning $${(job.payCents / 100).toFixed(0)} per shift`}.${job.id === "server" || job.id === "pet-shop-worker" || job.id === "beach-cleaner" ? "" : ' Use "Work a shift" at home to earn.'}${job.id === "server" ? " Server shifts are hands-on: work them inside the restaurant or the café, serving real customers step by step." : ""}${job.id === "truck-driver" ? " When you work a shift, you can drive the truck to the destination yourself, or automatically be there." : ""}${job.id === "pet-shop-worker" ? " Pet shop shifts are hands-on: work them inside the pet shop, cleaning each animal area and the fish tanks step by step, filter included. You earn $12.00 for every area you finish." : ""}${job.id === "baker" ? " Bakery counter shifts pay $20.00 for every two customers you serve." : ""}${job.id === "beach-cleaner" ? " Beach cleaning is hands-on: go to the beach at Harbor Bay and tap Clean the beach for 10 minutes — earn $25.00." : ""}`,
       };
+    },
+  }),
+
+  orderIngredients: defineAction({
+    description: "Orders recipe ingredients automatically; they are delivered to the mailbox by the front door to grab to the counter.",
+    request: z.object({ recipe: z.string().min(1).max(80), items: z.array(z.string().min(1).max(120)).min(1).max(8), priceCents: z.number().int().min(0).max(10000) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      if (p.moneyCents < args.priceCents) throw new Error("Not enough money to order those ingredients yet — quests and shifts pay every day.");
+      const balance = p.moneyCents - args.priceCents;
+      await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
+      for (const name of args.items) {
+        await db.insert(schema.wardrobeItems).values({ name, type: "food", category: "food", color: "", priceCents: 0, equipped: 0, homePlace: "mailbox", placement: "" });
+      }
+      ctx.invalidateQueries();
+      return { narration: `Ordered! The ingredients for ${args.recipe} are on their way and will be in your mailbox by your front door in about a minute — check your mailbox and grab them to the counter. You paid $${(args.priceCents/100).toFixed(2)}.`, balanceCents: balance };
     },
   }),
 
@@ -3308,7 +3332,7 @@ export const Actions = {
           sound = "car";
           narration = args.mode === "auto"
             ? "Auto: the diesel truck is loaded, the route is set, and you arrive at the delivery destination automatically — the driving happens for you, smooth and safe, and the load is signed for at the other end."
-            : "You climb up into the diesel truck's tall cab, turn the key — that deep diesel rumble — and drive the delivery route yourself, town to town, backing up to the dock like a pro. Delivered and signed for.";
+            : "You climb up into the diesel truck's tall cab, turn the key — that deep diesel rumble — and drive the delivery route yourself, town to town, backing up to the dock like a pro. Delivered and signed for. Turning, stopping, backing up to the dock — each destination took about a second, and the delivery pay is on top of your $85 shift pay.";
           break;
         case "delivery-driver":
           narration = "You work a delivery shift: load the van, follow the route, and bring packages to door after door — a knock here, a doorbell there, and a lot of happy 'it's here!' from inside houses.";
