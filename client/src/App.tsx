@@ -140,8 +140,11 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-music-smaller";
+const UPDATE_VERSION = "2026-12-30-help-settings-grocery";
 const UPDATE_NOTES = [
+  "New Help tab at the very top, beside Settings: detailed help by category — getting around, home and kitchen, shopping and checkout, jobs and quests, friends, phone and notifications, gifts and baskets, beach and pets, and money. Open a category and read exactly what to tap.",
+  "Settings is at the top now too, right beside Help, so music, sounds, loudness, and real phone notifications are never buried. Real phone notifications: add Marina Coast to your home screen, open it from there, then Settings, Turn on real phone notifications — texts, calls, knocks, invites, and gifts buzz your actual phone in real time, even with the game closed. Your phone picks the sound.",
+  "Fresh and Go grocery shopping is easier: Previous aisle and Next aisle still move between aisles, and now every item in the aisle is listed — tap any item to open it, choose how many with One fewer and One more, then Add to cart. No more clicking Next item through the whole aisle.",
   "The music files are much smaller now — same songs, same places — and your phone keeps the music and sounds it has already heard, so the game loads faster and uses far less data. Nothing about your save, money, or home changed.",
 
   "Bakery checkout: Pay with my card is right at the top of checkout now, under the Checkout heading — never at the bottom under the list. Bagging is much faster too: one quick bag rustle for everything instead of bagging item by item.",
@@ -956,7 +959,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"game" | "map" | "quests" | "jobs" | "apartments" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"help" | "game" | "map" | "quests" | "jobs" | "apartments" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
   const settingsOpen = topTab === "settings";
   const [volume, setVolume] = useState(initialSettings.volume);
   // The tick-tack clock is REMOVED (Selena, 2026-12-28: "take off
@@ -1782,9 +1785,11 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Front door — walk outside
           <span className="block text-sm font-normal opacity-90">Step outside, then pick a shop or place on the Map</span>
         </button>
-        <nav aria-label="Game, Map, Quests, Apartments, Job Center, Friends, Phone, Public Chat, Remodel Home, and Settings tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <nav aria-label="Help, Settings, Game, Map, Quests, Apartments, Job Center, Friends, Phone, Public Chat, and Remodel Home tabs" className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {(
             [
+              ["help", "Help — how to play", "Help tab — detailed help by category: getting around, home, shopping, jobs, friends, phone, gifts, beach, and money", "Help tab. Detailed help by category is here at the very top, beside Settings. Open a category — getting around, home and kitchen, shopping and checkout, jobs and quests, friends, phone and notifications, gifts and baskets, beach and pets, or money — and read exactly what to tap."],
+              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, waves loudness, mirror loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
               ["game", "Game", "Game tab — play Marina Coast", "Game tab. You're back in Marina Coast, right where you left off."],
               ["map", "Map — Auto Walk", "Map tab — Auto Walk to every shop and place in Marina Coast", "Map tab. Auto Walk to every shop and place in Marina Coast is here at the top, grouped by area. Tap Auto Walk to a place and the game walks you there, then use its entrance button to go in. Walk step-by-step is here too."],
               ["quests", "Quests — earn money", "Quests tab — starter quests and three small quests every day to earn money", "Quests tab. Starter quests and three small quests every day are here at the top with Phone and Map. Every quest has a Go button that takes you to the place — Go to the bank, Go to the bakery, Go to a specific store — and the money is paid automatically when you complete it."],
@@ -1794,7 +1799,6 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
               ["remodel", "Remodel Home", "Remodel Home tab — paints, flooring, countertops, furniture, and room names all in one place", "Remodel Home tab. Everything for changing your home is here, not clumped in the living room: repaint walls, tear off flooring and put in new flooring, new countertops, move furniture room to room, rename Bedroom 1 and Bedroom 2, and turn a room into a nursery or another living room. Your garage or balcony storage is here too, and stored things can be resold."],
-              ["settings", "Settings", "Settings tab — background music, sound effects, and loudness", "Settings tab. Background music on or off is first, then music loudness, sound effects, the test sound, waves loudness, mirror loudness, and sound volume. Everything here is saved on this phone, and the Game tab takes you right back where you left off."],
             ] as const
           ).map(([tab, label, ariaLabel, announcement]) => (
             <button
@@ -1904,7 +1908,27 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
         onOpenTab={(tab) => setTopTab(tab)}
       />
 
-      {settingsOpen ? (
+      {topTab === "help" ? (
+        <section aria-labelledby="help-heading" className="mt-6">
+          <h2 id="help-heading" className="font-display text-2xl font-semibold">Help — how to play Marina Coast</h2>
+          <p className="mt-1 text-base leading-relaxed">Open a category below and read exactly what to tap. Help and Settings are always at the very top. The Game tab takes you right back where you left off — opening Help never moves you in the beach town.</p>
+          {[
+            ["Getting around — front door, Map, Auto Walk", "Front door — walk outside is at the top of the Game tab. Then open Map — Auto Walk: every shop and place is grouped by area, with its plain label underneath, like Supreme Reads, bookstore. Tap Auto Walk to a place and the game walks you there with shoe sounds, then tap its entrance button to go in. Walk step-by-step is beside each Auto Walk if you want to walk it yourself. Everything is open 24 hours. Back buttons at the top of tabs never close the website."],
+            ["Home and kitchen — rooms, cooking, groceries", "At home, rooms are in order: living room, bedroom, materials closet, bathroom, aquarium, patio or balcony door, then kitchen. The talking mirror is between the closet and bedroom: Ask the mirror and it judges exactly what you are wearing. Groceries come home to your kitchen after checkout: tap Place beside each one and choose pantry, kitchen cabinets, fridge, or counter. Tap a stored ingredient to bring it to the counter, then cook at the stove — mix ingredients freely, or tap Don't know what to cook? beside the stove for step-by-step recipes. Remodel Home, at the top, has paints, flooring, countertops, cabinets, room names, adding, removing, and expanding rooms, and moving furniture."],
+            ["Shopping and checkout — stores, cart, baskets", "In every store, Checkout is at the top, right under Leave and the store name. Tap Checkout and scanning is automatic — listen to the beeps — then Pay. After you pay, Bag everything and take it home sends groceries to your kitchen. At Fresh and Go, Previous aisle and Next aisle move between aisles, every item in the aisle is listed, tap an item to open it, choose how many with One fewer and One more, then Add to cart. Send a basket is at the top of every store: pick the player first, put anything in the basket, then Pay and send — it goes to their mailbox by their front door."],
+            ["Jobs and quests — earning money", "Quests — earn money is at the top: starter quests plus three small quests every day, each with a Go button that Auto Walks you there and walks you in. Quest money pays automatically — there is no Claim button. Job Center — all jobs is at the top too: tap Apply and the job is yours, then its button says Clock in. Clock in at your workplace to work a shift and earn. At the bakery, clocking in hides the customer Grab a tray option, Close shop stops new customers while you prep, Open shop lets them in, and End shift at the top of the counter pays you and finishes."],
+            ["Friends, phone, Public Chat, and notifications", "Friends — all players lists every player with Add, Text, and Call beside their username. Phone — texts and calls is your Marina Coast 18 Pro: everyone gets one automatically. Public Chat — everyone has everybody in it automatically, no joining; the message box, Send, tag buttons, and Read back are together at the top. For real phone notifications in real time: add Marina Coast to your home screen (Safari, Share, Add to Home Screen), open it from your home screen, then Settings at the top, Turn on real phone notifications, and allow them. Texts, calls, knocks, invites, and gifts then buzz your actual phone even with the game closed. Your phone picks the sound — a web game cannot choose a custom ringtone."],
+            ["Apartments, visiting, gifts, and mailbox", "Apartments — Harbor Complex lists every apartment and house with who lives there. Tap a home for Knock, Ring the doorbell, Invite, and Send a basket to that player. The resident can Open door or say Not now; accepting an invite tells you where to come. Together activities work anywhere: amenities, beach, eating together, going places together. When another player is in the same area, a chime tells you. Gifts wait in the mailbox by your front door: You have mail, Check mailbox hears who sent it and what is inside, then Collect gift."],
+            ["Beach, pier, nets, aquarium, and pets", "Harbor Bay beach: walk endlessly, Auto Walk anywhere after stopping, and a shell basket comes with you automatically — keep shells or sell them by rarity. Buy small, medium, and large nets at Fresh and Go; bought nets auto-equip. Leave a net at the pier or Casting Dock, come back, and hear your catches. Sea Shop — sea creature shop buys your catches and sells creatures for your tank or cooking. At home, your aquarium has Care for all, Breed all, and a journal. The pet shop has regular pets and supplies with normal cart and checkout; name your pet there."],
+            ["Money, bank, houses, and settings", "Your money is shown at the top of the Game tab. Harbor Bank and the ATM handle cards and house loans; houses in Marina Bay are bought later — everybody starts in a basic one-bedroom apartment. Settings, at the very top beside Help, has background music on or off first, then music loudness, sound effects, waves loudness, mirror loudness, sound volume, and real phone notifications. Every Settings choice is saved on this phone. Recent new updates, at the top, reopens the list of what is new any time."],
+          ].map(([title, body]) => (
+            <details key={title} className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+              <summary className="min-h-12 cursor-pointer text-lg font-semibold">{title}</summary>
+              <p className="mt-2 text-base leading-relaxed">{body}</p>
+            </details>
+          ))}
+        </section>
+      ) : settingsOpen ? (
         <section aria-labelledby="settings-heading" className="mt-6">
           <h2 id="settings-heading" className="font-display text-2xl font-semibold">Settings</h2>
           <p className="mt-1 text-base leading-relaxed">
@@ -9830,7 +9854,7 @@ function GenericPlacePanel(props: {
       )}
       <p className="mt-2 text-base text-[var(--dim)]">
         {isGrocery
-          ? "One item at a time, like a slider — no long list. Fresh and Go is organized by aisles: produce, meat, seafood, dairy and eggs, bread, deli, frozen, pantry, cereal, baking, Mexican ingredients, spices and sauces, drinks, candy, snacks, the basket aisle with gift baskets and shell baskets, cleaning, and laundry. Slide through aisles and items with the Previous and Next buttons, choose how many with the minus and plus buttons, then Add. Nothing moves or jumps while you shop."
+          ? "Fresh and Go is organized by aisles: produce, meat, seafood, dairy and eggs, bread, deli, frozen, pantry, cereal, baking, Mexican ingredients, spices and sauces, drinks, candy, snacks, the basket aisle with gift baskets and shell baskets, cleaning, and laundry. Use Previous aisle and Next aisle to move between aisles, tap any item in the aisle list to open it, choose how many with One fewer and One more, then Add. Nothing moves or jumps while you shop."
           : "Double-tap or click any item to open it. Then pick your color or kind, then add it to your cart."}
       </p>
       {isGrocery ? (
@@ -9859,6 +9883,17 @@ function GenericPlacePanel(props: {
               >
                 Next aisle →
               </button>
+            </div>
+            <p className="mt-4 text-base font-medium">Everything in this aisle — tap an item to open it, then choose how many below:</p>
+            <div className="mt-2 space-y-2">
+              {groceryItemsInCategory.map((item, idx) => (
+                <button key={item.key} type="button" aria-pressed={idx === safeItemIndex}
+                  aria-label={`Open ${item.name}, ${money(item.priceCents)}, item ${idx + 1} of ${groceryItemsInCategory.length} in this aisle`}
+                  onClick={() => { setGroceryItemIndex(idx); setGroceryQty(1); say(groceryItemAnnouncement(currentGroceryCategory, safeCatIndex, item, idx, groceryItemsInCategory.length)); }}
+                  className={`min-h-12 w-full rounded-xl border px-4 py-3 text-left text-lg ${idx === safeItemIndex ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--border)] bg-[var(--bg)]"}`}>
+                  {item.name} — {money(item.priceCents)}
+                </button>
+              ))}
             </div>
             <p className="mt-4 text-base text-[var(--dim)]">
               Item {safeItemIndex + 1} of {groceryItemsInCategory.length} in this aisle
