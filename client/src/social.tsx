@@ -105,7 +105,10 @@ export function MailboxPanel({
 
   const refresh = useCallback(async () => {
     try {
-      setGifts(await api.listGifts({ deviceSecret: secret }));
+      const fresh = await api.listGifts({ deviceSecret: secret });
+      // Only re-render on a real change: a fresh object every 15
+      // seconds rebuilt this panel under VoiceOver forever.
+      setGifts((prev) => (JSON.stringify(prev) === JSON.stringify(fresh) ? prev : fresh));
     } catch {
       // Phone still setting up; the next refresh will land.
     }
@@ -133,7 +136,7 @@ export function MailboxPanel({
   return (
     <div className="mt-5 rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-4">
       <h3 className="font-display text-xl font-semibold">Mailbox by your front door</h3>
-      <p className="mt-1 text-lg" role="status">
+      <p className="mt-1 text-lg">
         {waiting.length > 0
           ? `You have mail! ${waiting.length} gift${waiting.length === 1 ? "" : "s"} waiting in your mailbox.`
           : "No mail right now. Gift baskets other players send you wait right here."}
@@ -928,7 +931,7 @@ export function SocialAnnouncer({
         // Phone still setting up, or offline; next check will land.
       }
     };
-    const first = window.setTimeout(() => void check(), 4000);
+    const first = window.setTimeout(() => void check(), 10000);
     const timer = window.setInterval(() => void check(), 15000);
     return () => {
       stopped = true;

@@ -453,7 +453,15 @@ export function PhoneSystem({
       for (const signal of data.signals) {
         void handleSignal(signal, data.people);
       }
-      const json = JSON.stringify({ ...data, signals: [], latestSignalId: 0 });
+      // People arrive ordered by last-seen, so their order shuffles
+      // as players poll. Order alone must not re-render the phone
+      // under VoiceOver — compare with people sorted by id.
+      const json = JSON.stringify({
+        ...data,
+        signals: [],
+        latestSignalId: 0,
+        people: [...data.people].sort((a, b) => a.id.localeCompare(b.id)),
+      });
       if (composingRef.current && !data.incomingCall) {
         // Hold the screen perfectly still while she dictates: no
         // re-render shifting the box, no announcement talking over

@@ -28,10 +28,13 @@ const queryClient = new QueryClient({
 // permission stays a separate opt-in in Settings.
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {
+    // Wait until the page has settled: registering (and the worker
+    // installing) in the first moments competed with VoiceOver
+    // building its picture of the page on open.
+    window.setTimeout(() => navigator.serviceWorker.register("/sw.js").catch(() => {
       // No worker, no problem: the game plays the same, sounds
       // just stream from the server as before.
-    });
+    }), 8000);
   });
 }
 

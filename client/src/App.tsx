@@ -143,8 +143,9 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-mailbox-groceries-fix";
+const UPDATE_VERSION = "2026-12-30-voiceover-calm-open";
 const UPDATE_NOTES = [
+  "Opening Marina Coast is calmer for VoiceOver now: the page stays still while it opens instead of changing under your finger, the welcome is short, and only the newest updates are open at the top — older updates are tucked under Read older updates. If VoiceOver still freezes when the page opens, tell Phoenix exactly when it happens.",
   "Mailbox fixed and easy to find: the mailbox by your front door is always there at home and at the top of your kitchen. Ordered ingredients arrive right away — you hear You have mail, tap Grab on each ingredient or Grab everything from the mailbox, and they go straight to the counter.",
   "Groceries left out now get put away automatically — pantry, fridge, or freezer where they belong — and the game tells you where everything went.",
   "Fresh and Go: the amount you want is right next to the product now. Tap a product in the aisle, choose how many with One fewer and One more right there, then Add to cart — no more going all the way to the bottom.",
@@ -1030,6 +1031,17 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     },
   ]);
   const [live, setLive] = useState("");
+  // New-update popup, decided on the FIRST render (not in an effect):
+  // inserting this big section a moment after the page opens rebuilt
+  // the accessibility tree under VoiceOver's finger and could freeze
+  // it. Closing for now keeps it unseen; Recent new updates reopens.
+  const [updateOpen, setUpdateOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem("marina-coast-update-seen") !== UPDATE_VERSION;
+    } catch {
+      return true;
+    }
+  });
   const liveTimer = useRef<number | undefined>(undefined);
   // Assertive region, used ONLY for the talking mirror's verdict.
   // Why: a friend heard the mirror chime but never the verdict. The
@@ -1055,7 +1067,14 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // completely still while she is just listening and navigating.
   const [audioStatus, setAudioStatus] = useState(() => getAudioStatus());
   const refreshAudioStatus = () => {
-    setAudioStatus(getAudioStatus());
+    // Only re-render when something actually changed. A fresh object
+    // every time rebuilt the whole game tree on arrival (and on every
+    // announcement), which can freeze VoiceOver right as the page
+    // opens (Jess, 2026-12-30).
+    setAudioStatus((prev) => {
+      const next = getAudioStatus();
+      return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+    });
   };
 
   const say = (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => {
@@ -1120,12 +1139,18 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   useEffect(() => {
     if (welcomedRef.current) return;
     welcomedRef.current = true;
-    const text = log[0]?.text ?? "";
+    // Short welcome only: the full welcome (apartment description and
+    // all) stays readable in What's happening. A very long live
+    // announcement 400ms after opening talked over VoiceOver while
+    // the page was still settling and felt like a freeze.
+    const text = updateOpen
+      ? `Welcome home, ${player.name}. New updates are open at the top — read them, then tap Continue.`
+      : `Welcome home, ${player.name}. Help and Settings are at the top, and the Front door button walks you outside.`;
     const t = window.setTimeout(() => {
       window.clearTimeout(liveTimer.current);
       setLive("");
       liveTimer.current = window.setTimeout(() => setLive(text), 60);
-    }, 400);
+    }, 1500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1136,8 +1161,8 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     if (noticesRef.current || notices.length === 0) return;
     noticesRef.current = true;
     const t = window.setTimeout(() => {
-      for (const notice of notices) say(notice);
-    }, 2500);
+      say(notices.join(" "));
+    }, 7000);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notices]);
@@ -1179,20 +1204,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
     };
   }, []);
 
-  // New-update popup: show the notes once per version (after a
-  // refresh onto the new build), with Continue to close. Closing for
-  // now keeps it unseen; Recent new updates reopens it any time.
-  const [updateOpen, setUpdateOpen] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem("marina-coast-update-seen") !== UPDATE_VERSION) {
-        setUpdateOpen(true);
-      }
-    } catch {
-      setUpdateOpen(true);
-    }
-  }, []);
   // While playing, quietly check whether a newer version was pushed.
   // /api/health touches no database, so this costs no storage quota.
   useEffect(() => {
@@ -1858,10 +1870,22 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
             <h2 id="update-heading" className="font-display text-2xl font-semibold">New updates</h2>
             <p className="mt-1 text-base">Here is what is new in Marina Coast. Read it all, then tap Continue.</p>
             <ul className="mt-3 list-disc space-y-2 pl-6 text-base leading-relaxed">
-              {UPDATE_NOTES.map((note) => (
+              {UPDATE_NOTES.slice(0, 6).map((note) => (
                 <li key={note}>{note}</li>
               ))}
             </ul>
+            {UPDATE_NOTES.length > 6 && (
+              <details className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3">
+                <summary className="min-h-12 cursor-pointer text-lg font-semibold">
+                  Read older updates
+                </summary>
+                <ul className="mt-2 list-disc space-y-2 pl-6 text-base leading-relaxed">
+                  {UPDATE_NOTES.slice(6).map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <button
               type="button"
               aria-label="Continue — I have read the new updates"
