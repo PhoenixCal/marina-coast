@@ -54,6 +54,7 @@ stopWalkLoop,
 setSoundEnabled,
 setSoundVolume,
 unlockAudio,
+playPicked,
 } from "./sounds";
 
 
@@ -142,8 +143,13 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-interactive-everything";
+const UPDATE_VERSION = "2026-12-30-mailbox-groceries-fix";
 const UPDATE_NOTES = [
+  "Mailbox fixed and easy to find: the mailbox by your front door is always there at home and at the top of your kitchen. Ordered ingredients arrive right away — you hear You have mail, tap Grab on each ingredient or Grab everything from the mailbox, and they go straight to the counter.",
+  "Groceries left out now get put away automatically — pantry, fridge, or freezer where they belong — and the game tells you where everything went.",
+  "Fresh and Go: the amount you want is right next to the product now. Tap a product in the aisle, choose how many with One fewer and One more right there, then Add to cart — no more going all the way to the bottom.",
+  "Eat single foods by themselves: fruit, crackers, cookies, yogurt, candy, and snacks like that have an Eat button in the pantry, fridge, and on the counter — eight bites, crunchy food crunches.",
+  "Fridge and pantry lists are always showing in your kitchen: tap Take out on butter or anything else and it goes straight to the counter, ready to cook with.",
   "Interactive cooking at home: the pan and pot are already on the stove — no equipping. Cook spaghetti and meatballs, plain spaghetti, grilled cheese, or chicken Alfredo step by step: put butter in the pan, put the onion in with the butter, add onto what is already there, and eat your meal in eight bites. Missing ingredients? Order ingredients automatically and they arrive in your mailbox by the front door to grab to the counter.",
   "Every house and apartment now has a usable microwave, coffee machine, and toaster. Fresh and Go has a coffee aisle — beans, creamer, sugar packets, tea, cocoa — and fresh bakery bread works at home for sandwiches and toast.",
   "Eating feels real: eight bites with real eating and drinking sounds — crunchy food crunches, drinks gulp — and when you finish eating out, Throw trash away cleans your spot.",
@@ -3799,6 +3805,28 @@ function HomePanel({
         </>
       )}
       <h3 className="font-display mt-8 text-xl font-semibold">Front door, building, and season</h3>
+      <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+        <h4 className="text-lg font-semibold">Mailbox by your front door — ingredients and deliveries</h4>
+        {wardrobe.filter((w) => w.homePlace === "mailbox").length > 0 ? (
+          <>
+            <p className="mt-1 text-base">You have mail: {wardrobe.filter((w) => w.homePlace === "mailbox").map((w) => w.name.toLowerCase()).join(", ")}.</p>
+            <button type="button" className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]"
+              aria-label="Grab everything from the mailbox — put it all on the counter"
+              onClick={async () => { for (const m of wardrobe.filter((w) => w.homePlace === "mailbox")) await api.placeHomeItem({ id: m.id, place: "counter" }); say("You grab everything from the mailbox by your front door and put it all on the kitchen counter, ready to cook with."); invalidate(); }}>
+              Grab everything from the mailbox — put it all on the counter
+            </button>
+            {wardrobe.filter((w) => w.homePlace === "mailbox").map((m) => (
+              <button key={m.id} type="button" className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg"
+                aria-label={`Grab ${m.name} from the mailbox — put it on the counter`}
+                onClick={async () => { const r = await api.placeHomeItem({ id: m.id, place: "counter" }); say(r.narration); invalidate(); }}>
+                Grab {m.name} from the mailbox — put it on the counter
+              </button>
+            ))}
+          </>
+        ) : (
+          <p className="mt-1 text-base">No ingredient deliveries right now. When you order ingredients automatically in the kitchen, they arrive here right away and you will hear, You have mail.</p>
+        )}
+      </div>
       <MailboxPanel say={say} invalidate={invalidate} />
       <div className="mt-3 space-y-3">
         <button
@@ -7471,6 +7499,21 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
   const waiting = byPlace("kitchen");
   const counterFoods = byPlace("counter");
   const bunny = petList.find((pet) => pet.kind === "bunny");
+  const isSnack = (item: State["wardrobe"][number]) => ["produce", "snacks", "candy", "bakery"].includes(item.type) || /apple|banana|orange|pear|peach|plum|grape|strawberr|blueberr|melon|cracker|cookie|chip|pretzel|popcorn|granola|yogurt|string cheese|candy|chocolate|muffin|donut|bagel|carrot|celery|cucumber/.test(item.name.toLowerCase());
+  const eatSnack = async (item: State["wardrobe"][number]) => {
+    const crunchy = /cracker|cookie|chip|pretzel|popcorn|apple|carrot|celery/.test(item.name.toLowerCase());
+    const sounds = crunchy ? ["eat-2", "eat-3", "eat-4", "eat-14", "eat-15", "eat-17", "eat-2", "eat-3"] : ["eat-8", "eat-26", "eat-8", "eat-13", "eat-8", "eat-26", "eat-8", "eat-13"];
+    for (let n = 0; n < 8; n++) { say(`Bite ${n + 1} of 8 of the ${item.name.toLowerCase()}.`); await playPicked(sounds[n]!); }
+    try { const r = await api.eatFood({ foodItemId: item.id }); say(r.narration); } catch (e) { say(e instanceof Error ? e.message : "That didn't work."); }
+    invalidate();
+  };
+  const eatButton = (item: State["wardrobe"][number]) => isSnack(item) ? (
+    <button type="button" onClick={() => void eatSnack(item)}
+      aria-label={`Eat the ${item.name.toLowerCase()} by itself — eight bites`}
+      className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]">
+      Eat the {item.name.toLowerCase()} by itself — eight bites
+    </button>
+  ) : null;
   const soundThenSay = async (sound: KitchenSound, text: string) => {
     await playKitchenSound(sound);
     await delay(ANNOUNCE_GAP_MS);
@@ -7510,13 +7553,17 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
           className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">
           {open ? `Close the ${title.toLowerCase()}` : `Open the ${title.toLowerCase()}`} — {items.length} item{items.length === 1 ? "" : "s"}
         </button>
-        {open && items.map((item) => (
-          <button key={item.id} type="button" disabled={placeItem.isPending}
-            onClick={() => placeItem.mutate({ id: item.id, place: "counter" })}
-            className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg"
-            aria-label={`Take the ${item.name.toLowerCase()} from the ${title.toLowerCase()} to the counter, ready to cook`}>
-            {title} shelf: {item.name} — tap to take to the counter
-          </button>
+        {items.length === 0 && <p className="mt-2 text-base">{title}: {emptyText}.</p>}
+        {items.map((item) => (
+          <div key={item.id}>
+            <button type="button" disabled={placeItem.isPending}
+              onClick={() => placeItem.mutate({ id: item.id, place: "counter" })}
+              className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg"
+              aria-label={`Take out the ${item.name.toLowerCase()} from the ${title.toLowerCase()} — put it on the counter, ready to cook`}>
+              Take out {item.name} — from the {title.toLowerCase()} to the counter
+            </button>
+            {eatButton(item)}
+          </div>
         ))}
         {open && place === "cabinets" && cookware.length > 0 && (
           <p className="mt-2 text-base leading-relaxed">
@@ -7551,7 +7598,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
 
       <h4 className="mt-5 text-lg font-semibold">Groceries in your kitchen, waiting to be put away</h4>
       {waiting.length === 0 ? (
-        <p className="mt-1 text-base">Nothing waiting. Buy groceries at Fresh and Go — grocery store, check out, and they will be right here in your kitchen to put away and cook with.</p>
+        <p className="mt-1 text-base">Nothing waiting — groceries left out get put away automatically into the pantry, fridge, or freezer. Open those lists below and tap Take out on anything to put it on the counter.</p>
       ) : (
         <ul className="mt-2 space-y-3">
           {waiting.map((item) => (
@@ -7609,6 +7656,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
               )}
               {counterFoods.map((item) => (
                 <div key={item.id}>
+                  {eatButton(item)}
                   <p className="text-base">Put the {item.name.toLowerCase()} away instead:</p>
                   {placeButtons(item)}
                 </div>
@@ -9348,7 +9396,7 @@ function GenericPlacePanel(props: {
     totalInAisle: number,
   ): string => {
     const catLabel = GROCERY_CATEGORY_LABELS[category] ?? category;
-    return `${catLabel}, aisle ${catIdx + 1} of ${groceryCategories.length}. Item ${itemIdx + 1} of ${totalInAisle}: ${item.name}, ${money(item.priceCents)}. ${item.detail} Quantity is set to 1 — use the minus and plus buttons to change it, then Add to cart.`;
+    return `${catLabel}, aisle ${catIdx + 1} of ${groceryCategories.length}. Item ${itemIdx + 1} of ${totalInAisle}: ${item.name}, ${money(item.priceCents)}. ${item.detail} Amount is set to 1 — One fewer and One more are right next to this product, then Add to cart right there.`;
   };
 
   const groceryPrevItem = () => {
@@ -9934,85 +9982,44 @@ function GenericPlacePanel(props: {
                 Next aisle →
               </button>
             </div>
-            <p className="mt-4 text-base font-medium">Everything in this aisle — tap an item to open it, then choose how many below:</p>
+            <p className="mt-4 text-base font-medium">Everything in this aisle — tap a product and the amount you want is right next to it, with Add to cart right there:</p>
             <div className="mt-2 space-y-2">
               {groceryItemsInCategory.map((item, idx) => (
-                <button key={item.key} type="button" aria-pressed={idx === safeItemIndex}
-                  aria-label={`Open ${item.name}, ${money(item.priceCents)}, item ${idx + 1} of ${groceryItemsInCategory.length} in this aisle`}
+                <div key={item.key}>
+                <button type="button" aria-pressed={idx === safeItemIndex} aria-expanded={idx === safeItemIndex}
+                  aria-label={`Open ${item.name}, ${money(item.priceCents)}, item ${idx + 1} of ${groceryItemsInCategory.length} in this aisle — amount and Add to cart right here`}
                   onClick={() => { setGroceryItemIndex(idx); setGroceryQty(1); say(groceryItemAnnouncement(currentGroceryCategory, safeCatIndex, item, idx, groceryItemsInCategory.length)); }}
                   className={`min-h-12 w-full rounded-xl border px-4 py-3 text-left text-lg ${idx === safeItemIndex ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold" : "border-[var(--border)] bg-[var(--bg)]"}`}>
                   {item.name} — {money(item.priceCents)}
                 </button>
+                {idx === safeItemIndex && (
+                  <div className="mt-2 rounded-xl border-2 border-[var(--accent)] bg-[var(--bg)] px-4 py-3">
+                    <p className="text-base leading-relaxed">{item.detail}</p>
+                    <p className="mt-2 text-lg">Amount of {item.name}: {groceryQty} — {money(groceryQty * item.priceCents)}</p>
+                    <div className="mt-2 flex gap-3">
+                      <button type="button" aria-label={`One fewer — decrease amount of ${item.name}`}
+                        onClick={() => groceryChangeQty(-1)}
+                        className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">− One fewer</button>
+                      <button type="button" aria-label={`One more — increase amount of ${item.name}`}
+                        onClick={() => groceryChangeQty(1)}
+                        className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">+ One more</button>
+                    </div>
+                    <button type="button" aria-label={`Add ${groceryQty} of the ${item.name} to my shopping cart`}
+                      onClick={() => void addGroceryItem(item)}
+                      className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                      {addingKey === item.key ? "Adding…" : `Add ${groceryQty} of the ${item.name} to my shopping cart — ${money(groceryQty * item.priceCents)}`}
+                    </button>
+                    <button type="button" aria-label={`Put ${groceryQty} of the ${item.name} in my gift basket to send to a player`}
+                      onClick={() => void addGroceryToBasket(item)}
+                      className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium">
+                      Put {groceryQty} in basket — send to a player — {money(groceryQty * item.priceCents)}
+                    </button>
+                  </div>
+                )}
+                </div>
               ))}
             </div>
-            <p className="mt-4 text-base text-[var(--dim)]">
-              Item {safeItemIndex + 1} of {groceryItemsInCategory.length} in this aisle
-            </p>
-            <p className="mt-1 text-xl font-semibold">
-              {currentGroceryItem.name} — {money(currentGroceryItem.priceCents)}
-            </p>
-            <p className="mt-1 text-base leading-relaxed">{currentGroceryItem.detail}</p>
-            <div className="mt-3 flex gap-3">
-              <button
-                type="button"
-                id="grocery-prev-item"
-                aria-label={`Previous item, before ${currentGroceryItem.name}`}
-                onClick={groceryPrevItem}
-                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
-              >
-                ← Previous item
-              </button>
-              <button
-                type="button"
-                id="grocery-next-item"
-                aria-label={`Next item, after ${currentGroceryItem.name}`}
-                onClick={groceryNextItem}
-                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
-              >
-                Next item →
-              </button>
-            </div>
-            <p className="mt-4 text-lg">Quantity: {groceryQty}</p>
-            <div className="mt-2 flex gap-3">
-              <button
-                type="button"
-                id="grocery-qty-minus"
-                aria-label={`One fewer — decrease quantity of ${currentGroceryItem.name}`}
-                onClick={() => groceryChangeQty(-1)}
-                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
-              >
-                − One fewer
-              </button>
-              <button
-                type="button"
-                id="grocery-qty-plus"
-                aria-label={`One more — increase quantity of ${currentGroceryItem.name}`}
-                onClick={() => groceryChangeQty(1)}
-                className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
-              >
-                + One more
-              </button>
-            </div>
-            <button
-              type="button"
-              id="grocery-add"
-              aria-label={`Add ${groceryQty} of the ${currentGroceryItem.name} to my shopping cart`}
-              onClick={() => void addGroceryItem(currentGroceryItem)}
-              className="mt-4 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-            >
-              {addingKey === currentGroceryItem.key
-                ? "Adding…"
-                : `Add ${groceryQty} of the ${currentGroceryItem.name} to my shopping cart — ${money(groceryQty * currentGroceryItem.priceCents)}`}
-            </button>
-            <button
-              type="button"
-              id="grocery-put-in-basket"
-              aria-label={`Put ${groceryQty} of the ${currentGroceryItem.name} in my gift basket to send to a player`}
-              onClick={() => void addGroceryToBasket(currentGroceryItem)}
-              className="mt-2 min-h-12 w-full rounded-xl border-2 border-[var(--accent)] px-4 py-3 text-lg font-medium"
-            >
-              Put {groceryQty} in basket — send to a player — {money(groceryQty * currentGroceryItem.priceCents)}
-            </button>
+            <p className="mt-4 text-base text-[var(--dim)]">Amount and Add to cart are right next to the product you opened, up in the aisle list.</p>
           </div>
         ) : (
           <p className="mt-3 text-base">No foods are on the shelves right now — please try again in a moment.</p>

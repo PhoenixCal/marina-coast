@@ -1734,6 +1734,21 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
     .select()
     .from(schema.wardrobeItems)
     .orderBy(asc(schema.wardrobeItems.id));
+  // Groceries left out get put away automatically (Selena,
+  // 2026-12-30): anything edible still sitting in the kitchen or
+  // with no place goes to pantry/fridge/freezer where it belongs.
+  // Counter and mailbox items are left alone — those are in use.
+  const leftover = wardrobe.filter((w) => w.category === "food" && (w.homePlace === "kitchen" || w.homePlace === ""));
+  if (leftover.length > 0) {
+    const grouped = new Map<string, number>();
+    for (const w of leftover) {
+      const dest = autoHomePlaceFor({ name: w.name, type: w.type, category: w.category, section: "" }) ?? "pantry";
+      await db.update(schema.wardrobeItems).set({ homePlace: dest }).where(eq(schema.wardrobeItems.id, w.id));
+      w.homePlace = dest;
+      grouped.set(`${w.name.toLowerCase()}|${dest}`, (grouped.get(`${w.name.toLowerCase()}|${dest}`) ?? 0) + 1);
+    }
+    notices.push(`Groceries that were out have been put away automatically for you: ${[...grouped.entries()].map(([k, c]) => { const [name, dest] = k.split("|"); return `${c} × ${name} ${AUTO_PLACE_LABEL[dest!]}`; }).join("; ")}. Open the pantry, fridge, or freezer in your kitchen and tap Take out on anything to put it on the counter.`);
+  }
   const cart = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
   const kids = await db.select().from(schema.children).orderBy(asc(schema.children.id));
   const childRequestRows = await db.select().from(schema.childRequests).orderBy(asc(schema.childRequests.id));
@@ -3284,7 +3299,7 @@ export const Actions = {
         await db.insert(schema.wardrobeItems).values({ name, type: "food", category: "food", color: "", priceCents: 0, equipped: 0, homePlace: "mailbox", placement: "" });
       }
       ctx.invalidateQueries();
-      return { narration: `Ordered! The ingredients for ${args.recipe} are on their way and will be in your mailbox by your front door in about a minute — check your mailbox and grab them to the counter. You paid $${(args.priceCents/100).toFixed(2)}.`, balanceCents: balance };
+      return { narration: `Ordered and delivered! You have mail — the ingredients for ${args.recipe} (${args.items.join(", ")}) are in your mailbox by your front door right now. The mailbox is at the top of your kitchen and by your front door at home: tap Grab on each ingredient, or Grab everything from the mailbox, and they go straight to the counter. You paid $${(args.priceCents/100).toFixed(2)}.`, balanceCents: balance };
     },
   }),
 
@@ -4120,6 +4135,25 @@ export const Actions = {
         narration: `Rent paid — $${(total / 100).toFixed(2)}${petRent ? `, including $${(petRent / 100).toFixed(0)} pet rent for your ${petRows.length} pet${petRows.length === 1 ? "" : "s"}` : ""}. The leasing office stamps your receipt with a little snowflake. Your new balance is $${(balance / 100).toFixed(2)}. Home sweet home, all square for another month.`,
         balanceCents: balance,
       };
+    },
+  }),
+
+  eatFood: defineAction({
+    description: "Eats one ready-to-eat food by itself — a single fruit, crackers, a cookie, yogurt, candy, and things like that. The food is used up and hunger improves a little.",
+    request: z.object({ foodItemId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      const db = ctx.db<typeof schema>();
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.foodItemId));
+      if (!item) throw new Error("That food isn't in your things at home anymore.");
+      if (item.category !== "food") throw new Error("That's not food you can eat by itself.");
+      await db.batch([
+        db.delete(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, item.id)),
+        db.update(schema.player).set({ hunger: clampNeed(p.hunger + 25) }).where(eq(schema.player.id, p.id)),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `You eat the ${item.name.toLowerCase()} by itself, bite by bite — eight bites, all finished. Throw trash away is in the kitchen if you want to clean your spot.` };
     },
   }),
 
