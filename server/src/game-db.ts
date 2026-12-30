@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS player (
   room_customizations TEXT NOT NULL DEFAULT '{}',
   starter_cookware_granted INTEGER NOT NULL DEFAULT 0,
   inconvenience_grant_done INTEGER NOT NULL DEFAULT 0,
+  private_restore_grant_done INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wardrobe_items (
@@ -370,6 +371,7 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   // $100 inconvenience gift (Selena, 2026-12-29): existing players
   // gain the flag at 0, so loadState pays it exactly once.
   addColumnIfMissing("player", "inconvenience_grant_done", "inconvenience_grant_done INTEGER NOT NULL DEFAULT 0");
+  addColumnIfMissing("player", "private_restore_grant_done", "private_restore_grant_done INTEGER NOT NULL DEFAULT 0");
   // Apartments directory / nearby / together on phone profiles.
   addColumnIfMissing("phone_profiles", "home_kind", "home_kind TEXT NOT NULL DEFAULT 'apartment'");
   addColumnIfMissing("phone_profiles", "home_label", "home_label TEXT NOT NULL DEFAULT ''");

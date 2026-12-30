@@ -105,6 +105,9 @@ export const player = sqliteTable("player", {
   // $100 inconvenience gift (Selena, 2026-12-29) for the database
   // lockout the night before: paid once to every player on load.
   inconvenienceGrantDone: integer("inconvenience_grant_done").notNull().default(0),
+  // Private one-time account-restore grant flag (Creator approved,
+  // 2026-12-30): set by the server only, never announced in game.
+  privateRestoreGrantDone: integer("private_restore_grant_done").notNull().default(0),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),

@@ -654,6 +654,33 @@ async function removeStrayCreatorMark(
     .where(eq(schema.player.id, player.id));
 }
 
+/** Private one-time restore grant (Creator approved, 2026-12-30) for
+ *  one account that could not recover its old save. The account is
+ *  matched by hash so no name appears in code or git, it is never
+ *  announced in update notes or in game, and the flag in the
+ *  player's own save makes it pay exactly once. */
+const PRIVATE_RESTORE_ACCOUNT_HASH =
+  "e2d829e14b32623a0d2f0c69f5764f513fa052e04a2252e6c8bce24dd356d84d";
+const PRIVATE_RESTORE_CENTS = 200000;
+async function grantPrivateRestore(
+  account: Account,
+  game: ReturnType<typeof openPlayerGameDb>,
+): Promise<void> {
+  const hash = createHash("sha256")
+    .update(account.username.trim().toLowerCase())
+    .digest("hex");
+  if (hash !== PRIVATE_RESTORE_ACCOUNT_HASH) return;
+  const [player] = await game.db.select().from(schema.player).limit(1);
+  if (!player || player.privateRestoreGrantDone === 1) return;
+  await game.db
+    .update(schema.player)
+    .set({
+      moneyCents: player.moneyCents + PRIVATE_RESTORE_CENTS,
+      privateRestoreGrantDone: 1,
+    })
+    .where(eq(schema.player.id, player.id));
+}
+
 async function handleAction(req: IncomingMessage, res: ServerResponse) {
   const account = await currentAccount(req);
   if (!account) return sendJson(res, 401, { error: "Please log in first." });
@@ -738,7 +765,11 @@ async function handleAction(req: IncomingMessage, res: ServerResponse) {
         // player sees is already correct.
         if (creator) await grantCreatorHome(game);
         else await removeStrayCreatorMark(game);
+        await grantPrivateRestore(account, game);
         let out = await action.handler(ctx, args as never);
+        if (actionName === "createCharacter") {
+          await grantPrivateRestore(account, game);
+        }
         if (creator && actionName === "createCharacter") {
           // A brand-new creator character starts in the guaranteed
           // home too; return the fresh state so she sees it at once.
