@@ -2067,7 +2067,9 @@ export const playBoing = () => playKitchenSound("boing");
 export const playFanfare = () => playKitchenSound("fanfare");
 export const playPhoneRing = () => playKitchenSound("phone-ring");
 export const playShopBell = () => playKitchenSound("shop-bell");
-export const playBagging = () => playKitchenSound("bagging");
+/** Quick bag rustle (Selena, 2026-12-29: bagging was very slow) —
+ *  a short rustle, not the full 2.6-second recording per item. */
+export const playBagging = (maxMs = 900) => playRecording(baggingUrl, maxMs);
 /** Register beeps: short for one scan, the full recording for auto scan. */
 export function playRegisterBeeps(full = false): Promise<void> {
   return playRecording(registerBeepsUrl, full ? undefined : 3200);

@@ -140,8 +140,10 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-29-baskets-mailbox";
+const UPDATE_VERSION = "2026-12-29-bakery-pay-close-shift";
 const UPDATE_NOTES = [
+  "Bakery checkout: Pay with my card is right at the top of checkout now, under the Checkout heading — never at the bottom under the list. Bagging is much faster too: one quick bag rustle for everything instead of bagging item by item.",
+  "Bakery work: when you clock in, the customer Grab a tray option goes away so it cannot confuse serving. Close shop stops new customers coming in while you prep in the back; Open shop lets them in again. End shift is right at the top of the counter whenever you are fully done, and it pays you for the customers you served.",
   "Send a basket works in every store now — grocery, restaurant, café, bakery, clothing, anywhere. Tap Send a basket at the top of the store, pick which player it is for, then put anything in the store in the basket with the Put in basket buttons, as many things as you like. Pay there and it sends automatically to their mailbox. Your regular cart stays separate, and your basket is only yours.",
   "Tap someone's apartment or house in the Apartments tab and Send a basket to them is right there in the popup with Knock and Ring the doorbell — pick a basket and it goes straight to that player.",
   "There is a mailbox by your front door now, at home and in the Apartments tab. When someone sends you a gift, you hear You have mail — tap Check mailbox to hear who sent it and what is inside, then Collect gift to bring it in.",
@@ -4962,8 +4964,9 @@ function StorePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Pay with my card is right at the top of checkout.`);
       invalidate();
+      window.setTimeout(() => document.getElementById("checkout-pay-button")?.focus(), 120);
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
     } finally {
@@ -4975,15 +4978,9 @@ function StorePanel(props: {
     setBusy(true);
     try {
       const result = await api.bagAll({});
-      say("The cashier bags everything for you, folding each piece neatly.");
-      await delay(800);
-      for (const item of result.items) {
-        await playBagging();
-        await delay(ANNOUNCE_GAP_MS);
-        say(`The cashier bags the ${item.color} ${item.name.toLowerCase()}. Bag rustling, items tucked in safe.`);
-        await delay(900);
-      }
-      await delay(400);
+      say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
+      await playBagging();
+      await delay(ANNOUNCE_GAP_MS);
       const done = await api.finishCheckout({});
       say(done.narration);
       invalidate();
@@ -5305,7 +5302,38 @@ function CartAndCheckout(props: {
       <h3 id="cart-heading" className="font-display text-xl font-semibold">
         Checkout — your shopping cart
       </h3>
-      <p className="mt-1 text-base text-[var(--dim)]">Checkout is right here at the top, under Leave. Scanning is automatic for everybody.</p>
+      <p className="mt-1 text-base text-[var(--dim)]">Checkout is right here at the top, under Leave. Scanning is automatic for everybody, and Pay is right here at the top of checkout — never at the bottom.</p>
+      {scanned.length > 0 && (
+        <button
+          type="button"
+          id="checkout-pay-button"
+          disabled={props.busy}
+          onClick={props.onPay}
+          className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+        >
+          Pay {money(props.scannedTotal)} with my card
+        </button>
+      )}
+      {paid.length > 0 && (
+        <button
+          type="button"
+          disabled={props.busy}
+          onClick={props.onCashierBag}
+          className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+        >
+          Bag everything and take it home — groceries go to my kitchen
+        </button>
+      )}
+      {(inCart.length > 0 || onCounter.length > 0) && scanned.length === 0 && paid.length === 0 && (
+        <button
+          type="button"
+          disabled={props.busy}
+          onClick={props.onAutoScan}
+          className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
+        >
+          Checkout — automatic scan everything, then pay
+        </button>
+      )}
 
       {inCart.length > 0 && (
         <>
@@ -5337,15 +5365,7 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-base">In your cart: {money(cartTotal)} so far.</p>
-          <button
-            type="button"
-            disabled={props.busy}
-            onClick={props.onAutoScan}
-            className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-          >
-            Checkout — automatic scan everything, then pay
-          </button>
+          <p className="mt-2 text-base">In your cart: {money(cartTotal)} so far. The Checkout button is at the top, right under the Checkout heading.</p>
         </>
       )}
 
@@ -5359,14 +5379,7 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={props.busy}
-            onClick={props.onAutoScan}
-            className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-          >
-            Checkout — automatic scan everything, then pay
-          </button>
+          <p className="mt-2 text-base">The Checkout button is at the top, right under the Checkout heading.</p>
         </div>
       )}
 
@@ -5380,14 +5393,7 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={props.busy}
-            onClick={props.onPay}
-            className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]"
-          >
-            Pay {money(props.scannedTotal)} with my card
-          </button>
+          <p className="mt-2 text-base">Pay with my card is at the top of checkout, right under the Checkout heading.</p>
         </div>
       )}
 
@@ -5401,14 +5407,7 @@ function CartAndCheckout(props: {
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            disabled={props.busy}
-            onClick={props.onCashierBag}
-            className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]"
-          >
-            Bag everything and take it home — groceries go to my kitchen
-          </button>
+          <p className="mt-2 text-base">The Bag everything button is at the top of checkout, right under the Checkout heading.</p>
         </div>
       )}
 
@@ -5584,8 +5583,9 @@ function MusicShopPanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Pay with my card is right at the top of checkout.`);
       invalidate();
+      window.setTimeout(() => document.getElementById("checkout-pay-button")?.focus(), 120);
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
     } finally { setBusy(false); }
@@ -5594,15 +5594,9 @@ function MusicShopPanel(props: {
     setBusy(true);
     try {
       const result = await api.bagAll({});
-      say("The cashier packs everything carefully for you.");
-      await delay(800);
-      for (const item of result.items) {
-        await playBagging();
-        await delay(ANNOUNCE_GAP_MS);
-        say(`The cashier bags the ${item.color} ${item.name.toLowerCase()}. Bag rustling, items tucked in safe.`);
-        await delay(900);
-      }
-      await delay(400);
+      say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
+      await playBagging();
+      await delay(ANNOUNCE_GAP_MS);
       const done = await api.finishCheckout({});
       say(done.narration);
       invalidate();
@@ -6312,7 +6306,7 @@ const PREP_ITEMS: { id: string; label: string; shape: string; shapeSound: Kitche
  *  and cake orders, prep and bake (manual or automatic), ring up cash
  *  or card with automatic money and change, keep the order book, and
  *  watch the back-room stock. Timed mode is a switch, default not timed. */
-function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void }) {
+function BakeryWorkPanel({ player, say, invalidate, onShiftChange }: { player: Player; say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void; invalidate: () => void; onShiftChange?: (active: boolean) => void }) {
   const queryClient = useQueryClient();
   const bakery = useQuery({ queryKey: ["bakery-state"], queryFn: () => api.getBakeryState({}) });
   const refreshBakery = () => queryClient.invalidateQueries({ queryKey: ["bakery-state"] });
@@ -6342,6 +6336,9 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
   // instead of the player choosing when each one arrives. She starts
   // and finishes the shift; in between, the bell rings on its own.
   const [shiftActive, setShiftActive] = useState(false);
+  // Close shop (Selena, 2026-12-29): no new customers come in, but
+  // prep in the back still works. End shift is separate — fully done.
+  const [shopClosed, setShopClosed] = useState(false);
   const [customerIndex, setCustomerIndex] = useState(0);
   const [served, setServed] = useState(0);
   const [tray, setTray] = useState<{ name: string; priceCents: number }[]>([]);
@@ -6457,10 +6454,24 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
   });
   const finishShift = useMutation({
     mutationFn: async () => await api.finishBakeryShift({ customersServed: served }),
-    onSuccess: (result) => { say(result.narration); setServed(0); setStage("idle"); setShiftActive(false); },
+    onSuccess: (result) => { say(result.narration); setServed(0); setStage("idle"); setShiftActive(false); setShopClosed(false); setTray([]); setBaggedItems([]); onShiftChange?.(false); },
     onError: errorSay,
     onSettled: invalidate,
   });
+
+  const endShift = () => {
+    if (served > 0) {
+      finishShift.mutate();
+      return;
+    }
+    setStage("idle");
+    setShiftActive(false);
+    setShopClosed(false);
+    setTray([]);
+    setBaggedItems([]);
+    onShiftChange?.(false);
+    say("End shift — you clock out of the bakery. No customers served this shift, so no shift pay this time. The customer Grab a tray option is back.");
+  };
 
   const savePrepBatch = useMutation({
     mutationFn: async (destination: "display" | "back") =>
@@ -6562,7 +6573,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
       say(`Drink step ${drinkStep + 1} of ${steps.length} done — ${stepLabel}, checked off. Next, Drink step ${drinkStep + 2} of ${steps.length}: ${steps[drinkStep + 1]?.label}.`);
     } else {
       setStage("checkout");
-      say(`Drink step ${steps.length} of ${steps.length} done — ${stepLabel}. Step 2 of 3 done: the ${drink.name} is ready. Step 3 of 3, checkout: ring it up, then cash or card. The total is ${money(trayTotal)}, and the money and change are automatic.`);
+      say(`Drink step ${steps.length} of ${steps.length} done — ${stepLabel}. Step 2 of 3 done: the ${drink.name} is ready. Step 3 of 3, checkout: Cash and Pay with card are right at the top. The total is ${money(trayTotal)}, and the money and change are automatic.`);
     }
   };
 
@@ -6716,7 +6727,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
   const nextCustomerRef = useRef(nextCustomer);
   nextCustomerRef.current = nextCustomer;
   useEffect(() => {
-    if (!shiftActive || !canWork) return;
+    if (!shiftActive || !canWork || shopClosed) return;
     if (stage === "idle") {
       const timer = window.setTimeout(() => { void nextCustomerRef.current(); }, 1500);
       return () => window.clearTimeout(timer);
@@ -6732,7 +6743,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
     }
     return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shiftActive, stage, canWork, customerIndex]);
+  }, [shiftActive, stage, canWork, customerIndex, shopClosed]);
 
   const supplies = bakery.data?.supplies ?? [];
   const lowSupplies = supplies.filter((s) => s.low);
@@ -6744,14 +6755,36 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
       <h3 className="font-display text-xl font-semibold">Behind the bakery counter</h3>
       <p className="mt-1 text-base leading-relaxed">
         {shiftActive
-          ? `Customers grab a tray and pick their own pastries; you handle drinks and cake orders, bagging, and checkout. Everything here is in order: first the counter shift (Step 1 bag, Step 2 drink, Step 3 checkout), then the Prep popup in the back, then the order book, then back-room stock. Customers served this shift: ${served}. The bakery pays $20.00 for every two customers you serve — $10.00 a customer — when you finish your shift.`
-          : "Working here? Clock in and the counter, Prep, order book, and back-room stock appear. Just grabbing a tray as a customer? The tray and checkout are above — no prep stuff in your way."}
+          ? shopClosed
+            ? `The shop is closed — no new customers will come in, and you can prep in the back in peace. Open shop lets customers in again. End shift, right below, is for when you are fully done. Customers served this shift: ${served}. The bakery pays $20.00 for every two customers you serve — $10.00 a customer — when you end your shift.`
+            : `You are clocked in and serving: Step 1 bag, Step 2 drink, Step 3 checkout, right below. The customer Grab a tray option is gone while you work. Close shop, right below, stops new customers so you can prep; End shift is for when you are fully done. Customers served this shift: ${served}. The bakery pays $20.00 for every two customers you serve — $10.00 a customer — when you end your shift.`
+          : "Working here? Clock in and the counter, Prep, order book, and back-room stock appear, and the customer Grab a tray option goes away. Just grabbing a tray as a customer? The tray is below and checkout is at the top — no prep stuff in your way."}
       </p>
       {!canWork && (
         <div className="mt-3">
           <p className="text-base">Not clocking in? No problem — grab a tray above and pick what you want as a customer. To work here, apply for the Baker job and this counter is yours — or work it as a Restaurant server.</p>
           <button type="button" onClick={() => applyBaker.mutate()} className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
             Apply for the Baker job at the bakery
+          </button>
+        </div>
+      )}
+
+      {shiftActive && (
+        <div className="mt-4 space-y-3">
+          {shopClosed ? (
+            <button type="button" onClick={() => { setShopClosed(false); say("You open the shop again. Customers will come in on their own — listen for the shop bell."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+              <span className="block text-lg font-semibold">Open shop — let customers come in again</span>
+              <span className="block text-sm opacity-90">The shop is closed right now — no new customers, prep only</span>
+            </button>
+          ) : (
+            <button type="button" onClick={() => { setShopClosed(true); say(stage === "idle" || stage === "done" ? "Closed shop. No new customers will come in. You can prep in the back, work the order book, and check stock. Tap Open shop when you want customers again, or End shift when you are fully done." : `Closed shop. No new customers will come in after ${customer}. Finish serving ${customer}, then prep in the back in peace. Tap Open shop for customers again, or End shift when you are fully done.`); }} className="min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-3 text-left">
+              <span className="block text-lg font-semibold">Close shop — no new customers, prep only</span>
+              <span className="block text-sm text-[var(--dim)]">You stay clocked in and can prep in the back</span>
+            </button>
+          )}
+          <button type="button" disabled={finishShift.isPending} onClick={endShift} className="min-h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left">
+            <span className="block text-lg font-semibold">End shift{served > 0 ? ` and get paid ${money(served * 1000)}` : ""} — fully done</span>
+            <span className="block text-sm text-[var(--dim)]">{served} customer{served === 1 ? "" : "s"} served at $20.00 per two · clocking out brings the customer tray back</span>
           </button>
         </div>
       )}
@@ -6789,13 +6822,13 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
       {canWork && (
         <div className="mt-5 space-y-3">
           {stage === "idle" && !shiftActive && (
-            <button type="button" onClick={() => { setShiftActive(true); say("You clock in to your bakery shift. Customers will come in on their own — listen for the shop bell."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
+            <button type="button" onClick={() => { setShiftActive(true); setShopClosed(false); onShiftChange?.(true); say("You clock in to your bakery shift. The customer Grab a tray option is gone while you work, so serving is right here. Customers will come in on their own — listen for the shop bell. Close shop and End shift are at the top of the counter."); }} className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]">
               <span className="block text-lg font-semibold">Clock in to your bakery shift</span>
-              <span className="block text-sm opacity-90">Customers come in automatically — shop bell, tray, and a regular at your counter</span>
+              <span className="block text-sm opacity-90">Customers come in automatically — the customer tray option goes away while you serve</span>
             </button>
           )}
           {stage === "idle" && shiftActive && (
-            <p className="text-base font-medium">You are clocked in — the next customer will come in on their own in a moment. Listen for the shop bell.</p>
+            <p className="text-base font-medium">{shopClosed ? "The shop is closed — no customers will come in. Prep in the back below, tap Open shop for customers, or End shift when you are fully done." : "You are clocked in — the next customer will come in on their own in a moment. Listen for the shop bell."}</p>
           )}
           {stage === "tray" && (
             <>
@@ -6854,7 +6887,7 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
                       await delay(ANNOUNCE_GAP_MS);
                     }
                     setStage("checkout");
-                    say(`Automatic prep: the ${drink.name} is made for you, perfect and ready. Step 2 of 3 done. Step 3 of 3, checkout — the total is ${money(trayTotal)}, money and change automatic.`);
+                    say(`Automatic prep: the ${drink.name} is made for you, perfect and ready. Step 2 of 3 done. Step 3 of 3, checkout — Cash and Pay with card are right at the top. The total is ${money(trayTotal)}, money and change automatic.`);
                   }}
                   className="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-[var(--on-accent)]"
                 >
@@ -6862,46 +6895,38 @@ function BakeryWorkPanel({ player, say, invalidate }: { player: Player; say: (te
                   <span className="block text-sm opacity-90">Step 2 of 3 · every drink step in order, one tap</span>
                 </button>
               )}
-              <p className="text-base text-[var(--dim)]">After the drink: Step 3, checkout — ring it up, then cash or card.</p>
+              <p className="text-base text-[var(--dim)]">After the drink: Step 3, checkout — Cash and Pay with card at the top.</p>
             </>
           )}
           {stage === "checkout" && (
             <>
               <h4 className="text-lg font-semibold">Step 3 of 3 — Checkout</h4>
+              <div className="flex gap-3">
+                <button type="button" onClick={() => sale.mutate("cash")} className="min-h-13 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                  Cash — {money(trayTotal)}
+                </button>
+                <button type="button" onClick={() => sale.mutate("card")} className="min-h-13 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                  Pay with card — {money(trayTotal)}
+                </button>
+              </div>
               <p className="text-base">
-                ✓ Step 1 done: tray bagged. ✓ Step 2 done: drink made. Checkout: {[...baggedItems, ...tray].map((item) => `the ${item.name}, ${money(item.priceCents)}`).join("; ")}; and the {drink.name}, {money(drink.priceCents)}. Total {money(trayTotal)}.
-                In order: first ring it up, then tap Cash or Card — money and change are automatic.
+                ✓ Step 1 done: tray bagged. ✓ Step 2 done: drink made. Cash and Pay with card are right here at the top of checkout. Total {money(trayTotal)}: {[...baggedItems, ...tray].map((item) => `the ${item.name}, ${money(item.priceCents)}`).join("; ")}; and the {drink.name}, {money(drink.priceCents)}. Money and change are automatic.
               </p>
               <button
                 type="button"
                 onClick={async () => {
                   await playRegisterBeeps();
                   await delay(ANNOUNCE_GAP_MS);
-                  say(`Register beeps — rung up. Total: ${money(trayTotal)}. Now tap Cash or Card.`);
+                  say(`Register beeps — rung up. Total: ${money(trayTotal)}. Cash and Pay with card are at the top of checkout.`);
                 }}
                 className="min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium"
               >
-                First: ring it up on the register
+                Ring it up on the register
               </button>
-              <div className="flex gap-3">
-                <button type="button" onClick={() => sale.mutate("cash")} className="min-h-12 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
-                  Then: Cash — {money(trayTotal)}
-                </button>
-                <button type="button" onClick={() => sale.mutate("card")} className="min-h-12 flex-1 rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
-                  Then: Card — {money(trayTotal)}
-                </button>
-              </div>
             </>
           )}
           {stage === "done" && (
-            <>
-              <p className="text-base font-medium">The counter is clear. The next customer will come in on their own shortly — or finish your shift and get paid.</p>
-              {served > 0 && (
-                <button type="button" onClick={() => finishShift.mutate()} className="min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">
-                  Finish my bakery shift and get paid {money(served * 1000)} — {served} customer{served === 1 ? "" : "s"} served at $20.00 per two
-                </button>
-              )}
-            </>
+            <p className="text-base font-medium">{shopClosed ? "The counter is clear and the shop is closed — no new customers. Prep in the back below, tap Open shop for customers, or End shift at the top when you are fully done." : "The counter is clear. The next customer will come in on their own shortly — or Close shop to prep, or End shift at the top and get paid."}</p>
           )}
         </div>
       )}
@@ -9167,8 +9192,9 @@ function GenericPlacePanel(props: {
         await delay(900);
       }
       await delay(400);
-      say(`All scanned. Your total is ${money(result.totalCents)}. Tap Pay right there at the top of checkout.`);
+      say(`All scanned. Your total is ${money(result.totalCents)}. Pay with my card is right at the top of checkout.`);
       invalidate();
+      window.setTimeout(() => document.getElementById("checkout-pay-button")?.focus(), 120);
     } catch (error) {
       say(`That didn't work: ${error instanceof Error ? error.message : "please try again."}`);
     } finally { setBusy(false); }
@@ -9177,15 +9203,9 @@ function GenericPlacePanel(props: {
     setBusy(true);
     try {
       const result = await api.bagAll({});
-      say("The cashier bags everything for you.");
-      await delay(800);
-      for (const item of result.items) {
-        await playBagging();
-        await delay(ANNOUNCE_GAP_MS);
-        say(`The cashier bags the ${itemLabel(item.color, item.name)}. Bag rustling, items tucked in safe.`);
-        await delay(900);
-      }
-      await delay(400);
+      say(`The cashier bags everything for you — ${result.items.length} item${result.items.length === 1 ? "" : "s"}, quick as anything.`);
+      await playBagging();
+      await delay(ANNOUNCE_GAP_MS);
       const done = await api.finishCheckout({});
       say(done.narration);
       invalidate();
@@ -9372,6 +9392,7 @@ function GenericPlacePanel(props: {
     }
   };
   const [trayOpen, setTrayOpen] = useState(false);
+  const [bakeryShiftActive, setBakeryShiftActive] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
   const [roadTestPassed, setRoadTestPassed] = useState(false);
   const addGroupedToTray = async (item: OrderItem, qty: number) => {
@@ -9479,6 +9500,9 @@ function GenericPlacePanel(props: {
       {["grocery","cafe","restaurant","bakery","bookstore","library","bath","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends"].includes(placeKey) && (
         <StoreBasketPanel storeLabel={details.heading} basketItems={props.basketItems} say={say} invalidate={invalidate} />
       )}
+      {placeKey === "bakery" && (
+        <BakeryWorkPanel player={props.player} say={say} invalidate={invalidate} onShiftChange={(active) => { setBakeryShiftActive(active); if (active) setTrayOpen(false); }} />
+      )}
       <p className="mt-3 text-base leading-relaxed">{details.description}</p>
 
       {placeKey === "beach" && (
@@ -9579,7 +9603,7 @@ function GenericPlacePanel(props: {
       {(placeKey === "restaurant" || placeKey === "cafe") && (
         <RestaurantWorkPanel placeName={PLACES[placeKey].label} player={props.player} say={say} invalidate={invalidate} />
       )}
-      {placeKey === "bakery" && (
+      {placeKey === "bakery" && !bakeryShiftActive && (
         <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h3 className="font-display text-xl font-semibold">Grab a tray and pick what you want</h3>
           <p className="mt-1 text-base leading-relaxed">
@@ -9606,9 +9630,6 @@ function GenericPlacePanel(props: {
               items={stock.data?.items ?? []} addLabel="Put on my tray" onAdd={addGroupedToTray} onAddToBasket={addGroupedToBasket} say={say} />
           )}
         </div>
-      )}
-      {placeKey === "bakery" && (
-        <BakeryWorkPanel player={props.player} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bulk" && (
         <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
