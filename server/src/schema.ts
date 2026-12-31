@@ -122,7 +122,7 @@ export const wardrobeItems = sqliteTable("wardrobe_items", {
   }).notNull(),
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
-  // 1 = equipped from the clothing or materials closet. More than one
+  // 1 = equipped from the clothing or linen closet. More than one
   // item can be equipped at the same time.
   equipped: integer("equipped").notNull().default(0),
   // Furniture placement chosen by the player, e.g. "living room, by
@@ -211,7 +211,7 @@ export const completedQuests = sqliteTable("completed_quests", {
 // never teaches the same fact twice and Your life can list them.
 export const learnedFacts = sqliteTable("learned_facts", {
   id: text("id").primaryKey(),
-  topic: text("topic", { enum: ["history", "cooking", "science", "music", "gardening"] }).notNull(),
+  topic: text("topic").notNull(),
   text: text("text").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
@@ -237,7 +237,7 @@ export const cartItems = sqliteTable("cart_items", {
   }).notNull(),
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
-  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
+  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
   // "gift-basket" / "gift-basket-paid" are the Send a basket rows
   // (Selena, 2026-12-29): a separate basket in this player's OWN
   // save, never the shared database, so one player's cart and

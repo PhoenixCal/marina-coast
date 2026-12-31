@@ -13,7 +13,7 @@ import { phoneActions } from "./phone";
 import { socialActions } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 
-const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
 
@@ -208,7 +208,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -462,8 +462,8 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("thank-you gift basket", "basket", "other", 3699, [], "From the basket aisle: a thank-you gift basket with jam, crackers, cheese, and a card that says thank you."),
     PI("birthday gift basket", "basket", "other", 3999, [], "From the basket aisle: a birthday gift basket with cake mix, candles, candy, and confetti."),
     PI("welcome-home gift basket", "basket", "other", 4199, [], "From the basket aisle: a welcome-home gift basket with bread, jam, fruit, and a little plant."),
-    PI("shell basket with a woven handle, small", "basket", "supply", 1499, [], "From the basket aisle: a small woven shell basket with a handle — grab it and take it with you when you go to the beach, and your shells ride home safe. Equip it from your materials closet."),
-    PI("shell basket with a woven handle, large", "basket", "supply", 2199, [], "From the basket aisle: a large woven shell basket with a sturdy handle, for serious shell collecting along the endless beach. Equip it from your materials closet."),
+    PI("shell basket with a woven handle, small", "basket", "supply", 1499, [], "From the basket aisle: a small woven shell basket with a handle — grab it and take it with you when you go to the beach, and your shells ride home safe. Equip it from your linen closet."),
+    PI("shell basket with a woven handle, large", "basket", "supply", 2199, [], "From the basket aisle: a large woven shell basket with a sturdy handle, for serious shell collecting along the endless beach. Equip it from your linen closet."),
     PI("divided shell basket with little compartments", "basket", "supply", 2499, [], "From the basket aisle: a shell basket divided into little compartments, so plain shells, rare shells, and cool shells each get their own spot."),
     PI("mesh shell-collecting basket that shakes the sand out", "basket", "supply", 1799, [], "From the basket aisle: a mesh shell basket — the sand shakes right out through the mesh and only the shells stay."),
     PI("picnic basket with plates and cups inside", "basket", "supply", 4999, [], "From the basket aisle: a classic picnic basket with plates, cups, and room for sandwiches and lemonade."),
@@ -487,12 +487,17 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("soft area rug with a pine-tree pattern", "rug", "furniture", 8900, ["green and cream", "red and cream", "blue and white"], "A soft, thick area rug woven with a border of pine trees — warm under bare feet."),
     PI("table lamp with a warm glowing shade", "lamp", "furniture", 4900, ["cream shade", "red shade"], "A table lamp with a warm, glowing fabric shade and a switch that's easy to find by touch."),
     PI("dresser with six smooth drawers", "dresser", "furniture", 29900, ["natural wood", "white"], "A six-drawer dresser with smooth-gliding drawers and round wooden knobs."),
+    ...SUPPLY_MENU("beds", 49900, ["natural oak","dark walnut","white painted wood","sage green upholstery","dusty blue upholstery","blush pink velvet","cream linen","charcoal gray"], "Comfort Overall — furniture shop bed, extremely descriptive. Tap, pick your color, Buy or Add to cart; after checkout it waits in your garage labeled by color and item, ready to place wherever you want. Stock rotates about every two minutes.", ["twin bed with a padded headboard","full bed with storage drawers underneath","queen bed with a tall tufted headboard","king bed, grand and wide with a carved headboard","canopy bed with sheer curtains","daybed that doubles as a sofa","bunk bed with a ladder and guard rails","adjustable bed that raises your head and feet"]),
+    ...SUPPLY_MENU("sofas-loveseats", 69900, ["ocean teal velvet","dusty blue","sage green","cream bouclé","cranberry red","charcoal gray","blush pink","mustard gold","navy blue","forest green"], "Comfort Overall — furniture shop sofa or loveseat (a loveseat is a small two-person sofa), extremely descriptive. Pick your color; after checkout it waits in your garage labeled, like blue sofa, ready to place wherever you want.", ["three-seat sofa with deep cushions","loveseat, a small two-person sofa","sectional sofa with a chaise lounge end","sofa bed that folds out for guests","reclining sofa with cup holders","curved sofa, elegant and modern","leather sofa, buttery soft","sleeper loveseat for a guest room"]),
+    ...SUPPLY_MENU("dining-sets", 89900, ["clear glass top with brass legs","frosted glass top with chrome legs","smoked glass top with black legs","solid oak wood","dark walnut wood","whitewashed pine wood","marble-look top with gold legs"], "Comfort Overall — furniture shop dining set, extremely descriptive glass and woods. Pick your finish; after checkout it waits in your garage labeled, ready to place wherever you want.", ["glass dining set for four, chairs with padded seats","glass dining set for six, chairs with curved backs","wooden dining set for six, bench on one side","round dining set for four, pedestal base","extendable dining set that grows for holidays","bistro dining set for two, cozy and small"]),
+    ...SUPPLY_MENU("kitchenware-cutlery-tablecloths", 4999, ["stainless steel with walnut handles","stainless steel with black handles","gold-tone cutlery","butterflies in coral and gold on ivory","ocean waves in teal and seafoam","roses in blush and burgundy on cream","plaid in cranberry and cream","snowflakes in silver on navy"], "Comfort Overall — furniture shop kitchen and kitchenware section: cutlery and tablecloths live here with dining, extremely descriptive. After checkout they wait in your garage labeled, ready to place.", ["cutlery set for eight, forks knives and spoons","chef knife set in a wooden block","steak knives, a set of six","serving utensils set","tablecloth, rectangular, wrinkle-free","tablecloth, round, with a lace edge","table runner for the center of the table","cloth napkins, a set of eight"]),
   ],
   bookstore: [
     PI("cozy winter mystery novel in print", "book", "book", 1699, ["paperback", "hardcover"], "A cozy mystery set in a snowy town — print edition, with a ribbon bookmark in the hardcover."),
     PI("braille edition of a classic Christmas story collection", "book", "book", 2400, ["braille"], "A braille edition of classic Christmas stories, embossed on thick, crisp braille paper — yours to keep and re-read."),
     PI("cookbook of holiday baking recipes in print", "book", "book", 1999, ["paperback", "hardcover"], "A holiday baking cookbook full of cookies, cakes, and pies, with step-by-step instructions."),
     PI("large-print book of winter poems", "book", "book", 1499, ["large print"], "A large-print collection of winter poems — snow, stars, and fireside evenings."),
+    ...["gardening","ocean","science","history","literature","music","space","animals","cooking","art","geography","weather","inventions","sports","fashion","plants","human body","cars","movies","languages","holidays","famous people","baking","pets"].map((t)=>PI(`book about ${t} — read about ${t} on your bookshelf`, "book", "book", 1499, ["hardcover","paperback","braille","large print"], `Supreme Reads — bookstore: a real book about ${t}. Buy it, it goes on your bookshelf at home, tap your bookshelf, Read about ${t}, and learn real facts — different facts from the library, and your ${t} intelligence grows.`)),
   ],
   library: [
     PI("library card — free", "library card", "service", 0, ["standard"], "Your Marina Coast library card. It's free, and it lets you borrow books, braille books, and audiobooks."),
@@ -629,18 +634,18 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
   // of the shop (buyNet), so they land in the nets system; the
   // shelves below are the useful odds and ends.
   oddsends: [
-    ...SUPPLY_MENU("odds-beach", 1299, ["striped", "plain", "shell pattern", "palm pattern"], "Useful beach things from the odds-and-ends shop.", ["big soft beach towel", "sunscreen, a big bottle", "aloe vera gel for sunburn", "beach bucket with a shovel", "shell bag with a drawstring", "beach umbrella that sticks in the sand", "folding beach chair", "cooler box for drinks and sandwiches", "waterproof phone pouch", "insect repellent spray", "big water bottle with a straw lid", "beach tote bag with pockets"]),
-    ...SUPPLY_MENU("odds-home", 999, ["cream", "sky blue", "sage green", "coral"], "Useful home things from the odds-and-ends shop.", ["soft throw blanket", "scented candle in a jar", "lantern with a warm light", "picnic blanket that folds into a bag", "storage jars with lids, a set", "wrapping paper and ribbon set", "clothes hangers, a pack", "shower curtain with seashells", "bath towels, a set of two", "hand soap and lotion set", "shampoo and conditioner set", "storage boxes with lids, a set", "doormat that says welcome", "night light shaped like a shell"]),
-    ...SUPPLY_MENU("odds-tools", 1499, ["red handle", "blue handle", "natural wood"], "Tools and fix-it things from the odds-and-ends shop.", ["hammer and nails set", "screwdriver set", "tape measure", "duct tape and glue set", "rope, a long coil", "flashlight with batteries", "batteries, a big pack", "first aid kit", "sewing kit with buttons and thread", "picture hooks and wire"]),
-    ...SUPPLY_MENU("odds-garden", 899, ["seed packets", "small pots"], "Garden things from the odds-and-ends shop.", ["flower seeds, an assortment", "vegetable seeds, an assortment", "herb seeds for the kitchen window", "small clay pots, a set", "potting soil, a bag", "watering can", "gardening gloves"]),
-    ...SUPPLY_MENU("odds-paper", 699, ["plain", "seashell cover", "striped cover"], "Paper and desk things from the odds-and-ends shop.", ["notebook with thick pages", "pens, a pack of many colors", "greeting cards, a box of assorted", "envelopes and stamps set", "sticky notes, a stack", "colored pencils, a big tin"]),
-    PI("woven carrying basket with a lid", "odds-home", "supply", 2299, ["natural weave", "white weave"], "A woven carrying basket with a lid from the odds-and-ends shop — for carrying useful things anywhere."),
-    PI("market basket for carrying groceries", "odds-home", "supply", 2599, ["natural weave", "striped weave"], "A sturdy market basket from the odds-and-ends shop, sized for a Fresh and Go run."),
+    ...SUPPLY_MENU("linens-throw-blankets", 3499, ["dusty blue solid plush","blue geometric diamonds on cream","butterflies in coral, teal, and gold on ivory","honeybees and wildflowers on sage green","ocean waves in deep teal and seafoam","sunset stripes in coral, peach, and plum","snowflakes in silver on midnight blue","roses in blush pink and burgundy on cream","seashells in sand, pearl, and aqua","plaid in cranberry, forest green, and cream"], "Cozy Linens — linen shop throw blanket, extremely descriptive pattern and colors, thick and soft. Stock rotates every minute and a half to two minutes.", ["plush throw blanket, thick and cloud-soft","knitted throw blanket with tassels","fleece throw blanket, extra large","woven throw blanket with a fringe edge","weighted cozy throw blanket","reversible throw blanket, pattern on both sides","chenille throw blanket, velvety soft","cotton throw blanket for warm nights"]),
+    ...SUPPLY_MENU("linens-scarves", 1999, ["butterflies in coral and gold","honeybees on sage green","ocean waves in teal and seafoam","roses in blush and burgundy","plaid in cranberry and cream","snowflakes in silver on navy","seashells in sand and aqua","sunset ombre coral to plum"], "Cozy Linens — linen shop scarf, extremely descriptive pattern and colors. Scarves rotate like the blankets.", ["soft knit scarf","silky scarf that drapes","chunky winter scarf","light spring scarf","infinity scarf, a cozy loop","fringed scarf, long and warm"]),
+    ...SUPPLY_MENU("linens-rugs", 7999, ["ocean waves in teal, seafoam, and sand","butterflies and honeybees on ivory","geometric diamonds in dusty blue and cream","roses and vines in blush and sage","sunset medallion in coral and plum"], "Cozy Linens — linen shop rug, extremely descriptive pattern and colors.", ["decorative area rug, thick and soft","runner rug for a hallway","round rug with a medallion center","bath mat, plush and absorbent","bath mat with seashells","kitchen rug, cushioned for standing"]),
+    ...SUPPLY_MENU("linens-sheets", 5999, ["twin size","full size","queen size","king size"], "Cozy Linens — linen shop sheet set. Pick your bed size: if you have that size bed, the right-size sheets go on your bed. Patterns extremely descriptive.", ["butterfly and honeybee fitted sheet set — coral and gold butterflies, tiny golden honeybees, and wildflowers on ivory","ocean wave sheet set — deep teal waves with seafoam crests on pearl white","rose garden sheet set — blush pink and burgundy roses with sage leaves on cream","starry night sheet set — silver stars and moons on midnight blue","seashell sheet set — sand, pearl, and aqua shells scattered on soft white","sunset stripe sheet set — coral, peach, and plum stripes fading into each other"]),
+    ...SUPPLY_MENU("linens-pillows-curtains-towels-quilts", 3999, ["butterflies in coral and gold on ivory","honeybees and wildflowers on sage","ocean waves in teal and seafoam","roses in blush and burgundy","snowflakes in silver on navy","plaid in cranberry and cream"], "Cozy Linens — linen shop, extremely descriptive pattern and colors. Towels go to your bathroom; blankets and quilts to your room.", ["decorative pillow, plump and soft","decorative pillow with tassels","curtains, a pair, light-filtering","curtains, a pair, blackout for sleepy mornings","bath towels, a thick set of two","hand towels, a set of four","quilt, hand-stitched look, warm and heavy","quilt, light summer weight"]),
   ],
-  // Harbor Bay places with their own panels (no cart catalog): the
-  // Sea Shop sells living creatures through its own panel, and the
-  // beach, pier, Casting Dock, and Marina Bay houses are places to
-  // do things, not shelves to buy from.
+  selfcare: [
+    ...SUPPLY_MENU("selfcare-teeth-hairbrushes", 999, ["soft bristles","medium bristles","bamboo handle","ocean blue","blush pink"], "Self care — self-care store. It goes to your bathroom at home; move it any time from its popup.", ["toothbrush, soft and gentle","electric toothbrush with a timer","hairbrush, cushioned for detangling","wide-tooth comb for wet hair","boar bristle hairbrush for shine","detangling brush for curly hair"]),
+    ...SUPPLY_MENU("selfcare-hair-women", 1499, ["coconut","argan oil","rose","vanilla","unscented"], "Self care — self-care store hair care for women. Goes to your bathroom.", ["hair serum for shine and frizz","leave-in conditioner spray","hair mask, deep repair","heat protectant spray","curl cream for defined curls","dry shampoo for busy mornings","hair oil for dry ends"]),
+    ...SUPPLY_MENU("selfcare-hair-men", 1399, ["cedarwood","mint","sandalwood","unscented"], "Self care — self-care store hair care for men. Goes to your bathroom.", ["men's hair pomade, medium hold","men's hair gel, strong hold","beard oil, softening","beard balm","men's 2-in-1 shampoo and conditioner","scalp scrub for men"]),
+    ...SUPPLY_MENU("selfcare-skin-beauty", 1799, ["rose","aloe vera","cucumber","vitamin C","hyaluronic acid"], "Self care — self-care store skin care and beauty. Goes to your bathroom.", ["gentle face cleanser","moisturizing face cream","face mask, hydrating sheet mask","face mask, clay mask in a jar","sunscreen for face, SPF 50","lip balm with shea butter","body lotion, rich and creamy","hand cream for dry hands","eye cream for tired eyes","toner, alcohol-free and gentle"]),
+  ],
   seashop: [],
   beach: [],
   pier: [],
@@ -648,9 +653,9 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
   houses: [],
   atm: [],
   adoption: [
-    PI("welcome-home basket for a newly adopted child", "adoption-supplies", "other", 3999, ["cream", "sky blue", "light pink", "sage green"], "From the Family Starts Here — adoption center: a welcome-home basket with a soft blanket, a plush toy, a picture book, and a framed family certificate."),
-    PI("family photo album, our story together", "adoption-supplies", "book", 2499, ["cream", "navy blue", "burgundy"], "From the Family Starts Here — adoption center: a family photo album for your story together, first page ready for adoption day."),
-    PI("growth chart for the wall, ocean animals", "adoption-supplies", "other", 1999, ["ocean animals", "stars", "rainbow"], "From the Family Starts Here — adoption center: a wall growth chart to mark how tall your child grows, year by year."),
+    PI("welcome-home basket for a newly adopted child", "adoption-supplies", "other", 3999, ["cream", "sky blue", "light pink", "sage green"], "From the Marina Family Center — adoption center: a welcome-home basket with a soft blanket, a plush toy, a picture book, and a framed family certificate."),
+    PI("family photo album, our story together", "adoption-supplies", "book", 2499, ["cream", "navy blue", "burgundy"], "From the Marina Family Center — adoption center: a family photo album for your story together, first page ready for adoption day."),
+    PI("growth chart for the wall, ocean animals", "adoption-supplies", "other", 1999, ["ocean animals", "stars", "rainbow"], "From the Marina Family Center — adoption center: a wall growth chart to mark how tall your child grows, year by year."),
   ],
   bath: [
     ...SUPPLY_MENU("bath-shampoo", 1299, ["lavender", "coconut", "ocean breeze", "vanilla", "unscented"], "Shampoo from All Things Bath — bath shop.", ["moisturizing shampoo", "clarifying shampoo", "curly hair shampoo", "color-safe shampoo", "dandruff shampoo", "kids tear-free shampoo", "shampoo bar, solid"]),
@@ -823,7 +828,7 @@ export const FURNITURE_PLACEMENTS = [
   "bedroom, beside the bed",
   "bedroom, by the window",
   "bedroom, in the corner",
-  "materials closet, along the wall",
+  "linen closet, along the wall",
   "kitchen, in the corner",
   "kitchen, by the table",
   "bathroom, by the sinks",
@@ -1023,6 +1028,9 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
    if(t==="pharmacy-wipes"||t==="pharmacy-personal") return "bathroom";
    return "medicine-cabinet";
  }
+ if(r.section==="selfcare"||t.startsWith("selfcare-")) return "bathroom";
+ if(r.section==="oddsends"||t.startsWith("linens-")) { if(/towel|bath mat/.test(n)) return "bathroom"; if(/sheet|blanket|quilt|pillow|curtain|rug|scarf/.test(n)) return "linen-closet"; return "linen-closet"; }
+ if(r.category==="furniture") return "garage";
  if(t.startsWith("bath-")||/wipe|disinfect|toothpaste|deodorant|shampoo|conditioner|body wash|hand soap|toilet paper|facial tissues/.test(n)) return "bathroom";
  if(r.category!=="food") return null;
  if(/bacon|sausage|hot dog|deli|ham|turkey slices|pepperoni/.test(n)) return "fridge";
@@ -1032,7 +1040,7 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
  if(["baking","cereal","pantry","spices","mexican"].includes(t)) return "pantry";
  return "pantry";
 }
-const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door"};
+const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door",garage:"in your garage, labeled and ready to place wherever you want","linen-closet":"in your linen closet, sorted by category",bedroom:"in your bedroom, on your bed"};
 
 export const QUESTS = [
   { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment and works toward bigger places and beach houses." },
@@ -1062,7 +1070,7 @@ export const SMALL_QUESTS = [
   { id: "small-bank", title: "Banking basics", rewardCents: 1000, description: "Have your free Harbor Bank debit card. Get one at Harbor Bank — bank if you don't. This small quest pays $10.", place: "bank", goLabel: "Go to Harbor Bank — bank" },
   { id: "small-job", title: "Hold a job in town", rewardCents: 1500, description: "Hold any job — apply from the Jobs list at home or the Job Center job board. This small quest pays $15.", place: "cityhall", goLabel: "Go to Job Center — job center" },
   { id: "small-pet", title: "A pet of your own", rewardCents: 1500, description: "Adopt a pet at the pet shop and give them a home. This small quest pays $15.", place: "cuddly", goLabel: "Go to the pet shop" },
-  { id: "small-family", title: "Family in Marina Coast", rewardCents: 2000, description: "Welcome a child into your family — the Family Starts Here — adoption center has infants, toddlers, pre-teens, and teens waiting. This small quest pays $20.", place: "adoption", goLabel: "Go to Family Starts Here — adoption center" },
+  { id: "small-family", title: "Family in Marina Coast", rewardCents: 2000, description: "Welcome a child into your family — the Marina Family Center — adoption center has infants, toddlers, pre-teens, and teens waiting. This small quest pays $20.", place: "adoption", goLabel: "Go to Marina Family Center — adoption center" },
   { id: "small-aquarium", title: "Life in your aquarium", rewardCents: 1200, description: "Have a sea creature living in your home aquarium — catch one in a net or buy one at the Sea Shop. This small quest pays $12.", place: "seashop", goLabel: "Go to Sea Shop — sea creature shop" },
   { id: "small-clean", title: "Spotless floors", rewardCents: 500, description: "Mop your tile floors until they are spotless — cleaning supplies are at Fresh and Go — grocery store. This small quest pays $5.", place: "grocery", goLabel: "Go to Fresh and Go — grocery store" },
   { id: "visit-bank", title: "Go to the bank and earn $25", rewardCents: 2500, description: "Tap Go to Harbor Bank — bank in Quests and the game takes you to Harbor Bank — bank. Walk in and the $25 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bank", goLabel: "Go to Harbor Bank — bank" },
@@ -1087,7 +1095,7 @@ export const SMALL_QUESTS = [
   { id: "visit-carshop", title: "Go to the car shop and earn $15", rewardCents: 1500, description: "Tap Go to the car shop in Quests and the game takes you to the car shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "carshop", goLabel: "Go to the car shop" },
   { id: "visit-hospital", title: "Go to the hospital and earn $20", rewardCents: 2000, description: "Tap Go to the hospital in Quests and the game takes you to the hospital. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "hospital", goLabel: "Go to the hospital" },
   { id: "visit-daycare", title: "Go to the daycare and earn $15", rewardCents: 1500, description: "Tap Go to the daycare in Quests and the game takes you to the daycare. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "daycare", goLabel: "Go to the daycare" },
-  { id: "visit-adoption", title: "Go to Family Starts Here — adoption center and earn $20", rewardCents: 2000, description: "Tap Go to Family Starts Here — adoption center in Quests and the game takes you to Family Starts Here — adoption center. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "adoption", goLabel: "Go to Family Starts Here — adoption center" },
+  { id: "visit-adoption", title: "Go to Marina Family Center — adoption center and earn $20", rewardCents: 2000, description: "Tap Go to Marina Family Center — adoption center in Quests and the game takes you to Marina Family Center — adoption center. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "adoption", goLabel: "Go to Marina Family Center — adoption center" },
   { id: "visit-pier", title: "Go to the pier and earn $20", rewardCents: 2000, description: "Tap Go to the pier at Harbor Bay in Quests and the game takes you to the pier at Harbor Bay — pier. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "pier", goLabel: "Go to the pier at Harbor Bay" },
   { id: "visit-castingdock", title: "Go to the Casting Dock and earn $20", rewardCents: 2000, description: "Tap Go to Casting Dock — dock for leaving nets in Quests and the game takes you to Casting Dock — dock for leaving nets. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "castingdock", goLabel: "Go to Casting Dock — dock for leaving nets" },
   { id: "visit-houses", title: "Go to Marina Bay houses and earn $20", rewardCents: 2000, description: "Tap Go to Marina Bay houses — numbered beach houses in Quests and the game takes you to Marina Bay houses — numbered beach houses. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "houses", goLabel: "Go to Marina Bay houses — numbered beach houses" },
@@ -1205,6 +1213,7 @@ export const JOBS = [
   { id: "music-assistant", label: "Music shop assistant", payCents: 5800, where: "the music shop", blurb: "Polish the brass, tune the strings, and help players find their instrument at the music shop." },
   { id: "city-hall-clerk", label: "Job Center clerk", payCents: 7200, where: "Job Center — job center", blurb: "Keep Marina Coast working from the Job Center: job postings, ID cards, driver's licenses, and a friendly front desk for the whole beach town." },
   { id: "beach-cleaner", label: "Beach cleaner", payCents: 2500, where: "the beach at Harbor Bay", blurb: "Clean the beach at Harbor Bay — pick up litter, rake the sand smooth, and keep the shore beautiful. Pays $25.00 for every 10 minutes of cleaning." },
+  { id: "hospital-supply-manager", label: "Hospital supply manager", payCents: 8000, where: "Marina Coast Hospital — hospital", blurb: "Watch hospital supplies, spot what is running low like Tylenol, and place the order before it runs out." },
   { id: "pet-shop-worker", label: "Pet shop worker", payCents: 7200, where: "the pet shop", blurb: "Work hands-on at the pet shop: clean the cat, dog, bunny, bird, and turtle areas, and clean the fish tanks and aquarium step by step, filter included. Pays $12.00 for every area you finish." },
 ] as const;
 export type JobId = (typeof JOBS)[number]["id"];
@@ -1278,7 +1287,7 @@ function apartmentDescriptionFor(p: {
     ? " This one is pet-friendly — cats, dogs, bunnies, birds, fish, and turtles are welcome with a $200 pet deposit and $50 a month pet rent."
     : "";
   const aquariumNote = p.hasAquarium ? " It even has a big, luxurious built-in aquarium." : "";
-  const layoutNote = " Every home has a pantry, kitchen cabinets, and a fridge for groceries, plus starter cookware in the cabinets — two pots, two pans, spoons, whisks, a strainer, and baking dishes — so you can cook right away. Apartments have a storage unit out on the balcony; beach houses have a garage. Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the materials closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
+  const layoutNote = " Every home has a pantry, kitchen cabinets, and a fridge for groceries, plus starter cookware in the cabinets — two pots, two pans, spoons, whisks, a strainer, and baking dishes — so you can cook right away. Apartments have a storage unit out on the balcony; beach houses have a garage. Your home is laid out in order so it never feels cluttered: living room first, then your bedroom, the talking mirror between the bedroom and the linen closet, the bathroom, the aquarium right next to the bathroom, the patio door for the balcony between the aquarium and the kitchen, and the kitchen last.";
   return `Your ${tierLabel} apartment: ${p.apartmentBedrooms} bedroom${p.apartmentBedrooms === 1 ? "" : "s"}, ${p.apartmentBathrooms} bathroom${p.apartmentBathrooms === 1 ? "" : "s"}, ${p.apartmentSqft} square feet, on floor ${p.apartmentFloor}. Rent is ${rent} after the free month. ${freeNote}${balconyNote}${luxuryExtras}${petNote}${aquariumNote}${layoutNote} The complex has an elevator, and you got a set of keys plus a key card as backup.`;
 }
 
@@ -1789,7 +1798,7 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
           hasAquarium: p.hasAquarium === 1,
           isCreator: p.isCreator === 1,
           apartmentDescription: p.homeKind === "house" && p.houseNumber
-            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, oven, pantry, and kitchen cabinets full of starter cookware, walk-in closets, a washer and dryer, and your own garage, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the materials closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Harbor Complex — apartment complex is still yours to visit.`
+            ? `Your Marina Bay beach house, House ${p.houseNumber}. ${p.houseBedrooms} bedroom${p.houseBedrooms === 1 ? "" : "s"} and ${p.houseBedrooms} bathroom${p.houseBedrooms === 1 ? "" : "s"}, a big kitchen with fridge, microwave, stove, oven, pantry, and kitchen cabinets full of starter cookware, walk-in closets, a washer and dryer, and your own garage, near the beach so you can hear the waves all the time. It has ${houseFeaturesText({ hasPorch: p.houseHasPorch === 1, hasAquarium: p.houseHasAquarium === 1 })}. Walls are ${p.houseWallColor}, floors are ${p.houseFlooring} — customize it however you like: tear off the flooring, put in new flooring, repaint, add or remove the porch or aquarium, anything. It is your home. Your home is laid out in order so it never feels cluttered: living room, bedroom, the talking mirror between the bedroom and the linen closet, bathroom, aquarium right next to the bathroom, patio door between the aquarium and the kitchen, then the kitchen. Your starter apartment at Harbor Complex — apartment complex is still yours to visit.`
             : apartmentDescriptionFor(p),
           currentJob: p.currentJob,
           currentJobLabel: jobById(p.currentJob)?.label ?? null,
@@ -2930,11 +2939,11 @@ export const Actions = {
           category: r.category,
           color: r.color,
           priceCents: r.priceCents,
-          placement: r.category === "furniture" ? (r.placement ?? "living room, against the wall") : null,
+          placement: r.category === "furniture" ? "garage — ready to place wherever you want" : null,
           // Groceries come home to the KITCHEN, waiting for the player
           // to choose pantry, kitchen cabinets, or fridge for each one.
           homePlace: args.autoPutAway === false ? (r.category === "food" ? "kitchen" : "") : (autoHomePlaceFor(r) ?? (r.category === "food" ? "kitchen" : "")),
-          equipped: r.category === "furniture" ? 1 : 0,
+          equipped: 0,
         }),
       );
       statements.push(db.delete(schema.cartItems).where(eq(schema.cartItems.status, "bagged")));
@@ -2943,7 +2952,7 @@ export const Actions = {
       ctx.invalidateQueries();
       const furnitureItems = homeItems.filter((r) => r.category === "furniture");
       const furnitureNote = furnitureItems.length > 0
-        ? ` Your furniture was delivered automatically to ${homeLabelFor(p)} — no house number needed, the game knows which home is yours — and put exactly where you chose: ${furnitureItems.map((r) => `the ${r.color ? `${r.color} ` : ""}${r.name.toLowerCase()} in the ${r.placement ?? "living room, against the wall"}`).join("; ")}. You can move it any time from your living room at home.`
+        ? ` Your furniture was delivered to your garage at ${homeLabelFor(p)}, labeled by color and item: ${furnitureItems.map((r) => `the ${r.color ? `${r.color} ` : ""}${r.name.toLowerCase()}`).join("; ")}. Open your garage and place each piece wherever you want.`
         : "";
       const groceryItems = homeItems.filter((r) => r.category === "food");
       let groceryNote = "";
@@ -2989,7 +2998,7 @@ export const Actions = {
         .where(eq(schema.wardrobeItems.id, args.id));
       if (!item) throw new Error("That item is not in your wardrobe.");
       if (item.category === "instrument") throw new Error("That is an instrument — play it from the music shop's Your music collection list instead of wearing it.");
-      if (!["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(item.category)) throw new Error("That isn't something you wear — equip it from your materials closet instead.");
+      if (!["top", "bottom", "dress", "shoes", "outerwear", "accessory"].includes(item.category)) throw new Error("That isn't something you wear — equip it from your linen closet instead.");
       const { label, updates, shoeSound } = wornUpdatesFor(p, item);
       // Changing clothes: the outfit you took off goes in the laundry
       // basket — that's the signal it's time to change.
@@ -3012,7 +3021,7 @@ export const Actions = {
   }),
 
   placeFurniture: defineAction({
-    description: "Moves one owned piece of furniture to a chosen room and spot in the player's own home (living room, bedroom, materials closet, or kitchen).",
+    description: "Moves one owned piece of furniture to a chosen room and spot in the player's own home (living room, bedroom, linen closet, or kitchen).",
     request: z.object({
       id: z.number().int().positive(),
       placement: z.enum(FURNITURE_PLACEMENTS),
@@ -3270,7 +3279,7 @@ export const Actions = {
 
   applyForJob: defineAction({
     description: "Applies for one of Marina Coast' jobs from the Job Center job board (cashier, shop assistant, truck driver, delivery driver, doctor, veterinarian for the hospital pet area, nurse, cleaner, daycare teacher, restaurant server, and more) and, on success, the player holds that job.",
-    request: z.object({ jobId: z.enum(["cashier", "shop-assistant", "truck-driver", "delivery-driver", "doctor", "veterinarian", "nurse", "cleaner", "daycare-teacher", "chef", "server", "janitor", "barista", "baker", "librarian", "bank-teller", "music-assistant", "city-hall-clerk", "pet-shop-worker", "beach-cleaner"]) }),
+    request: z.object({ jobId: z.enum(["cashier", "shop-assistant", "truck-driver", "delivery-driver", "doctor", "veterinarian", "nurse", "cleaner", "daycare-teacher", "chef", "server", "janitor", "barista", "baker", "librarian", "bank-teller", "music-assistant", "city-hall-clerk", "pet-shop-worker", "beach-cleaner", "hospital-supply-manager"]) }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
@@ -3348,6 +3357,9 @@ export const Actions = {
           narration = args.mode === "auto"
             ? "Auto: the diesel truck is loaded, the route is set, and you arrive at the delivery destination automatically — the driving happens for you, smooth and safe, and the load is signed for at the other end."
             : "You climb up into the diesel truck's tall cab, turn the key — that deep diesel rumble — and drive the delivery route yourself, town to town, backing up to the dock like a pro. Delivered and signed for. Turning, stopping, backing up to the dock — each destination took about a second, and the delivery pay is on top of your $85 shift pay.";
+          break;
+        case "hospital-supply-manager":
+          narration = "You work a hospital supply manager shift: you check every shelf, spot Tylenol and bandages running low, place the order, and restock when it arrives. Nothing runs out on your watch.";
           break;
         case "delivery-driver":
           narration = "You work a delivery shift: load the van, follow the route, and bring packages to door after door — a knock here, a doorbell there, and a lot of happy 'it's here!' from inside houses.";
@@ -3451,12 +3463,12 @@ export const Actions = {
   }),
 
   getAdoptionCandidates: defineAction({
-    description: "Lists the infants, toddlers, pre-teens, and teens waiting at the Family Starts Here — adoption center, with age, looks, and ethnicity for each.",
+    description: "Lists the infants, toddlers, pre-teens, and teens waiting at the Marina Family Center — adoption center, with age, looks, and ethnicity for each.",
     request: z.object({}),
     response: z.object({
       candidates: z.array(z.object({
         id: z.string(), name: z.string(), age: z.number(), group: z.string(),
-        ethnicity: z.string(), look: z.string(), personality: z.string(), adopted: z.boolean(),
+        ethnicity: z.string(), look: z.string(), personality: z.string(), adopted: z.boolean(), backstory: z.string(), likes: z.string(),
       })),
     }),
     async handler(ctx) {
@@ -3465,33 +3477,33 @@ export const Actions = {
       const kids = await db.select().from(schema.children);
       const adoptedIds = new Set(kids.map((c) => c.sourceId).filter(Boolean));
       return {
-        candidates: ADOPTION_CHILDREN.map((c) => ({ ...c, adopted: adoptedIds.has(c.id) })),
+        candidates: ADOPTION_CHILDREN.map((c) => ({ ...c, adopted: adoptedIds.has(c.id), likes: c.personality, backstory: `${c.name} has been loved and looked after at Marina Family Center, where the staff know ${c.name} well: ${c.personality}. ${c.name} is hoping for a family, a cozy bed, good food, and people who will cheer for every little milestone. Full description: ${c.ethnicity}, with ${c.look}.` })),
       };
     },
   }),
 
   adoptFromCenter: defineAction({
-    description: "Adopts one of the children waiting at the Family Starts Here — adoption center (infants, toddlers, pre-teens, teens). Free; the child joins the player's family with their age, looks, and ethnicity saved.",
-    request: z.object({ candidateId: z.string().trim().min(1).max(40) }),
+    description: "Adopts one of the children waiting at the Marina Family Center — adoption center (infants, toddlers, pre-teens, teens). Free; the child joins the player's family with their age, looks, and ethnicity saved.",
+    request: z.object({ candidateId: z.string().trim().min(1).max(40), chosenName: z.string().trim().min(1).max(30).optional() }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
       await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const candidate = ADOPTION_CHILDREN.find((c) => c.id === args.candidateId);
-      if (!candidate) throw new Error("That child is not at the Family Starts Here — adoption center. Pick one from the list there.");
+      if (!candidate) throw new Error("That child is not at the Marina Family Center — adoption center. Pick one from the list there.");
       const kids = await db.select().from(schema.children);
       if (kids.some((c) => c.sourceId === candidate.id)) {
         throw new Error(`${candidate.name} is already part of your family.`);
       }
       await db.insert(schema.children).values({
-        name: candidate.name, age: candidate.age,
+        name: args.chosenName ?? candidate.name, age: candidate.age,
         lookDescription: candidate.look, ethnicity: candidate.ethnicity,
         sourceId: candidate.id, whereabouts: "at home", withWhom: "",
       });
       ctx.invalidateQueries();
       const ageText = candidate.age === 0 ? "a baby, not yet one year old" : `${candidate.age} year${candidate.age === 1 ? "" : "s"} old`;
       return {
-        narration: `Adoption day! ${candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Family Starts Here — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
+        narration: `Adoption day! ${args.chosenName ?? candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Marina Family Center — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
       };
     },
   }),
@@ -3760,7 +3772,7 @@ export const Actions = {
     description: "Puts one owned thing where the player chooses at home: groceries to pantry, kitchen cabinets, fridge, or counter; anything to the garage (beach houses) or balcony storage unit (apartments); or back to the kitchen/closet.",
     request: z.object({
       id: z.number().int().positive(),
-      place: z.enum(["kitchen", "pantry", "fridge", "freezer", "cabinets", "counter", "bathroom", "medicine-cabinet", "garage", "balcony-storage", "closet"]),
+      place: z.enum(["kitchen", "pantry", "fridge", "freezer", "cabinets", "counter", "bathroom", "medicine-cabinet", "garage", "balcony-storage", "closet", "linen-closet", "table", "bedroom"]),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -3768,7 +3780,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.id));
       if (!item) throw new Error("That thing is not in your home anymore.");
-      if (args.place === "garage" && p.homeKind !== "house") throw new Error("Garages come with beach houses. In your apartment, use the storage unit out on the balcony.");
+      
       if (args.place === "balcony-storage" && p.homeKind === "house") throw new Error("Your beach house has a garage for storage — put it in the garage instead.");
       const label = `${item.color ? `${item.color} ` : ""}${item.name.toLowerCase()}`;
       const placeText: Record<string, string> = {
@@ -3783,6 +3795,9 @@ export const Actions = {
         garage: "in your garage, stored safely",
         "balcony-storage": "in your balcony storage unit, stored safely",
         closet: "back in your closet",
+        "linen-closet": "in your linen closet, sorted by category",
+        table: "on your table, ready to eat",
+        bedroom: "in your bedroom, on your bed",
       };
       await db.update(schema.wardrobeItems).set({
         homePlace: args.place === "closet" ? "" : args.place,
@@ -4187,7 +4202,8 @@ export const Actions = {
   readBook: defineAction({
     description: "Reads a book on a topic (history, cooking, science, music, or gardening): teaches the next real fact from that subject the player hasn't learned yet, saves it, and raises that knowledge by one.",
     request: z.object({
-      topic: z.enum(["history", "cooking", "science", "music", "gardening"]),
+      topic: z.string().trim().min(1).max(40),
+      source: z.enum(["library", "book"]).optional(),
     }),
     response: z.object({ narration: z.string(), sound: z.string() }),
     async handler(ctx, args) {
@@ -4286,24 +4302,53 @@ export const Actions = {
           ],
         },
       };
+      const EXTRA: Record<string,[string[],string[]]> = {
+        ocean:[["The ocean covers about 71 percent of Earth's surface.","The Mariana Trench is the deepest ocean trench, nearly 7 miles down.","Sea turtles navigate using Earth's magnetic field."],["Blue whales are the largest animals known to have lived.","Coral reefs support about a quarter of ocean species.","Octopus blood is blue because it uses copper-based hemocyanin."]],
+        space:[["The Moon is drifting away from Earth about 1.5 inches a year.","A year on Mercury is 88 Earth days.","Neutron stars can spin hundreds of times a second."],["Jupiter's Great Red Spot is a storm wider than Earth.","Light from the Sun takes about 8 minutes to reach Earth.","Saturn would float in a big enough bathtub because it is less dense than water."]],
+        animals:[["A group of flamingos is called a flamboyance.","Cows have best friends and get stressed when separated.","Sea otters hold hands while sleeping."],["Axolotls can regrow parts of their heart and brain.","A snail can sleep for up to three years.","Reindeer eyes change color with the seasons."]],
+        art:[["The Mona Lisa has no visible eyebrows or eyelashes.","Van Gogh sold only one painting in his lifetime.","The color blue was once made from crushed lapis lazuli and cost more than gold."],["Leonardo da Vinci wrote notes in mirror writing.","The Great Wave is a woodblock print, not a painting.","Ancient cave paintings are over 40,000 years old."]],
+        geography:[["Russia spans eleven time zones.","The Sahara is almost as large as the United States.","Mount Everest grows about 4 millimeters a year."],["Canada has more lakes than the rest of the world combined.","The Nile and Amazon debate which river is longest.","Iceland is splitting apart along tectonic plates."]],
+        weather:[["A lightning bolt is five times hotter than the Sun's surface.","Raindrops are shaped more like hamburger buns than teardrops.","The highest recorded temperature was 134 degrees Fahrenheit in Death Valley."],["Snowflakes always have six sides.","A hurricane releases energy equal to many atomic bombs.","Fog is a cloud that touches the ground."]],
+        inventions:[["The first computer programmer was Ada Lovelace in the 1840s.","Bubble wrap was originally invented as wallpaper.","The microwave oven was discovered after a chocolate bar melted near radar equipment."],["Velcro was inspired by burrs stuck to a dog's fur.","The first airplane flight lasted 12 seconds.","Penicillin was discovered from mold in 1928."]],
+        sports:[["The Olympic rings represent inhabited continents.","A marathon is 26.2 miles because of a royal viewing box in 1908.","Table tennis balls can travel over 60 miles per hour."],["Golf balls have dimples to fly farther.","The first World Cup was held in Uruguay in 1930.","A baseball has exactly 108 stitches."]],
+        fashion:[["High heels were originally worn by men, including Persian cavalry.","Jeans were invented for miners in 1873.","The little black dress was popularized by Coco Chanel in 1926."],["Buttons were decorative for centuries before buttonholes.","Silk comes from silkworm cocoons.","Sneakers got their name because rubber soles are quiet."]],
+        plants:[["Bamboo can grow almost a meter in a day.","Some plants communicate through underground fungal networks.","The oldest living tree is over 4,800 years old."],["Sunflowers track the sun when young.","A strawberry is not a botanical berry, but a banana is.","Trees can recognize their own offspring through roots."]],
+        "human body":[["Your nose can remember 50,000 different scents.","Bones are about five times stronger than steel of the same density.","Your heart beats about 100,000 times a day."],["Taste buds are replaced every 10 to 14 days.","Humans share about 60 percent of DNA with bananas.","Your brain generates about 20 watts of electrical power."]],
+        cars:[["The first speeding ticket was for going 8 miles per hour.","The average car has about 30,000 parts.","Windshield wipers were invented by Mary Anderson in 1903."],["The world's first traffic light was installed in London in 1868.","A Formula 1 car can go from 0 to 100 and back to 0 in about 4 seconds.","The best-selling car model ever is the Toyota Corolla."]],
+        movies:[["The first feature-length animated film was Snow White in 1937.","The Wilhelm scream is a stock sound used in hundreds of films.","Psycho was the first film to show a toilet flushing."],["Toy Story was the first fully computer-animated feature film.","The longest film ever made runs over 35 days.","Jaws' shark was nicknamed Bruce."]],
+        languages:[["There are over 7,000 languages spoken today.","The word for tea traveled as cha by land and tea by sea.","Hawaiian has only 13 letters in its alphabet."],["Spanish is the second most spoken native language.","Some languages have no word for left or right, using compass directions instead.","English borrows words from over 350 languages."]],
+        holidays:[["Christmas trees were popularized in England by Prince Albert.","Halloween comes from the ancient Celtic festival Samhain.","Thanksgiving leftovers inspired the first TV dinners."],["New Year is celebrated at different dates in many cultures.","Valentine cards are second only to Christmas cards.","Diwali is known as the festival of lights."]],
+        "famous people":[["Marie Curie won Nobel Prizes in two different sciences.","Leonardo da Vinci was left-handed and wrote backwards.","Amelia Earhart was the first woman to fly solo across the Atlantic."],["Einstein failed his first university entrance exam.","Frida Kahlo painted many self-portraits while recovering from injury.","Beethoven composed while deaf."]],
+        baking:[["Baking soda needs acid to rise; baking powder has its own.","Room-temperature butter creams better with sugar.","Resting cookie dough deepens flavor."],["Yeast is a living fungus that makes bread rise.","Sourdough starters can live for decades.","A pinch of salt makes chocolate taste more chocolatey."]],
+        pets:[["Dogs can smell about 40 times better than humans.","Cats sleep 12 to 16 hours a day.","Goldfish can remember things for months."],["Rabbits' teeth never stop growing.","Parrots can live over 50 years.","A dog's nose print is unique, like a fingerprint."]],
+        literature:[["The first novel is often said to be The Tale of Genji, written in 11th-century Japan.","Shakespeare invented over 1,700 English words.","The longest sentence in literature runs over 800 words."],["Alice in Wonderland was written by a mathematician.","Banned books include classics like To Kill a Mockingbird.","The word robot comes from a Czech play in 1920."]],
+      };
+      for (const [t,[lib,bookFacts]] of Object.entries(EXTRA)) {
+        const src = args.source ?? "library";
+        if (t === args.topic) BOOKS[t] = { title: src === "book" ? `Your own book about ${t}` : `Library book about ${t}`, authorNote: src === "book" ? "from your bookshelf at home" : "from the library shelves", facts: src === "book" ? bookFacts : lib };
+      }
+      // library vs bought-book facts differ for classic subjects too: offset book facts
+      if ((args.source ?? "library") === "book" && BOOKS[args.topic] && !EXTRA[args.topic]) {
+        const b = BOOKS[args.topic]!; BOOKS[args.topic] = { ...b, title: `Your own book: ${b.title}`, facts: [...b.facts].reverse() };
+      }
       const book = BOOKS[args.topic];
       if (!book) throw new Error("That shelf is empty right now.");
       const learned = await db.select().from(schema.learnedFacts).where(eq(schema.learnedFacts.topic, args.topic));
       const learnedIds = new Set(learned.map((f) => f.id));
-      const nextIndex = book.facts.findIndex((_, i) => !learnedIds.has(`${args.topic}-${i}`));
-      const col = { history: "knowHistory", cooking: "knowCooking", science: "knowScience", music: "knowMusic", gardening: "knowGardening" }[args.topic] as "knowHistory" | "knowCooking" | "knowScience" | "knowMusic" | "knowGardening";
+      const srcKey = `${args.topic}-${args.source ?? "library"}`; const nextIndex = book.facts.findIndex((_, i) => !learnedIds.has(`${srcKey}-${i}`));
+      const col = ({ history: "knowHistory", cooking: "knowCooking", science: "knowScience", music: "knowMusic", gardening: "knowGardening" } as Record<string,string>)[args.topic] as "knowHistory" | "knowCooking" | "knowScience" | "knowMusic" | "knowGardening" | undefined ?? "knowScience";
       const current = p[col];
       if (nextIndex === -1) {
         await db.update(schema.player).set({ [col]: current + 1 }).where(eq(schema.player.id, p.id));
         ctx.invalidateQueries();
         return {
-          narration: `You reread your favorite parts of "${book.title}" — ${book.authorNote}. You know every fact in this one already, and rereading still sharpens you: your ${args.topic} knowledge rises to ${current + 1}.`,
+          narration: `You reread your favorite parts of "${book.title}" — ${book.authorNote}. Endless learning: you reread and notice something new every time, and your intelligence keeps growing: your ${args.topic} intelligence grows to ${current + 1}.`,
           sound: "book",
         };
       }
       const fact = book.facts[nextIndex] ?? "";
       await db.batch([
-        db.insert(schema.learnedFacts).values({ id: `${args.topic}-${nextIndex}`, topic: args.topic, text: fact }),
+        db.insert(schema.learnedFacts).values({ id: `${srcKey}-${nextIndex}`, topic: args.topic, text: fact }),
         db.update(schema.player).set({ [col]: current + 1 }).where(eq(schema.player.id, p.id)),
       ]);
       ctx.invalidateQueries();
@@ -4311,6 +4356,45 @@ export const Actions = {
         narration: `You settle in with "${book.title}" — ${book.authorNote}. Here's something you learn: ${fact} Your ${args.topic} knowledge rises to ${current + 1}, and the fact is saved in Your life, under Your knowledge.`,
         sound: "book",
       };
+    },
+  }),
+
+  eveningOrder: defineAction({
+    description: "Phone delivery app order from any shop: pay, items arrive in mailbox by front door (fallback courier if no worker accepts in 30 seconds).",
+    request: z.object({ shop: z.string().min(1).max(80), items: z.array(z.string().min(1).max(120)).min(1).max(12), priceCents: z.number().int().min(0).max(50000) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      if (p.moneyCents < args.priceCents) throw new Error("Not enough money for that order yet.");
+      const balance = p.moneyCents - args.priceCents;
+      await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
+      for (const name of args.items) await db.insert(schema.wardrobeItems).values({ name, type: "food", category: "food", color: "", priceCents: 0, equipped: 0, homePlace: "mailbox", placement: "" });
+      ctx.invalidateQueries();
+      return { narration: `Order placed with ${args.shop}! Real-player delivery workers were offered it first; if nobody accepts within 30 seconds, a store courier still brings it. You have mail — ${args.items.join(", ")} are in your mailbox by your front door. Grab them to the counter or table. You paid $${(args.priceCents/100).toFixed(2)}.`, balanceCents: balance };
+    },
+  }),
+  eveningEarn: defineAction({
+    description: "Pays for a completed hands-on evening job step: delivery, hospital supplies order, or bakery restock order.",
+    request: z.object({ kind: z.enum(["delivery","hospital-supplies","bakery-restock"]), payCents: z.number().int().min(100).max(30000), detail: z.string().min(1).max(200) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const balance = p.moneyCents + args.payCents;
+      await db.update(schema.player).set({ moneyCents: balance, hunger: clampNeed(p.hunger - 5), energy: clampNeed(p.energy - 5) }).where(eq(schema.player.id, p.id));
+      ctx.invalidateQueries();
+      return { narration: `${args.detail} You got paid $${(args.payCents/100).toFixed(2)}. Your balance is $${(balance/100).toFixed(2)}.`, balanceCents: balance };
+    },
+  }),
+  serveChild: defineAction({
+    description: "Serves food to a named child; child hunger notice clears.",
+    request: z.object({ childId: z.number().int().positive(), food: z.string().min(1).max(80) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      ctx.invalidateQueries();
+      return { narration: `You serve ${args.food} to ${child.name}. ${child.name} eats happily, bite by bite, and says thank you. ${child.name} is not hungry anymore.` };
     },
   }),
 
@@ -4749,7 +4833,7 @@ export const Actions = {
   }),
 
   equipItem: defineAction({
-    description: "Equips or unequips one owned item from the clothing closet or materials closet. Equipping clothing puts it on — the equipped outfit, the worn outfit, and what the talking mirror judges are always the same outfit. More than one materials item can be equipped at the same time.",
+    description: "Equips or unequips one owned item from the clothing closet or linen closet. Equipping clothing puts it on — the equipped outfit, the worn outfit, and what the talking mirror judges are always the same outfit. More than one materials item can be equipped at the same time.",
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({
       narration: z.string(),
@@ -5469,7 +5553,7 @@ export const Actions = {
       await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.itemId));
-      if (!item) throw new Error("That basket is not in your materials closet.");
+      if (!item) throw new Error("That basket is not in your linen closet.");
       if (!item.name.toLowerCase().includes("basket")) throw new Error("That is not a basket. Gift baskets and shell baskets live in the basket aisle at Fresh and Go — grocery store.");
       const note = args.houseNumber
         ? `Sent to House ${args.houseNumber} in Marina Bay.`
