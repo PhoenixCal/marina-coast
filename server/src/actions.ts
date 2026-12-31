@@ -12,6 +12,7 @@ import * as schema from "./schema";
 import { phoneActions } from "./phone";
 import { socialActions } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
+import { EXTRA_FACTS, CLASSIC_BOOK_FACTS } from "./facts";
 
 const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
@@ -718,6 +719,21 @@ function placeStockFor(place: PlaceKey2): StockItem[] {
   }));
 }
 
+export const DELIVERY_SHOPS = ["grocery","cafe","restaurant","bakery","store","bookstore","furniture","oddsends","selfcare","bath","pharmacy","cuddly","bulk","music","shoestore","babystore","fancystore","foodcourt","seashop","phone","carshop","antique","thrift"] as const;
+export type DeliveryShop = (typeof DELIVERY_SHOPS)[number];
+function deliveryCatalogFor(shop: DeliveryShop, season: Season): StockItem[] {
+  if (shop === "store") {
+    const seen = new Set<string>(); const out: StockItem[] = [];
+    for (const section of ["women","men","kids"] as const) for (const item of stockFor(section, season, rotationNow())) {
+      const k = item.name.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(item); }
+    }
+    return out;
+  }
+  if (shop === "music") return musicStockFor(rotationNow());
+  if (shop === "seashop") return SEA_SPECIES.map((sp, i) => ({ key: `seashop-${i}`, name: sp.label, type: "sea creature", category: "other" as Category, priceCents: sp.priceCents, colors: [], detail: sp.detail }));
+  return placeStockFor(shop as PlaceKey2);
+}
+
 const COLORS = [
   "red", "cranberry red", "pink", "light pink", "white", "cream", "black",
   "charcoal gray", "light gray", "navy blue", "sky blue", "royal blue",
@@ -1032,15 +1048,18 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
  if(r.section==="oddsends"||t.startsWith("linens-")) { if(/towel|bath mat/.test(n)) return "bathroom"; if(/sheet|blanket|quilt|pillow|curtain|rug|scarf/.test(n)) return "linen-closet"; return "linen-closet"; }
  if(r.category==="furniture") return "garage";
  if(t.startsWith("bath-")||/wipe|disinfect|toothpaste|deodorant|shampoo|conditioner|body wash|hand soap|toilet paper|facial tissues/.test(n)) return "bathroom";
+ if(r.category==="book") return "bookshelf";
+ if(["cafe","restaurant","bakery","foodcourt"].includes(r.section)) return "fridge";
  if(r.category!=="food") return null;
  if(/bacon|sausage|hot dog|deli|ham|turkey slices|pepperoni/.test(n)) return "fridge";
  if(/frozen|ice cream|popsicle/.test(n)||t==="frozen") return "freezer";
  if(["meat","seafood"].includes(t)||/chicken breast|ground beef|steak|pork chop|salmon fillet|shrimp|fish fillet/.test(n)) return "freezer";
  if(["produce","dairy","deli","bakery"].includes(t)||/milk|cheese|yogurt|butter|egg|cream|juice|lettuce|tomato|apple|banana|carrot|bread|tortilla/.test(n)) return "fridge";
- if(["baking","cereal","pantry","spices","mexican"].includes(t)) return "pantry";
+ if(["baking","cereal","spices"].includes(t)) return "cabinets";
+ if(["pantry","mexican","candy","snacks","drinks"].includes(t)) return "pantry";
  return "pantry";
 }
-const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door",garage:"in your garage, labeled and ready to place wherever you want","linen-closet":"in your linen closet, sorted by category",bedroom:"in your bedroom, on your bed"};
+const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door",garage:"in your garage, labeled and ready to place wherever you want","linen-closet":"in your linen closet, sorted by category",bedroom:"in your bedroom, on your bed",bookshelf:"on your bookshelf, ready to Read about"};
 
 export const QUESTS = [
   { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment and works toward bigger places and beach houses." },
@@ -1088,7 +1107,7 @@ export const SMALL_QUESTS = [
   { id: "visit-jobcenter", title: "Go to the Job Center and earn $20", rewardCents: 2000, description: "Tap Go to Job Center — job center in Quests and the game takes you to Job Center — job center. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "cityhall", goLabel: "Go to Job Center — job center" },
   { id: "visit-seashop", title: "Go to the Sea Shop and earn $20", rewardCents: 2000, description: "Tap Go to Sea Shop — sea creature shop in Quests and the game takes you to Sea Shop — sea creature shop. Walk in and the $20 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "seashop", goLabel: "Go to Sea Shop — sea creature shop" },
   { id: "visit-bulk", title: "Go to Bulk Supplies and earn $15", rewardCents: 1500, description: "Tap Go to Bulk Supplies — bulk supplies store in Quests and the game takes you to Bulk Supplies — bulk supplies store. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "bulk", goLabel: "Go to Bulk Supplies — bulk supplies store" },
-  { id: "visit-oddsends", title: "Go to Odds and Ends and earn $15", rewardCents: 1500, description: "Tap Go to Odds and Ends — odds-and-ends shop in Quests and the game takes you to Odds and Ends — odds-and-ends shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "oddsends", goLabel: "Go to Odds and Ends — odds-and-ends shop" },
+  { id: "visit-oddsends", title: "Go to Cozy Linens and earn $15", rewardCents: 1500, description: "Tap Go to Cozy Linens — linen shop in Quests and the game takes you to Cozy Linens — linen shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "oddsends", goLabel: "Go to Cozy Linens — linen shop" },
   { id: "visit-antique", title: "Go to the antique shop and earn $15", rewardCents: 1500, description: "Tap Go to the antique shop in Quests and the game takes you to the antique shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "antique", goLabel: "Go to the antique shop" },
   { id: "visit-thrift", title: "Go to the thrift shop and earn $15", rewardCents: 1500, description: "Tap Go to the thrift shop in Quests and the game takes you to the thrift shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "thrift", goLabel: "Go to the thrift shop" },
   { id: "visit-phone", title: "Go to the phone shop and earn $15", rewardCents: 1500, description: "Tap Go to the phone shop in Quests and the game takes you to the phone shop. Walk in and the $15 is paid automatically — no Claim button. A good way to learn every place in Marina Coast.", place: "phone", goLabel: "Go to the phone shop" },
@@ -4325,11 +4344,12 @@ export const Actions = {
       };
       for (const [t,[lib,bookFacts]] of Object.entries(EXTRA)) {
         const src = args.source ?? "library";
-        if (t === args.topic) BOOKS[t] = { title: src === "book" ? `Your own book about ${t}` : `Library book about ${t}`, authorNote: src === "book" ? "from your bookshelf at home" : "from the library shelves", facts: src === "book" ? bookFacts : lib };
+        const extra = EXTRA_FACTS[t] ?? [[],[]];
+        if (t === args.topic) BOOKS[t] = { title: src === "book" ? `Your own book about ${t}` : `Library book about ${t}`, authorNote: src === "book" ? "from your bookshelf at home" : "from the library shelves", facts: src === "book" ? [...bookFacts, ...extra[1]] : [...lib, ...extra[0]] };
       }
-      // library vs bought-book facts differ for classic subjects too: offset book facts
-      if ((args.source ?? "library") === "book" && BOOKS[args.topic] && !EXTRA[args.topic]) {
-        const b = BOOKS[args.topic]!; BOOKS[args.topic] = { ...b, title: `Your own book: ${b.title}`, facts: [...b.facts].reverse() };
+      // Library vs bought-book facts are DIFFERENT pools for classic subjects too.
+      if ((args.source ?? "library") === "book" && BOOKS[args.topic] && CLASSIC_BOOK_FACTS[args.topic]) {
+        const b = BOOKS[args.topic]!; BOOKS[args.topic] = { ...b, title: `Your own book: ${b.title}`, authorNote: "from your bookshelf at home", facts: CLASSIC_BOOK_FACTS[args.topic]! };
       }
       const book = BOOKS[args.topic];
       if (!book) throw new Error("That shelf is empty right now.");
@@ -4338,11 +4358,15 @@ export const Actions = {
       const srcKey = `${args.topic}-${args.source ?? "library"}`; const nextIndex = book.facts.findIndex((_, i) => !learnedIds.has(`${srcKey}-${i}`));
       const col = ({ history: "knowHistory", cooking: "knowCooking", science: "knowScience", music: "knowMusic", gardening: "knowGardening" } as Record<string,string>)[args.topic] as "knowHistory" | "knowCooking" | "knowScience" | "knowMusic" | "knowGardening" | undefined ?? "knowScience";
       const current = p[col];
+      // Intelligence is per subject: count of facts learned in THIS subject.
+      const subjectLevel = learned.length;
       if (nextIndex === -1) {
+        // Endless: cycle the pool, never the same fact twice in a row.
+        const idx = book.facts.length > 1 ? subjectLevel % book.facts.length : 0;
         await db.update(schema.player).set({ [col]: current + 1 }).where(eq(schema.player.id, p.id));
         ctx.invalidateQueries();
         return {
-          narration: `You reread your favorite parts of "${book.title}" — ${book.authorNote}. Endless learning: you reread and notice something new every time, and your intelligence keeps growing: your ${args.topic} intelligence grows to ${current + 1}.`,
+          narration: `You settle in with "${book.title}" — ${book.authorNote}. Here's something you learn: ${book.facts[idx]} Your ${args.topic} intelligence grows to ${subjectLevel + 1}. Reading is endless — keep going and you keep learning.`,
           sound: "book",
         };
       }
@@ -4353,24 +4377,72 @@ export const Actions = {
       ]);
       ctx.invalidateQueries();
       return {
-        narration: `You settle in with "${book.title}" — ${book.authorNote}. Here's something you learn: ${fact} Your ${args.topic} knowledge rises to ${current + 1}, and the fact is saved in Your life, under Your knowledge.`,
+        narration: `You settle in with "${book.title}" — ${book.authorNote}. Here's something you learn: ${fact} Your ${args.topic} intelligence grows to ${subjectLevel + 1}, and the fact is saved in Your life, under Your knowledge.`,
         sound: "book",
       };
     },
   }),
 
+  getDeliveryCatalog: defineAction({
+    description: "Real catalog for one shop in the Phone delivery app — the same items, prices, and colors as shopping in that shop. All 23 shops.",
+    request: z.object({ shop: z.enum(DELIVERY_SHOPS) }),
+    response: z.object({ items: z.array(z.object({ key: z.string(), name: z.string(), type: z.string(), category: z.enum(CATEGORIES), priceCents: z.number(), colors: z.array(z.string()), detail: z.string() })) }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx);
+      return { items: deliveryCatalogFor(args.shop, p.season) };
+    },
+  }),
   eveningOrder: defineAction({
-    description: "Phone delivery app order from any shop: pay, items arrive in mailbox by front door (fallback courier if no worker accepts in 30 seconds).",
-    request: z.object({ shop: z.string().min(1).max(80), items: z.array(z.string().min(1).max(120)).min(1).max(12), priceCents: z.number().int().min(0).max(50000) }),
-    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    description: "Phone delivery app order for YOURSELF from any shop's real catalog: pay the real total, a worker is offered it first, and if nobody accepts in 30 seconds a courier still delivers it to YOU. Your items are put away where they belong (kitchen cabinets, pantry, fridge, freezer, bathroom, medicine cabinet, bookshelf, garage) with narration. The mailbox is only for drop-offs to someone else.",
+    request: z.object({
+      shop: z.enum(DELIVERY_SHOPS), shopLabel: z.string().min(1).max(80),
+      items: z.array(z.object({ name: z.string().min(1).max(200), qty: z.number().int().min(1).max(12), color: z.string().max(80).optional() })).min(1).max(24),
+      autoPutAway: z.boolean().optional(),
+    }),
+    response: z.object({ narration: z.string(), balanceCents: z.number(), totalCents: z.number() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
-      if (p.moneyCents < args.priceCents) throw new Error("Not enough money for that order yet.");
-      const balance = p.moneyCents - args.priceCents;
+      const catalog = deliveryCatalogFor(args.shop, p.season);
+      const resolved = args.items.map((want) => {
+        const item = catalog.find((c) => c.name.toLowerCase() === want.name.toLowerCase());
+        if (!item) throw new Error(`"${want.name}" is not in ${args.shopLabel}'s real catalog right now. Pick from the list in the delivery app.`);
+        return { item, qty: want.qty, color: want.color && item.colors.includes(want.color) ? want.color : (item.colors[0] ?? "") };
+      });
+      const total = resolved.reduce((a, r) => a + r.item.priceCents * r.qty, 0);
+      if (p.moneyCents < total) throw new Error(`That order is $${(total/100).toFixed(2)} but you only have $${(p.moneyCents/100).toFixed(2)}.`);
+      const balance = p.moneyCents - total;
       await db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id));
-      for (const name of args.items) await db.insert(schema.wardrobeItems).values({ name, type: "food", category: "food", color: "", priceCents: 0, equipped: 0, homePlace: "mailbox", placement: "" });
+      const grouped = new Map<string, number>();
+      for (const r of resolved) for (let i = 0; i < r.qty; i++) {
+        const dest = args.autoPutAway === false ? "mailbox" : (autoHomePlaceFor({ name: r.item.name, type: r.item.type, category: r.item.category, section: args.shop }) ?? (r.item.category === "food" ? "pantry" : ""));
+        await db.insert(schema.wardrobeItems).values({ name: r.item.name, type: r.item.type, category: r.item.category, color: r.color, priceCents: r.item.priceCents, equipped: 0, homePlace: dest, placement: r.item.category === "furniture" ? "garage — ready to place wherever you want" : "" });
+        grouped.set(`${r.color ? r.color + " " : ""}${r.item.name.toLowerCase()}|${dest || "closet"}`, (grouped.get(`${r.color ? r.color + " " : ""}${r.item.name.toLowerCase()}|${dest || "closet"}`) ?? 0) + 1);
+      }
       ctx.invalidateQueries();
-      return { narration: `Order placed with ${args.shop}! Real-player delivery workers were offered it first; if nobody accepts within 30 seconds, a store courier still brings it. You have mail — ${args.items.join(", ")} are in your mailbox by your front door. Grab them to the counter or table. You paid $${(args.priceCents/100).toFixed(2)}.`, balanceCents: balance };
+      const where = [...grouped.entries()].map(([k, c]) => { const [name, dest] = k.split("|"); return `${c} × ${name} ${AUTO_PLACE_LABEL[dest!] ?? "in your closet"}`; }).join("; ");
+      const putNote = args.autoPutAway === false
+        ? `Automatic put-away is off, so your order is waiting in your mailbox by your front door — Grab it and it goes to your counter for you to place yourself.`
+        : `Delivered to you and put away automatically: ${where}.`;
+      return { narration: `Order placed with ${args.shopLabel} — real items, real prices, total $${(total/100).toFixed(2)}. Delivery workers were offered it first, labeled real player; if nobody accepts within 30 seconds, a store courier still brings it to you. ${putNote} The mailbox is only for drop-offs when you are delivering for someone else. You paid $${(total/100).toFixed(2)}; balance $${(balance/100).toFixed(2)}.`, balanceCents: balance, totalCents: total };
+    },
+  }),
+  grabMailbox: defineAction({
+    description: "Grab one item, or everything, from the mailbox by the front door. With automatic put-away on, each thing goes where it belongs — kitchen cabinets, pantry, fridge, freezer, bathroom, medicine cabinet, bookshelf, garage — and the game narrates where everything went. Off: goes to the counter to place yourself.",
+    request: z.object({ id: z.number().int().positive().optional(), autoPutAway: z.boolean().optional() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const rows = (await db.select().from(schema.wardrobeItems)).filter((w) => w.homePlace === "mailbox" && (args.id === undefined || w.id === args.id));
+      if (rows.length === 0) throw new Error("Your mailbox by your front door is empty right now.");
+      const grouped = new Map<string, number>();
+      for (const w of rows) {
+        const dest = args.autoPutAway === false ? "counter" : (autoHomePlaceFor({ name: w.name, type: w.type, category: w.category, section: "" }) ?? (w.category === "food" ? "pantry" : ""));
+        await db.update(schema.wardrobeItems).set({ homePlace: dest }).where(eq(schema.wardrobeItems.id, w.id));
+        grouped.set(`${w.color ? w.color + " " : ""}${w.name.toLowerCase()}|${dest || "closet"}`, (grouped.get(`${w.color ? w.color + " " : ""}${w.name.toLowerCase()}|${dest || "closet"}`) ?? 0) + 1);
+      }
+      ctx.invalidateQueries();
+      const where = [...grouped.entries()].map(([k, c]) => { const [name, dest] = k.split("|"); return `${c} × ${name} ${AUTO_PLACE_LABEL[dest!] ?? (dest === "counter" ? "on the kitchen counter" : "in your closet")}`; }).join("; ");
+      return { narration: args.autoPutAway === false ? `Grabbed from your mailbox by your front door: ${where}. Automatic put-away is off, so place things yourself from the counter.` : `Grabbed from your mailbox by your front door and put away automatically: ${where}.` };
     },
   }),
   eveningEarn: defineAction({

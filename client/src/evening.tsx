@@ -6,42 +6,109 @@ const btn="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left tex
 const btn2="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg";
 const box="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4";
 export const SUBJECTS=["gardening","ocean","science","history","literature","music","space","animals","cooking","art","geography","weather","inventions","sports","fashion","plants","human body","cars","movies","languages","holidays","famous people","baking","pets"];
-export const ALL_SHOPS=["Fresh and Go — grocery store","Snowflake Café — café","the Pinewood Restaurant — restaurant","the bakery — Mexican-style bakery","the clothing store — clothing store","Supreme Reads — bookstore","Comfort Overall — furniture shop","Cozy Linens — linen shop","self care — self-care store","All Things Bath — bath shop","the pharmacy — pharmacy","the pet shop — pet shop","Bulk Supplies — bulk supplies store","the music shop — music shop","the shoe store — shoe store","the baby store — baby store","the fancy clothing store — fancy clothing store","the food court — food court","Sea Shop — sea creature shop","the phone shop — phone shop","the car shop — car shop","the Dusty Attic Antique Shop — antique shop","Second Chance Thrift Shop — thrift shop"];
-const ORDER_ITEMS:Record<string,string[]>={default:["jar of pickles","loaf of bread","milk, one gallon"],cafe:["hot chocolate with whipped cream","bagel with cream cheese"],restaurant:["cheeseburger","french fries","Coke"],bakery:["conchas, a dozen","churros, six"],grocery:["jar of pickles","eggs, a dozen","bacon, one pack","chips, a big bag"]};
-function itemsFor(shop:string){const s=shop.toLowerCase();if(s.includes("café")||s.includes("cafe"))return ORDER_ITEMS.cafe!;if(s.includes("restaurant"))return ORDER_ITEMS.restaurant!;if(s.includes("bakery"))return ORDER_ITEMS.bakery!;if(s.includes("fresh"))return ORDER_ITEMS.grocery!;return ORDER_ITEMS.default!;}
+export const DELIVERY_SHOPS:{key:string;label:string}[]=[
+ {key:"grocery",label:"Fresh and Go — grocery store"},{key:"cafe",label:"Snowflake Café — café"},
+ {key:"restaurant",label:"the Pinewood Restaurant — restaurant"},{key:"bakery",label:"the bakery — Mexican-style bakery"},
+ {key:"store",label:"the clothing store — clothing store"},{key:"bookstore",label:"Supreme Reads — bookstore"},
+ {key:"furniture",label:"Comfort Overall — furniture shop"},{key:"oddsends",label:"Cozy Linens — linen shop"},
+ {key:"selfcare",label:"self care — self-care store"},{key:"bath",label:"All Things Bath — bath shop"},
+ {key:"pharmacy",label:"the pharmacy — pharmacy"},{key:"cuddly",label:"the pet shop — pet shop"},
+ {key:"bulk",label:"Bulk Supplies — bulk supplies store"},{key:"music",label:"the music shop — music shop"},
+ {key:"shoestore",label:"the shoe store — shoe store"},{key:"babystore",label:"the baby store — baby store"},
+ {key:"fancystore",label:"the fancy clothing store — fancy clothing store"},{key:"foodcourt",label:"the food court — food court"},
+ {key:"seashop",label:"Sea Shop — sea creature shop"},{key:"phone",label:"the phone shop — phone shop"},
+ {key:"carshop",label:"the car shop — car shop"},{key:"antique",label:"the Dusty Attic Antique Shop — antique shop"},
+ {key:"thrift",label:"Second Chance Thrift Shop — thrift shop"}];
+export const ALL_SHOPS=DELIVERY_SHOPS.map(s=>s.label);
+type CatalogItem={key:string;name:string;type:string;category:string;priceCents:number;colors:string[];detail:string};
+const money=(c:number)=>`$${(c/100).toFixed(2)}`;
+function autoPutAwayOn():boolean{try{const raw=window.localStorage.getItem("frost-springs-sound-settings");if(!raw)return true;const p=JSON.parse(raw) as {autoPutAway?:unknown};return typeof p.autoPutAway==="boolean"?p.autoPutAway:true;}catch{return true;}}
 
 export function DeliveryApp({say,invalidate}:{say:Say;invalidate:()=>void}){
- const [shop,setShop]=useState(ALL_SHOPS[0]!); const [picked,setPicked]=useState<string[]>([]);
+ const [shopKey,setShopKey]=useState("grocery");
+ const shop=DELIVERY_SHOPS.find(s=>s.key===shopKey)??DELIVERY_SHOPS[0]!;
+ const [catalog,setCatalog]=useState<CatalogItem[]>([]); const [loading,setLoading]=useState(false);
+ const [openKey,setOpenKey]=useState(""); const [qty,setQty]=useState(1); const [color,setColor]=useState("");
+ const [cart,setCart]=useState<{item:CatalogItem;qty:number;color:string}[]>([]);
  const [shift,setShift]=useState(false); const [order,setOrder]=useState<null|{who:string;real:boolean;shop:string;items:string[];dest:string;pay:number}>(null);
  const [stage,setStage]=useState(0); const [found,setFound]=useState(0); const [drive,setDrive]=useState<"auto"|"manual"|null>(null); const [route,setRoute]=useState(0);
  const [earnings,setEarnings]=useState<{label:string;pay:number}[]>(()=>{try{return JSON.parse(localStorage.getItem("mc-delivery-earnings")||"[]");}catch{return[];}});
- const timer=useRef<number|undefined>(undefined);
- const newOrder=async()=>{const real=Math.random()<0.5;const sh=ALL_SHOPS[Math.floor(Math.random()*ALL_SHOPS.length)]!;const o={who:real?"Jess1018 (real player)":"Marta from Harbor Complex (store courier order)",real,shop:sh,items:itemsFor(sh),dest:real?"Apartment 3 at Harbor Complex":"House 7 in Marina Bay",pay:1800+Math.floor(Math.random()*2200)};setOrder(o);setStage(0);setFound(0);setRoute(0);setDrive(null);await playChime();say(`New delivery order! ${o.real?"Real player order.":"Store courier order."} ${o.who} ordered ${o.items.join(", ")} from ${o.shop}, deliver to ${o.dest}, pay $${(o.pay/100).toFixed(2)}. Accept or Decline below.`,{assertive:true});};
+ const loadCatalog=async(key:string,label:string)=>{
+   setLoading(true); setOpenKey(""); setCart([]);
+   try{const r=await api.getDeliveryCatalog({shop:key as never}); setCatalog(r.items as CatalogItem[]);
+     say(`${label}. Real catalog: ${r.items.length} items, same items and prices as in the shop. Tap an item to open it — amount and Add to order are right next to the product.`);
+   }catch(e){setCatalog([]); say(e instanceof Error?e.message:"Catalog failed to load.");}
+   setLoading(false);
+ };
+ useEffect(()=>{void loadCatalog("grocery","Fresh and Go — grocery store");},[]);
+ const total=cart.reduce((a,c)=>a+c.item.priceCents*c.qty,0);
+ const addToOrder=(item:CatalogItem)=>{
+   setCart(prev=>{const i=prev.findIndex(c=>c.item.name===item.name&&c.color===color);
+     if(i>=0){const next=[...prev];next[i]={...next[i]!,qty:Math.min(12,next[i]!.qty+qty)};return next;}
+     return [...prev,{item,qty,color}];});
+   say(`Added ${qty} × ${color?color+" ":""}${item.name} to your order from ${shop.label}. Order total so far ${money(total+item.priceCents*qty)}. Keep picking, or Checkout and pay below.`);
+ };
+ const place=async()=>{
+   if(cart.length===0){say("Your order is empty. Tap an item in the real catalog, choose how many right next to it, and Add to order.");return;}
+   try{const r=await api.eveningOrder({shop:shopKey as never,shopLabel:shop.label,items:cart.map(c=>({name:c.item.name,qty:c.qty,color:c.color})),autoPutAway:autoPutAwayOn()});
+     say(r.narration); setCart([]); invalidate();
+   }catch(e){say(e instanceof Error?e.message:"Order failed.");}
+ };
+ const newOrder=async()=>{
+   const target=DELIVERY_SHOPS[Math.floor(Math.random()*DELIVERY_SHOPS.length)]!;
+   let items:string[]=[];
+   try{const r=await api.getDeliveryCatalog({shop:target.key as never});
+     const pool=[...(r.items as CatalogItem[])].sort(()=>Math.random()-0.5);
+     items=pool.slice(0,2+Math.floor(Math.random()*3)).map(i=>i.name);
+   }catch{items=[];}
+   if(items.length===0){say("No delivery order right now. Check again in a moment.");return;}
+   const real=Math.random()<0.5;
+   const o={who:real?"Jess1018 (real player)":"Marta from Harbor Complex (store courier order)",real,shop:target.label,items,dest:real?"Apartment 3 at Harbor Complex":"House 7 in Marina Bay",pay:1800+Math.floor(Math.random()*2200)};
+   setOrder(o);setStage(0);setFound(0);setRoute(0);setDrive(null);await playChime();
+   say(`New delivery order! ${o.real?"Real player order.":"Store courier order."} ${o.who} ordered ${o.items.join(", ")} from ${o.shop}, deliver to ${o.dest}, pay ${money(o.pay)}. Accept or Decline below.`,{assertive:true});
+ };
  useEffect(()=>{if(!shift)return;const t=window.setTimeout(()=>void newOrder(),2500);return()=>window.clearTimeout(t);},[shift]);
- const place=async()=>{const items=picked.length?picked:itemsFor(shop);try{const r=await api.eveningOrder({shop,items,priceCents:1200+items.length*400});say(r.narration+" If no delivery worker accepts within 30 seconds, a store courier still brings it to your mailbox by your front door.");invalidate();}catch(e){say(e instanceof Error?e.message:"Order failed.");}};
- const finish=async()=>{if(!order)return;try{const r=await api.eveningEarn({kind:"delivery",payCents:order.pay,detail:`Delivered to ${order.dest}. You walk to the door and mailbox, leave the order safely, confirm delivery, and the game thanks you: thank you for delivering!`});const next=[...earnings,{label:`${order.shop} to ${order.dest}`,pay:order.pay}];setEarnings(next);try{localStorage.setItem("mc-delivery-earnings",JSON.stringify(next));}catch{}say(r.narration);setOrder(null);setStage(0);invalidate();}catch(e){say(e instanceof Error?e.message:"Delivery pay failed.");}};
+ const finish=async()=>{if(!order)return;try{const r=await api.eveningEarn({kind:"delivery",payCents:order.pay,detail:`Delivered to ${order.dest}. You walk to the door and mailbox — the mailbox is for drop-offs like this, delivering for someone else — leave the order safely, confirm delivery, and the game thanks you: thank you for delivering!`});const next=[...earnings,{label:`${order.shop} to ${order.dest}`,pay:order.pay}];setEarnings(next);try{localStorage.setItem("mc-delivery-earnings",JSON.stringify(next));}catch{}say(r.narration);setOrder(null);setStage(0);invalidate();}catch(e){say(e instanceof Error?e.message:"Delivery pay failed.");}};
  const dirs=["Go north, walk","Go east, walk","Go northeast, walk","Go south, walk to the front door"];
  return <section className={box}><h3 className="font-display text-xl font-semibold">Delivery app — order food and groceries, or deliver</h3>
- <p className="mt-1 text-base">Like DoorDash, right in your Phone. Every shop in Marina Coast is here for ordering — and any shop added later will be here too. Order for yourself, or start a delivery shift and earn.</p>
- <label className="mt-3 block text-lg">Choose a shop to order from<select aria-label="Choose a shop to order from" className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" value={shop} onChange={e=>{setShop(e.target.value);setPicked([]);say(`${e.target.value}. Pick items below, then Place order.`);}}>{ALL_SHOPS.map(s=><option key={s} value={s}>{s}</option>)}</select></label>
- {itemsFor(shop).map(it=><button key={it} className={btn2+" mt-2"} aria-pressed={picked.includes(it)} onClick={()=>{setPicked(picked.includes(it)?picked.filter(x=>x!==it):[...picked,it]);say(`${it} ${picked.includes(it)?"removed from":"added to"} your order from ${shop}.`);}}>{picked.includes(it)?"✓ ":""}Order {it} from {shop}</button>)}
- <button className={btn+" mt-3"} onClick={()=>void place()}>Place order from {shop} — delivered to my mailbox by my front door</button>
- <p className="mt-2 text-base">Real-player delivery workers get your order first, labeled real player. If nobody accepts within 30 seconds, a store courier still brings it and leaves it in your mailbox by your front door.</p>
+ <p className="mt-1 text-base">Like DoorDash, right in your Phone. Every shop in Marina Coast is here with its real catalog — the same items and prices as in the shop — and any shop added later will be here too. An order for you is delivered to you and put away where it belongs: kitchen cabinets, pantry, fridge, or freezer. The mailbox by your front door is only for drop-offs when you are delivering for someone else.</p>
+ <label className="mt-3 block text-lg">Choose a shop to order from<select aria-label="Choose a shop to order from" className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" value={shopKey} onChange={e=>{setShopKey(e.target.value);const t=DELIVERY_SHOPS.find(s=>s.key===e.target.value);void loadCatalog(e.target.value,t?.label??e.target.value);}}>{DELIVERY_SHOPS.map(s=><option key={s.key} value={s.key}>{s.label}</option>)}</select></label>
+ {loading&&<p className="mt-2 text-base">Loading the real catalog from {shop.label}…</p>}
+ {!loading&&<p className="mt-2 text-base">{shop.label} — {catalog.length} real items. Tap an item to open it; amount, color if it has colors, and Add to order are right next to the product.</p>}
+ {catalog.map(item=><div key={item.key} className="mt-2">
+   <button className={btn2} aria-expanded={openKey===item.key} aria-label={`Open ${item.name}, ${money(item.priceCents)} — amount and Add to order right here`} onClick={()=>{const opening=openKey!==item.key;setOpenKey(opening?item.key:"");setQty(1);setColor(item.colors[0]??"");say(opening?`${item.name}, ${money(item.priceCents)}. ${item.detail} Amount is 1 — One fewer and One more are right here, then Add to order.`:`${item.name} closed.`);}}>{item.name} — {money(item.priceCents)}</button>
+   {openKey===item.key&&<div className="mt-1 rounded-xl border border-[var(--border)] px-3 py-3">
+     <p className="text-base">{item.detail}</p>
+     {item.colors.length>0&&<label className="mt-2 block text-base">Color or style<select aria-label={`Color or style for ${item.name}`} className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" value={color} onChange={e=>{setColor(e.target.value);say(`${item.name} in ${e.target.value}.`);}}>{item.colors.map(c=><option key={c} value={c}>{c}</option>)}</select></label>}
+     <p className="mt-2 text-lg">Amount of {item.name}: {qty} — {money(qty*item.priceCents)}</p>
+     <button className={btn2+" mt-1"} aria-label={`One fewer ${item.name}`} onClick={()=>{const n=Math.max(1,qty-1);setQty(n);say(`Amount of ${item.name}: ${n}.`);}}>One fewer</button>
+     <button className={btn2+" mt-1"} aria-label={`One more ${item.name}`} onClick={()=>{const n=Math.min(12,qty+1);setQty(n);say(`Amount of ${item.name}: ${n}.`);}}>One more</button>
+     <button className={btn+" mt-2"} aria-label={`Add ${qty} of ${item.name} to my delivery order`} onClick={()=>addToOrder(item)}>Add {qty} × {item.name} to my order — {money(qty*item.priceCents)}</button>
+   </div>}
+ </div>)}
+ <div className="mt-4 rounded-xl border border-[var(--border)] px-3 py-3">
+   <h4 className="text-lg font-semibold">Your order from {shop.label}</h4>
+   {cart.length===0?<p className="mt-1 text-base">Nothing yet. Add real items from the catalog above.</p>:
+   <><ul className="mt-1 space-y-1">{cart.map((c,i)=><li key={i} className="text-base">{c.qty} × {c.color?c.color+" ":""}{c.item.name} — {money(c.qty*c.item.priceCents)}</li>)}</ul>
+   <p className="mt-1 text-lg font-semibold">Order total: {money(total)}</p></>}
+   <button className={btn+" mt-2"} onClick={()=>void place()}>Checkout and pay {money(total)} — delivered to me, put away in my kitchen</button>
+   <p className="mt-2 text-base">Real-player delivery workers get your order first, labeled real player. If nobody accepts within 30 seconds, a store courier still brings it to you — and it is put away automatically in your kitchen cabinets, pantry, fridge, or freezer, and the game tells you where everything went. The mailbox is only for drop-offs when you deliver for someone else.</p>
+ </div>
  {!shift?<button className={btn+" mt-3"} onClick={()=>{setShift(true);say("Delivery shift started. Orders will pop up here with a little notification sound. Real-player orders say real player.");}}>Start a delivery shift — earn money delivering</button>
  :<button className={btn2+" mt-3"} onClick={()=>{setShift(false);setOrder(null);say("Delivery shift ended.");}}>End delivery shift</button>}
  {shift&&!order&&<button className={btn2+" mt-2"} onClick={()=>void newOrder()}>Check for a new delivery order</button>}
- {order&&stage===0&&<div role="dialog" aria-label="New delivery order" className="mt-3 rounded-xl border-2 border-[var(--accent)] px-3 py-3"><p className="text-lg font-semibold">New delivery order {order.real?"— real player":"— store courier order"}</p><p className="mt-1 text-base">Job description: {order.who} ordered {order.items.join(", ")} from {order.shop}. Deliver to {order.dest}. Pay ${(order.pay/100).toFixed(2)}.</p>
- <button className={btn+" mt-2"} onClick={()=>{setStage(1);say(`Accepted. Go to ${order.shop} and find the items one by one. First: find ${order.items[0]}.`);}}>Accept delivery order — ${(order.pay/100).toFixed(2)}</button>
+ {order&&stage===0&&<div role="dialog" aria-label="New delivery order" className="mt-3 rounded-xl border-2 border-[var(--accent)] px-3 py-3"><p className="text-lg font-semibold">New delivery order {order.real?"— real player":"— store courier order"}</p><p className="mt-1 text-base">Job description: {order.who} ordered {order.items.join(", ")} from {order.shop}. Deliver to {order.dest}. Pay {money(order.pay)}.</p>
+ <button className={btn+" mt-2"} onClick={()=>{setStage(1);say(`Accepted. Go to ${order.shop} and find the items one by one. First: find ${order.items[0]}.`);}}>Accept delivery order — {money(order.pay)}</button>
  <button className={btn2+" mt-2"} onClick={()=>{say("Declined. Another order will come.");setOrder(null);}}>Decline delivery order</button></div>}
  {order&&stage===1&&<div className="mt-3"><p className="text-lg">At {order.shop}, shopping for {order.who}. Find items one by one:</p>
- {order.items.map((it,i)=><button key={it} disabled={i!==found} className={btn2+" mt-2"} onClick={()=>{setFound(found+1);say(`Found ${it}, added to the cart for ${order.who}. ${found+1<order.items.length?`Next, find ${order.items[found+1]}.`:"That is everything. Checkout this named order below."}`);}}>{i<found?"✓ In cart: ":"Find "}{it}{i===found?" — tap when found":""}</button>)}
+ {order.items.map((it,i)=><button key={it+i} disabled={i!==found} className={btn2+" mt-2"} onClick={()=>{setFound(found+1);say(`Found ${it}, added to the cart for ${order.who}. ${found+1<order.items.length?`Next, find ${order.items[found+1]}.`:"That is everything. Checkout this named order below."}`);}}>{i<found?"✓ In cart: ":"Find "}{it}{i===found?" — tap when found":""}</button>)}
  {found>=order.items.length&&<button className={btn+" mt-3"} onClick={()=>{setStage(2);say(`Checkout complete for ${order.who}'s named order at ${order.shop}. Now choose how to drive to ${order.dest}: automatic or manual.`);}}>Checkout {order.who}'s named order</button>}</div>}
  {order&&stage===2&&<div className="mt-3"><p className="text-lg">Route to {order.dest}. Driving choice:</p>
  <button className={btn2+" mt-2"} onClick={()=>{setDrive("auto");setStage(3);say(`Automatic driving: the car drives by itself — north, east, northeast — and stops at ${order.dest}. Walk to the door and mailbox below.`);}}>Automatic driving — car drives by itself</button>
  <button className={btn2+" mt-2"} onClick={()=>{setDrive("manual");say(`Manual driving. Step 1: ${dirs[0]}.`);}}>Manual driving — I drive each direction</button>
  {drive==="manual"&&route<dirs.length&&<button className={btn+" mt-2"} onClick={()=>{const d=dirs[route]!;setRoute(route+1);say(`${d}. ${route+1<dirs.length?`Next: ${dirs[route+1]}.`:`You arrive at ${order.dest}. Walk to the door and mailbox below.`}`);if(route+1>=dirs.length)setStage(3);}}>{dirs[route]}</button>}</div>}
  {order&&stage===3&&<button className={btn+" mt-3"} onClick={()=>void finish()}>Walk to the door and mailbox at {order.dest} — leave order and confirm delivery</button>}
- <div className="mt-4"><h4 className="text-lg font-semibold">Delivery earnings</h4>{earnings.length===0?<p className="text-base">No deliveries yet this phone. Finish a delivery and each pay amount is listed here.</p>:<><ul className="mt-1 space-y-1">{earnings.map((e,i)=><li key={i} className="text-base">{e.label} — ${(e.pay/100).toFixed(2)}</li>)}</ul><p className="mt-1 text-lg font-semibold">Total delivery earnings: ${(earnings.reduce((a,e)=>a+e.pay,0)/100).toFixed(2)}</p></>}</div>
+ <div className="mt-4"><h4 className="text-lg font-semibold">Delivery earnings</h4>{earnings.length===0?<p className="text-base">No deliveries yet this phone. Finish a delivery and each pay amount is listed here.</p>:<><ul className="mt-1 space-y-1">{earnings.map((e,i)=><li key={i} className="text-base">{e.label} — {money(e.pay)}</li>)}</ul><p className="mt-1 text-lg font-semibold">Total delivery earnings: {money(earnings.reduce((a,e)=>a+e.pay,0))}</p></>}</div>
  </section>;
 }
 
@@ -67,7 +134,8 @@ export function LibraryLearn({say,invalidate,wardrobe}:{say:Say;invalidate:()=>v
  <button className={btn+" mt-2"} aria-expanded={open} onClick={()=>{setOpen(!open);say(open?"Learn about closed.":"Learn about open: all subjects are below. Tap one and a fact is read to you.");}}>Learn about — all subjects</button>
  {open&&SUBJECTS.map(t=><button key={t} className={btn2+" mt-2"} onClick={()=>void read(t,"library")}>Learn about {t} — library fact</button>)}
  <button className={btn+" mt-3"} aria-expanded={shelf} onClick={()=>{setShelf(!shelf);say(shelf?"Bookshelf closed.":owned.length?`Your bookshelf: ${owned.map(b=>b.name).join(", ")}. Read about buttons are below.`:"Your bookshelf is empty. Buy books at Supreme Reads — bookstore and they go on your bookshelf.");}}>Bookshelf — Read about my books</button>
- {shelf&&SUBJECTS.map(t=><button key={t} className={btn2+" mt-2"} onClick={()=>void read(t,"book")}>Read about {t} — from my bought book</button>)}
+ {shelf&&owned.length===0&&<p className="mt-2 text-base">No bought books on your bookshelf yet. Buy a subject book at Supreme Reads — bookstore and it lands on your bookshelf, ready to Read about.</p>}
+ {shelf&&SUBJECTS.filter(t=>owned.some(b=>b.name.toLowerCase().includes(`book about ${t}`))).map(t=><button key={t} className={btn2+" mt-2"} onClick={()=>void read(t,"book")}>Read about {t} — from my bought book on my bookshelf</button>)}
  </section>;
 }
 
@@ -104,7 +172,7 @@ export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalida
  {bowl.length>0&&<button className={btn+" mt-2"} onClick={()=>{const made=bowl.some(b=>/fruit cocktail|pineapple/.test(b.toLowerCase()))?"fruit cocktail":"your creation";say(`Stir, stir, mix it all around. Oh — you made ${made}! Eat it below, or keep adding.`);setPlate([...plate,made]);setBowl([]);}}>Stir / Mix the mixing bowl</button>}
  <h4 className="mt-4 text-lg font-semibold">At your table</h4>
  {table.length===0?<p className="text-base">Nothing on the table. Place snacks on the table from the counter — chips and a granola bar, then Eat each one right there.</p>:<><p className="text-base">On table: {table.map(t=>t.name).join(", ")}.</p>{table.map(t=><button key={t.id} className={btn+" mt-2"} onClick={()=>void eat(t.name,/chip|cracker/.test(t.name.toLowerCase()))}>Eat {t.name} at the table</button>)}</>}
- {children.length>0&&<p className="mt-3 text-base">Family: {children.map(c=>c.name).join(", ")}. If a child is hungry you will hear it with their name — make food and tap Serve to that child.</p>}
+ {children.map(c=><p key={c.id} className="mt-3 text-base">{c.name} is hungry. Make food, then tap Serve to {c.name} on the counter or plate.</p>)}
  </section>;
 }
 

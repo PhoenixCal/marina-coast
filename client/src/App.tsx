@@ -145,8 +145,11 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-evening-collected";
+const UPDATE_VERSION = "2026-12-30-delivery-real-catalogs";
 const UPDATE_NOTES = [
+  "Delivery app fixed: ordering now shows every shop's real catalog — the same items and prices as in the shop, all 23 shops — with amount and Add to order right next to each product, and a real order total at Checkout and pay. No more tiny fake lists.",
+  "Delivery destination rule: an order for you is delivered to you and put away automatically in your kitchen cabinets, pantry, fridge, or freezer — and the game tells you where everything went. The mailbox by your front door is only for drop-offs when you are delivering for someone else. Grabbing from the mailbox also puts things away automatically now.",
+  "Library and bookshelf checked: Learn about has endless real facts in all 24 subjects, your intelligence in each subject grows and is told to you, library facts are different from bought-book facts, and your bookshelf Read about only lists books you actually bought at Supreme Reads.",
   "Phone delivery app: in the Phone tab, order food and groceries from every shop in Marina Coast, or start a delivery shift. Orders pop up with a little sound, real-player orders say real player, Accept or Decline with the full job description, find items one by one, checkout the named order, drive automatic or manual with north and east directions, drop off at the door and mailbox, and see your earnings list and total. If nobody accepts your order in 30 seconds, a courier still leaves it in your mailbox by your front door.",
   "Jobs moved into your Phone as the Jobs app, with a new hospital supply manager job and bakery low-stock ordering. Character stats are hidden now — a chime and a plain notice tell you when you are hungry or tired.",
   "New self care — self-care store, and Cozy Linens — linen shop replaces the old odds shop: rotating throw blankets and scarves, rugs, sheet sets by bed size, pillows, curtains, towels, and quilts, all extremely descriptive. Your linen closet has labeled categories, and furniture waits in your garage labeled by color, ready to place wherever you want.",
@@ -3852,15 +3855,15 @@ function HomePanel({
           <>
             <p className="mt-1 text-base">You have mail: {wardrobe.filter((w) => w.homePlace === "mailbox").map((w) => w.name.toLowerCase()).join(", ")}.</p>
             <button type="button" className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]"
-              aria-label="Grab everything from the mailbox — put it all on the counter"
-              onClick={async () => { for (const m of wardrobe.filter((w) => w.homePlace === "mailbox")) await api.placeHomeItem({ id: m.id, place: "counter" }); say("You grab everything from the mailbox by your front door and put it all on the kitchen counter, ready to cook with."); invalidate(); }}>
-              Grab everything from the mailbox — put it all on the counter
+              aria-label="Grab everything from the mailbox — put away automatically in my kitchen"
+              onClick={async () => { const r = await api.grabMailbox({ autoPutAway: autoPutAwayEnabled() }); say(r.narration); invalidate(); }}>
+              Grab everything from the mailbox — put away automatically
             </button>
             {wardrobe.filter((w) => w.homePlace === "mailbox").map((m) => (
               <button key={m.id} type="button" className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg"
-                aria-label={`Grab ${m.name} from the mailbox — put it on the counter`}
-                onClick={async () => { const r = await api.placeHomeItem({ id: m.id, place: "counter" }); say(r.narration); invalidate(); }}>
-                Grab {m.name} from the mailbox — put it on the counter
+                aria-label={`Grab ${m.name} from the mailbox — put away automatically where it belongs`}
+                onClick={async () => { const r = await api.grabMailbox({ id: m.id, autoPutAway: autoPutAwayEnabled() }); say(r.narration); invalidate(); }}>
+                Grab {m.name} from the mailbox — put away automatically
               </button>
             ))}
           </>
@@ -4504,6 +4507,9 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
             </button>
           ))}
         </div>
+        {learnedFacts.length > 0 && (
+          <p className="mt-2 text-base">Intelligence by subject: {[...new Set(learnedFacts.map((f) => f.topic))].sort().map((t) => `${t} ${learnedFacts.filter((f) => f.topic === t).length}`).join(", ")}. Reading is endless — every fact grows that subject.</p>
+        )}
         {learnedFacts.length > 0 && (
           <>
             <h4 className="mt-5 text-lg font-semibold">Facts you've learned</h4>
