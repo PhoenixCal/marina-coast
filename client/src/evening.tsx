@@ -18,7 +18,7 @@ export const DELIVERY_SHOPS:{key:string;label:string}[]=[
  {key:"fancystore",label:"the fancy clothing store — fancy clothing store"},{key:"foodcourt",label:"the food court — food court"},
  {key:"seashop",label:"Sea Shop — sea creature shop"},{key:"phone",label:"the phone shop — phone shop"},
  {key:"carshop",label:"the car shop — car shop"},{key:"antique",label:"the Dusty Attic Antique Shop — antique shop"},
- {key:"thrift",label:"Second Chance Thrift Shop — thrift shop"}];
+ {key:"thrift",label:"Second Chance Thrift Shop — thrift shop"},{key:"toystore",label:"Wonder Toys — toy store"}];
 export const ALL_SHOPS=DELIVERY_SHOPS.map(s=>s.label);
 type CatalogItem={key:string;name:string;type:string;category:string;priceCents:number;colors:string[];detail:string};
 const money=(c:number)=>`$${(c/100).toFixed(2)}`;

@@ -14,7 +14,7 @@ import { socialActions } from "./social";
 import { isInappropriateUsername, INAPPROPRIATE_USERNAME_MESSAGE } from "./username-filter";
 import { EXTRA_FACTS, CLASSIC_BOOK_FACTS } from "./facts";
 
-const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+const SECTIONS = ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt", "toystore"] as const;
 const SEASONS = ["winter", "spring", "summer", "fall"] as const;
 const CATEGORIES = ["top", "bottom", "dress", "shoes", "outerwear", "accessory", "instrument", "food", "book", "furniture", "phone", "car", "toy", "supply", "other", "service"] as const;
 
@@ -209,7 +209,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt", "toystore"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -678,10 +678,36 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     ...MENU("pharmacy-candy", 249, [], "Candy by the pharmacy counter — a little treat while you shop.", ["milk chocolate bar","dark chocolate bar","gummy bears, a bag","sour gummy worms, a bag","jelly beans, a bag","lollipops, a bunch","peppermint candies, a bag","caramels, a bag","peanut butter cups, a pack","bubble gum, a pack","fruit chews, a pack","licorice twists, a bag"]),
   ],
   shoestore: [],
+  toystore: [],
   babystore: [],
   fancystore: [],
   foodcourt: [],
 };
+
+// Wonder Toys — toy store (Selena, 2026-12-30): a crap ton of toys,
+// massive descriptive catalog by age group, kids' books that grow a
+// child's intelligence per subject, and backyard play things.
+const TOY_COLORS = ["rainbow", "sky blue", "sunny yellow", "bubblegum pink", "mint green", "lavender purple", "coral orange", "ocean teal", "cherry red", "cloud white"];
+function toyGroup(type: string, category: "toy" | "book" | "furniture", base: number, names: string[], detail: string): PlaceItem[] {
+  return names.map((name, i) => PI(name, type, category, base + ((i * 137) % 1800), TOY_COLORS.slice(i % 4, (i % 4) + 4), detail));
+}
+PLACE_CATALOGS.toystore = [
+  ...toyGroup("baby toys ages 0 to 2", "toy", 599, ["soft crinkle elephant plush with big floppy ears", "stacking rings tower with a smiling sun on top", "musical plush turtle that plays gentle lullabies", "squishy bath ducks family of five", "peekaboo cloth book with crinkly pages", "rolling rattle ball with bells inside", "plush bunny lovey blanket with satin ears", "shape sorter cube with chunky pieces", "tummy-time mirror with soft padded frame", "teething ring set in fruit shapes", "plush caterpillar with squeaky segments", "soft blocks set with numbers and animals", "musical mobile with stars and moons", "push-along puppy with wobbly wheels", "water play mat with floating sea creatures", "cuddly plush lamb with a heartbeat sound"], "Baby and toddler toy, soft and safe, made for little hands and big giggles."),
+  ...toyGroup("plush friends ages 3 and up", "toy", 899, ["giant huggable teddy bear with a velvet bow", "floppy-eared plush bunny in a polka-dot dress", "plush sea turtle with a shell like ocean waves", "sleepy plush sloth that hugs your arm", "plush unicorn with a rainbow mane and sparkly horn", "plush penguin with a cozy scarf", "plush fox with a big bushy tail", "plush panda holding a bamboo snack", "plush elephant with crinkly ears", "plush kitten that purrs when you squeeze it", "plush dinosaur with soft rounded spikes", "plush octopus with eight huggable arms", "plush whale that sings ocean sounds", "plush monkey with long swinging arms", "plush owl with sleepy embroidered eyes", "plush dragon with shimmery wings", "plush frog prince with a tiny crown", "plush hedgehog with soft fuzzy spines", "plush flamingo with long bendy legs", "plush axolotl with feathery pink gills"], "A plush friend to hug, carry everywhere, and sleep with every night."),
+  ...toyGroup("dolls and figures ages 4 and up", "toy", 1199, ["fashion doll with three mix-and-match outfits", "baby doll with a bottle and a soft blanket", "mermaid doll with color-changing hair", "superhero figure set of six with capes", "princess doll with a sparkly ballgown", "doctor doll with a tiny medical kit", "chef doll with a mini kitchen set", "dancer doll with a twirling tutu", "astronaut figure with a moon rover", "firefighter figure with a ladder truck", "ballerina music box doll that spins", "twin dolls with matching pajamas", "knight and dragon figure set", "singer doll with a microphone and stage", "vet doll with three rescue puppies", "teacher doll with a tiny classroom"], "Dolls and figures for endless pretend stories and dress-up days."),
+  ...toyGroup("building and creating ages 5 and up", "toy", 1499, ["rainbow building blocks mega set, 250 pieces", "magnetic tiles castle set with glowing windows", "wooden train track set with bridges and tunnels", "build-your-own robot kit with moving arms", "marble run tower with spirals and funnels", "LEGO-style beach house building set", "crystal growing science kit", "volcano eruption experiment kit", "solar system model building kit", "wooden dollhouse kit with furniture", "race car building set with pull-back motor", "fort building kit with rods and connectors", "pottery wheel for kids with clay and paints", "jewelry making bead studio, 1000 beads", "tie-dye art kit with shirts and dyes", "sewing kit for kids with felt animals", "origami paper set, 500 sheets with guide book", "slime making lab with glitter and scents"], "Build it, make it, show it off — creative toys that keep hands and brains busy."),
+  ...toyGroup("games and puzzles ages 6 and up", "toy", 999, ["ocean animals 500-piece puzzle", "treasure island board game", "silly charades family card game", "memory matching game with beach pictures", "strategy chess and checkers wooden set", "word-building letter tile game", "mystery detective board game", "stacking tower balance game", "guess-the-drawing party game", "race-around-the-world board game", "card game of matching sea creatures", "logic puzzle cube set of six", "giant floor puzzle of Marina Coast town", "trivia game for kids with 1000 questions", "cooperative rescue-the-puppies board game", " domino rally set with bridges and stairs", "magnetic travel games set of four", "story dice set for making up tales"], "Games and puzzles for family nights, rainy days, and friendly rematches."),
+  ...toyGroup("pretend play ages 3 and up", "toy", 1299, ["play kitchen set with pots, pans, and pretend food", "doctor kit with stethoscope and bandages", "grocery store play set with a working register", "bakery play set with cupcakes and a display case", "tool bench with safe plastic tools", "dress-up trunk with costumes and hats", "tea party set with a musical teapot", "vet clinic play set with plush patients", "ice cream stand play set with scoops and cones", "mail carrier play set with letters and a bag", "beauty salon play set with brushes and mirrors", "campfire play set with pretend s'mores", "pirate treasure chest with maps and coins", "superhero cape and mask set", "gardening play set with tools and pots", "school play set with a chalkboard and desk"], "Pretend play that turns any room into a bakery, a clinic, or a whole town."),
+  ...toyGroup("music and art ages 4 and up", "toy", 1099, ["kids keyboard with animal sound buttons", "rainbow xylophone with two mallets", "toy guitar with real strings, kid size", "drum set for kids with sticks and stool", "watercolor art case with 48 colors", "colored pencil tin, 72 pencils", "sketchbook and marker studio set", "sing-along microphone with echo effect", "hand drum and shaker rhythm set", "paint-by-number beach scene kit", "clay sculpting studio with tools", "sticker book mega collection, 2000 stickers", "calligraphy and lettering starter kit", "ukulele for kids with a songbook"], "Music and art toys for little singers, drummers, and artists."),
+  ...toyGroup("sports and outdoor ages 6 and up", "toy", 899, ["soft foam soccer ball, beach colors", "basketball with a mini hoop for the door", "jump rope with counting handles", "hula hoop with glitter inside", "kite shaped like a rainbow butterfly", "water blaster for beach days", "badminton set with net and shuttlecocks", "catch ball set with velcro mitts", "scooter with light-up wheels", "roller skates with adjustable sizing", "skateboard with ocean wave art", "fishing game set with magnetic fish", "bubble machine with giant bubble wands", "frisbee that glows in the dark", "pogo stick with a safety handle", "balance bike for little riders", "beach volleyball with a carry net", "spike ball backyard game set"], "Outdoor toys for running, jumping, splashing, and playing until dinner."),
+  ...toyGroup("backyard play", "furniture", 4999, ["backyard swing set with two swings and a glider", "backyard slide with a climbing ladder", "round trampoline with a safety net, gentle bounce", "sandbox with a lid that becomes benches", "playhouse cottage with a doorbell and flower boxes", "climbing dome for the backyard", "inflatable splash pool with a slide", "seesaw for two with soft seats", "tree swing with a round nest seat", "mini basketball hoop stand for the driveway", "water table with cups and waterfalls", "garden play kitchen for mud pies"], "Big backyard play things — delivered to your backyard, ready for outside play."),
+  ...toyGroup("kids room decor", "furniture", 1599, ["star projector night light with ocean sounds", "bean bag chair, giant and squishy", "rainbow rug for a kids room", "bookshelf shaped like a tree", "toy storage bins with animal faces", "canopy tent for reading corners", "glow-in-the-dark stars ceiling set", "plush floor cushion shaped like a shell", "kids desk and chair set, ocean blue", "wall decals of sea creatures", "cozy reading nook cushion set", "growth chart ruler for the wall"], "Make a child's room cozy, personal, and theirs."),
+  ...["gardening","ocean","science","history","literature","music","space","animals","cooking","art","geography","weather","inventions","sports","fashion","plants","human body","cars","movies","languages","holidays","famous people","baking","pets"].flatMap((s) => [
+    PI(`kids' book about ${s} — Wonder Tales`, "kids books", "book", 799, TOY_COLORS.slice(0, 3), `A kids' book about ${s} with big friendly facts. Children read it and gain ${s} intelligence.`),
+    PI(`kids' activity book about ${s}`, "kids books", "book", 699, TOY_COLORS.slice(3, 6), `Puzzles, questions, and fun facts about ${s} for kids. Reading grows ${s} intelligence.`),
+  ]),
+];
+
 // No mall anymore (Selena, 2026-12-29): old mall sub-stores are separate stores, grouped by category on the Map.
 PLACE_CATALOGS.shoestore = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-shoes");
 PLACE_CATALOGS.babystore = PLACE_CATALOGS.mall.filter((i) => i.type === "mall-baby");
@@ -719,7 +745,7 @@ function placeStockFor(place: PlaceKey2): StockItem[] {
   }));
 }
 
-export const DELIVERY_SHOPS = ["grocery","cafe","restaurant","bakery","store","bookstore","furniture","oddsends","selfcare","bath","pharmacy","cuddly","bulk","music","shoestore","babystore","fancystore","foodcourt","seashop","phone","carshop","antique","thrift"] as const;
+export const DELIVERY_SHOPS = ["grocery","cafe","restaurant","bakery","store","bookstore","furniture","oddsends","selfcare","bath","pharmacy","cuddly","bulk","music","shoestore","babystore","fancystore","foodcourt","seashop","phone","carshop","antique","thrift","toystore"] as const;
 export type DeliveryShop = (typeof DELIVERY_SHOPS)[number];
 function deliveryCatalogFor(shop: DeliveryShop, season: Season): StockItem[] {
   if (shop === "store") {
@@ -940,11 +966,20 @@ const childShape = z.object({
   lookDescription: z.string(), ethnicity: z.string(), sourceId: z.string(),
   allowanceCents: z.number(), allowanceBalanceCents: z.number(),
   whereabouts: z.string(), withWhom: z.string(),
+  personality: z.string(), likes: z.string(),
+  kid: z.object({
+    happiness: z.number(), hunger: z.number(), energy: z.number(),
+    intelligence: z.record(z.string(), z.number()),
+    memory: z.array(z.string()), recentAsks: z.array(z.string()), recentTalks: z.array(z.string()),
+    roomPaint: z.string(), roomTheme: z.string(), pendingGifts: z.array(z.string()),
+    lastAutoAt: z.number(), talks: z.number(),
+  }),
 });
 const childRequestShape = z.object({
   id: z.number(), childId: z.number(), childName: z.string(),
   itemName: z.string(), priceCents: z.number(),
   status: z.enum(["pending", "approved", "declined"]),
+  kind: z.string(), detail: z.string(), placeKey: z.string(),
 });
 const petShape = z.object({
   id: z.number(),
@@ -1046,6 +1081,7 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
  }
  if(r.section==="selfcare"||t.startsWith("selfcare-")) return "bathroom";
  if(r.section==="oddsends"||t.startsWith("linens-")) { if(/towel|bath mat/.test(n)) return "bathroom"; if(/sheet|blanket|quilt|pillow|curtain|rug|scarf/.test(n)) return "linen-closet"; return "linen-closet"; }
+ if(r.section==="toystore"){ if(t==="backyard play") return "backyard"; if(t==="kids books") return "bookshelf"; return "kids-room"; }
  if(r.category==="furniture") return "garage";
  if(t.startsWith("bath-")||/wipe|disinfect|toothpaste|deodorant|shampoo|conditioner|body wash|hand soap|toilet paper|facial tissues/.test(n)) return "bathroom";
  if(r.category==="book") return "bookshelf";
@@ -1059,7 +1095,7 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
  if(["pantry","mexican","candy","snacks","drinks"].includes(t)) return "pantry";
  return "pantry";
 }
-const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door",garage:"in your garage, labeled and ready to place wherever you want","linen-closet":"in your linen closet, sorted by category",bedroom:"in your bedroom, on your bed",bookshelf:"on your bookshelf, ready to Read about"};
+const AUTO_PLACE_LABEL:Record<string,string>={pantry:"in the pantry",cabinets:"in the kitchen cabinets",fridge:"in the fridge",freezer:"in the freezer",bathroom:"in the bathroom","medicine-cabinet":"in the medicine cabinet next to the bathroom door",garage:"in your garage, labeled and ready to place wherever you want","linen-closet":"in your linen closet, sorted by category",bedroom:"in your bedroom, on your bed",bookshelf:"on your bookshelf, ready to Read about",backyard:"in your backyard, ready for play","kids-room":"in the kids' room"};
 
 export const QUESTS = [
   { id: "starter-welcome", title: "Welcome to Marina Coast — starter quest", rewardCents: 5000, description: "Pick your character and move in. As soon as you start, this starter quest gives you $50. Everybody starts in a basic one-bedroom apartment and works toward bigger places and beach houses." },
@@ -1206,6 +1242,122 @@ const CHILD_SHOPPING_WISHES = [
   { itemName: "a plush turtle, big enough to hug", priceCents: 2800 },
   { itemName: "art supplies — markers, sketchbook, and colored pencils", priceCents: 3200 },
 ] as const;
+
+
+// --- Kids system (Selena, 2026-12-30) --------------------------------------
+// Kids 6+ ask, talk, play, read, and live at home with massive rotating
+// variety by age/personality/likes/backstory, no immediate repeats, and
+// memory of recent yes/no/gifts. Parent decides everything that leaves
+// home or costs money. State lives in children.kid_state JSON so old
+// saves gain it with safe defaults and nothing is lost.
+export interface KidState {
+  happiness: number; hunger: number; energy: number;
+  intelligence: Record<string, number>;
+  memory: string[]; recentAsks: string[]; recentTalks: string[];
+  roomPaint: string; roomTheme: string;
+  pendingGifts: string[]; lastAutoAt: number; talks: number;
+}
+export function kidStateOf(raw: string | null | undefined): KidState {
+  const base: KidState = { happiness: 72, hunger: 68, energy: 74, intelligence: {}, memory: [], recentAsks: [], recentTalks: [], roomPaint: "", roomTheme: "", pendingGifts: [], lastAutoAt: 0, talks: 0 };
+  try { const p = JSON.parse(raw || "{}") as Partial<KidState>; return { ...base, ...p, intelligence: p.intelligence ?? {}, memory: p.memory ?? [], recentAsks: p.recentAsks ?? [], recentTalks: p.recentTalks ?? [], pendingGifts: p.pendingGifts ?? [] }; }
+  catch { return base; }
+}
+export function kidPersonalityOf(c: { personality?: string; sourceId: string; age: number }): string {
+  if (c.personality) return c.personality;
+  const found = ADOPTION_CHILDREN.find((a) => a.id === c.sourceId);
+  if (found) return found.personality;
+  return c.age <= 4 ? "a playful little one who loves stories, snacks, and being close to you"
+    : c.age <= 8 ? "a curious kid who loves asking questions, drawing, and playing outside"
+    : c.age <= 12 ? "a kind, funny kid who loves friends, books, games, and helping in the kitchen"
+    : "a thoughtful teen who loves music, friends, and being trusted with real choices";
+}
+export function kidLikesOf(personality: string): string {
+  const p = personality.toLowerCase();
+  const likes: string[] = [];
+  const map: [string, string][] = [["bak", "baking"], ["sing", "singing"], ["draw", "drawing"], ["book", "books"], ["science", "science"], ["soccer", "soccer"], ["guitar", "guitar"], ["ocean", "the ocean"], ["beach", "the beach"], ["danc", "dancing"], ["animal", "animals"], ["cook", "cooking"], ["fashion", "fashion"], ["swim", "swimming"], ["chess", "chess"], ["poetry", "poetry"], ["horse", "horses"], ["park", "the park"], ["music", "music"], ["comic", "comics"], ["story", "stories"], ["blanket", "cozy blankets"]];
+  for (const [k, v] of map) if (p.includes(k) && !likes.includes(v)) likes.push(v);
+  return likes.length ? likes.join(", ") : "playing, snacks, stories, and time with you";
+}
+const pickFresh = <T,>(pool: T[], recent: string[], key: (x: T) => string): T => {
+  const fresh = pool.filter((x) => !recent.includes(key(x)));
+  const list = fresh.length ? fresh : pool;
+  return list[Math.floor(Math.random() * list.length)]!;
+};
+const remember = (st: KidState, line: string) => { st.memory = [line, ...st.memory].slice(0, 12); };
+const clampKid = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+
+export const KID_SHOP_LABELS: Record<string, string> = {
+  grocery: "Fresh and Go — grocery store", cafe: "Snowflake Café — café", restaurant: "the Pinewood Restaurant — restaurant",
+  bakery: "the bakery — Mexican-style bakery", store: "the clothing store — clothing store", bookstore: "Supreme Reads — bookstore",
+  furniture: "Comfort Overall — furniture shop", oddsends: "Cozy Linens — linen shop", selfcare: "self care — self-care store",
+  bath: "All Things Bath — bath shop", pharmacy: "the pharmacy — pharmacy", cuddly: "the pet shop — pet shop",
+  bulk: "Bulk Supplies — bulk supplies store", music: "the music shop — music shop", shoestore: "the shoe store — shoe store",
+  babystore: "the baby store — baby store", fancystore: "the fancy clothing store — fancy clothing store",
+  foodcourt: "the food court — food court", seashop: "Sea Shop — sea creature shop", phone: "the phone shop — phone shop",
+  carshop: "the car shop — car shop", antique: "the Dusty Attic Antique Shop — antique shop",
+  thrift: "Second Chance Thrift Shop — thrift shop", toystore: "Wonder Toys — toy store",
+  park: "the park — park", beach: "the beach at Harbor Bay — beach", library: "the library — library",
+};
+
+// Massive rotating ask pool: kind, youngest age, question templates.
+// {like} is filled from the child's own likes. Store-specific real-item
+// asks and money asks are generated separately in kidAsk.
+export const KID_ASKS: { kind: string; minAge: number; priceCents: number; texts: string[] }[] = [
+  { kind: "go-park", minAge: 6, priceCents: 0, texts: ["Can I go to the park? I want the swings and the duck pond.", "Please can I go to the park? I'll stay where you can find me.", "Can I go play at the park? Maybe other kids will be there!", "The park, please? I want to kick a ball on the grass.", "Can I go to the park and feed the ducks?", "Please, the park? I practiced the monkey bars in my head all day."] },
+  { kind: "go-beach", minAge: 6, priceCents: 0, texts: ["Can I go to the beach at Harbor Bay? Shells and sandcastles!", "Please can I go to the beach? I want to splash in the shallow waves.", "Can I go to the beach and hunt for pretty shells?", "The beach, please? I'll build you a castle with a moat.", "Can I go to Harbor Bay and listen to the waves up close?"] },
+  { kind: "snack", minAge: 6, priceCents: 350, texts: ["Can I have a snack? Something crunchy, please.", "I'm a little hungry — can I get a snack?", "Can I have a cookie or some chips, please?", "Snack time? I was thinking something sweet.", "Can I get a small snack and share it with you?"] },
+  { kind: "toy", minAge: 6, priceCents: 1200, texts: ["Can I pick a toy at Wonder Toys — toy store?", "Please can I get a new toy? I'll take such good care of it.", "Can we look at toys? I love {like} and I have ideas.", "A toy, please? Something I can play with every day."] },
+  { kind: "book", minAge: 6, priceCents: 900, texts: ["Can I get a kids' book? I want to get smarter about {like}.", "Please can I pick a book? Reading makes my brain feel big.", "Can I have a new story book for my room?", "A book about {like}, please? I'll read it to you."] },
+  { kind: "clothes", minAge: 6, priceCents: 1800, texts: ["Can I pick something to wear? I want to feel fancy.", "Please can I get a new outfit? I'll choose carefully.", "Can I look at clothes? Something soft and my favorite color."] },
+  { kind: "homework", minAge: 6, priceCents: 0, texts: ["Will you help me with homework? The word problems are tricky.", "Can we do homework together? You explain it the nice way.", "Help me practice reading, please? I want to get really good.", "Can you quiz me? I studied and I want to show you."] },
+  { kind: "sleepover", minAge: 8, priceCents: 0, texts: ["Can I have a sleepover idea night at home — blanket fort, stories, cocoa?", "Please can a friend sleep over sometime? We'll be so good.", "Sleepover plan: pillows, a movie, and popcorn. Can we?", "Can I invite a friend for a sleepover this weekend?"] },
+  { kind: "bake", minAge: 6, priceCents: 600, texts: ["Can we bake something together? I love {like} and the kitchen smells amazing.", "Please can we make cookies? I'll stir and you pour.", "Can we bake muffins for breakfast tomorrow?", "Baking day, please? I want to decorate with sprinkles."] },
+  { kind: "movie", minAge: 6, priceCents: 800, texts: ["Can we watch a movie together tonight? Blankets and popcorn.", "Please a family movie? You pick, I just want couch time.", "Can we have a movie night? I'll make the tickets out of paper."] },
+  { kind: "icecream", minAge: 6, priceCents: 500, texts: ["Can I get ice cream? One scoop, I promise.", "Please can we get a sweet treat at the café?", "Ice cream walk, please? The beach air makes it taste better."] },
+  { kind: "friend", minAge: 6, priceCents: 0, texts: ["Can I play with a friend today? We have a whole plan.", "Please can I invite a friend to play at the park?", "Can I go see if other kids are playing outside?"] },
+  { kind: "read-together", minAge: 6, priceCents: 0, texts: ["Will you read with me? I picked the cozy spot already.", "Story time, please? You do the voices best.", "Can we read a chapter together before bed?"] },
+  { kind: "music", minAge: 7, priceCents: 0, texts: ["Can we listen to music and dance in the living room?", "Please can I practice singing for you? I learned a new part.", "Music time? I love {like} and I want to show you."] },
+  { kind: "pet", minAge: 7, priceCents: 0, texts: ["Can we visit the pet shop and say hello to the animals?", "Please can we look at the bunnies? Just looking, I promise.", "Can I help take care of a pet today? I'm gentle."] },
+  { kind: "garden", minAge: 7, priceCents: 400, texts: ["Can I plant something in a pot? I want to watch it grow.", "Please can I get seeds? I'll water them every day."] },
+  { kind: "craft", minAge: 6, priceCents: 700, texts: ["Can I get craft stuff? I want to make you a surprise.", "Please can we do art? I love {like} and glitter.", "Can I make a card for someone? I need paper and colors."] },
+  { kind: "sport", minAge: 7, priceCents: 1000, texts: ["Can I get a ball? I want to practice outside.", "Please can we play catch? I'll get really good.", "Can I join in a game at the park?"] },
+  { kind: "late-bed", minAge: 9, priceCents: 0, texts: ["Can I stay up a little later tonight? I'll be so tired tomorrow, I know, but please?", "Later bedtime, please? I'm not even sleepy yet."] },
+  { kind: "phone-time", minAge: 10, priceCents: 0, texts: ["Can I have a little phone time to message my friend?", "Please can I listen to music on the phone for a bit?"] },
+  { kind: "room", minAge: 6, priceCents: 0, texts: ["Can we make my room cozier? I have ideas about {like}.", "Please can we decorate my room together?", "Can my room get a new blanket? The soft kind."] },
+  { kind: "backyard", minAge: 6, priceCents: 0, texts: ["Can I go play outside in the backyard?", "Please can I play outside? Fresh air, I promise I'll stay close.", "Outside time, please? I want to run around."] },
+  { kind: "help-cook", minAge: 7, priceCents: 0, texts: ["Can I help cook dinner? I can stir and taste-test.", "Please let me help in the kitchen? I'm careful."] },
+  { kind: "library", minAge: 6, priceCents: 0, texts: ["Can we go to the library? I want to learn about {like}.", "Library trip, please? Quiet voices, big books."] },
+  { kind: "allowance-idea", minAge: 9, priceCents: 0, texts: ["Can I earn a little money helping around the house? I have a savings goal.", "Please can I do a chore for allowance? I'll do it properly."] },
+];
+
+// Massive rotating talk pool: parent picks, child answers by
+// personality/likes/memory. {like} {memory} filled per child.
+export const KID_TALKS: { topic: string; label: string; answers: string[] }[] = [
+  { topic: "day", label: "How was your day?", answers: ["Good! The best part was thinking about {like}. What was your best part?", "Pretty great. I feel happy being home with you.", "A little of everything — but now is my favorite part, talking with you."] },
+  { topic: "love", label: "Tell them you love them", answers: ["I love you too. Like, a lot a lot. Forever much.", "That makes my whole heart warm. I love you!", "I know. And I love you back, double."] },
+  { topic: "want", label: "What do you want to do?", answers: ["Something with {like}, please! And you there with me.", "Park or beach or baking — you pick, I just want us time.", "Read together? Or play outside? I can't choose, both are perfect."] },
+  { topic: "feelings", label: "How are you feeling?", answers: ["Happy and cozy. Being your kid is the best.", "A little tired, a little hungry, mostly happy.", "Good. Safe. Loved. That's the whole report."] },
+  { topic: "friends", label: "Tell me about your friends", answers: ["My friends are funny. We talk about {like} a lot.", "I like playing with other kids at the park. Everyone is kind here.", "Friends are great, but you are still my favorite person."] },
+  { topic: "dreams", label: "What do you dream about?", answers: ["Big dreams! {like}, and a house by the beach like ours.", "I dream about growing up kind and smart and still close to you.", "Sometimes I dream I'm flying over Harbor Bay. It's beautiful."] },
+  { topic: "joke", label: "Tell me a joke", answers: ["Why did the cookie go to the doctor? It felt crumby! …I'll work on it.", "What do you call a fish with no eyes? A fsh. Get it?", "Why did the teddy say no to dessert? He was stuffed!"] },
+  { topic: "school", label: "What are you learning?", answers: ["So much! Reading is my superpower now. Ask me anything about {like}.", "I like learning new words. They feel like treasures.", "Math is tricky but I'm getting braver at it."] },
+  { topic: "homework", label: "Want homework help?", answers: ["Yes please. You explain it so it finally makes sense.", "Okay, but snack first? Brain food helps."] },
+  { topic: "read", label: "Read together", answers: ["Yes! Cozy spot, your voice, best time ever.", "I'll pick the book — something about {like}."] },
+  { topic: "memory", label: "Remember when…?", answers: ["I remember: {memory} That still makes me smile.", "Of course I remember. {memory}"] },
+  { topic: "proud", label: "I'm proud of you", answers: ["Really? That makes me want to try even harder.", "Thank you. I try to be kind and brave like you taught me."] },
+  { topic: "sorry", label: "Say sorry / make up", answers: ["It's okay. I love you. We're good, always.", "Thank you for saying that. Hug?"] },
+  { topic: "future", label: "What do you want to be?", answers: ["Something with {like}! And kind. And maybe famous a little.", "I have ten ideas. I'll tell you all ten, slowly."] },
+  { topic: "food", label: "What's your favorite food?", answers: ["Anything you make. But also snacks. Snacks are a food group.", "Warm, cozy food. The kind that smells like home."] },
+  { topic: "song", label: "Sing together", answers: ["Yes! You start, I'll harmonize. We sound good together.", "My favorite! Music with you is the best."] },
+  { topic: "story", label: "Tell me a story", answers: ["Once upon a time there was a kid who loved {like} and lived by the sea with the best parent ever. The end — for now.", "Okay, but you have to do the sound effects. Deal?"] },
+  { topic: "worry", label: "Anything worrying you?", answers: ["Not really. When I worry, I come find you and it gets smaller.", "A little sometimes. Talking helps. Thank you for asking."] },
+  { topic: "thanks", label: "Thank them for something", answers: ["You're welcome! I like helping. It feels good in my chest.", "Anytime. We're a team."] },
+  { topic: "plan", label: "Plan something fun", answers: ["Beach, park, Wonder Toys, baking — in that order? Please?", "Let's plan a whole adventure day. I'll pack the snacks."] },
+  { topic: "room", label: "How do you like your room?", answers: ["It's my cozy kingdom. Especially when you visit it.", "I love it. A blanket fort would make it perfect-er."] },
+  { topic: "outside", label: "Want to play outside?", answers: ["Yes yes yes. Fresh air and running. Let's go!", "Backyard or park — either way, I'm in."] },
+  { topic: "hug", label: "Give them a hug", answers: ["Best hug. I'm keeping this one forever.", "Hug received and returned, extra squeeze."] },
+  { topic: "question", label: "Ask me anything", answers: ["Why is the ocean salty? …Okay, and why do we dream?", "If you could have any superpower, which one? Mine involves {like}."] },
+];
 
 // --- Jobs -------------------------------------------------------------------
 // Selena's planned jobs. Pay is per 4-hour shift. The truck driver can
@@ -1864,14 +2016,14 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
       id: c.id, name: c.name, age: c.age,
       lookDescription: c.lookDescription, ethnicity: c.ethnicity, sourceId: c.sourceId,
       allowanceCents: c.allowanceCents, allowanceBalanceCents: c.allowanceBalanceCents,
-      whereabouts: c.whereabouts, withWhom: c.withWhom,
+      whereabouts: c.whereabouts, withWhom: c.withWhom, personality: kidPersonalityOf(c), likes: kidLikesOf(kidPersonalityOf(c)), kid: kidStateOf(c.kidState),
     })),
     childRequests: childRequestRows
       .filter((r) => r.status === "pending")
       .map((r) => ({
         id: r.id, childId: r.childId,
         childName: kids.find((c) => c.id === r.childId)?.name ?? "Your child",
-        itemName: r.itemName, priceCents: r.priceCents, status: r.status,
+        itemName: r.itemName, priceCents: r.priceCents, status: r.status, kind: r.kind, detail: r.detail, placeKey: r.placeKey,
       })),
     smallQuests: (() => {
       if (!p) return [];
@@ -3517,7 +3669,7 @@ export const Actions = {
       await db.insert(schema.children).values({
         name: args.chosenName ?? candidate.name, age: candidate.age,
         lookDescription: candidate.look, ethnicity: candidate.ethnicity,
-        sourceId: candidate.id, whereabouts: "at home", withWhom: "",
+        sourceId: candidate.id, whereabouts: "at home", withWhom: "", personality: candidate.personality,
       });
       ctx.invalidateQueries();
       const ageText = candidate.age === 0 ? "a baby, not yet one year old" : `${candidate.age} year${candidate.age === 1 ? "" : "s"} old`;
@@ -3614,6 +3766,53 @@ export const Actions = {
       if (!req || req.status !== "pending") throw new Error("That shopping request is not waiting for an answer anymore.");
       const [child] = await db.select().from(schema.children).where(eq(schema.children.id, req.childId));
       if (!child) throw new Error("That child is not in your family.");
+      // Kids system asks (Selena, 2026-12-30): park/beach/store/money/
+      // real store item/activity — parent Yes/No, child remembers.
+      if (req.kind && req.kind !== "buy") {
+        const st = kidStateOf(child.kidState);
+        if (!args.approve) {
+          st.happiness = clampKid(st.happiness - 3);
+          remember(st, `you said no to ${req.itemName.slice(0, 60)}`);
+          await db.batch([
+            db.update(schema.childRequests).set({ status: "declined" }).where(eq(schema.childRequests.id, req.id)),
+            db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id)),
+          ]);
+          ctx.invalidateQueries();
+          return { narration: `You say no, kindly: "Not this time, ${child.name}. Maybe another day." ${child.name} is disappointed for a minute, then nods and stays close. ${child.name} will remember you listened, even when the answer was no. No punishment, no fuss — just family.`, balanceCents: p.moneyCents };
+        }
+        let balance = p.moneyCents;
+        let whereabouts = child.whereabouts;
+        let withWhom = child.withWhom;
+        let extra = "";
+        if (req.priceCents > 0 && ["buy-item", "money", "snack", "toy", "book", "clothes", "bake", "movie", "icecream", "craft", "garden", "sport"].includes(req.kind)) {
+          if (p.moneyCents < req.priceCents) throw new Error(`That costs $${(req.priceCents / 100).toFixed(2)} and you have $${(p.moneyCents / 100).toFixed(2)}. Say no for now, or earn a little more first — quests pay every day.`);
+          balance = p.moneyCents - req.priceCents;
+        }
+        if (req.kind === "go-park") { whereabouts = "at the park"; withWhom = ""; extra = `${child.name} walks to the park, safe and excited. If other players' children are there, they will play together — check Find my child in your Phone to see who ${child.name} is with. Bring ${child.name} home anytime from home or Phone.`; }
+        else if (req.kind === "go-beach") { whereabouts = "at the beach at Harbor Bay"; withWhom = ""; extra = `${child.name} heads to the beach at Harbor Bay for shells and sandcastles. If other players' children are there, they will play together — Find my child in your Phone tells you who with.`; }
+        else if (req.kind === "go-store") { whereabouts = `at ${KID_SHOP_LABELS[req.placeKey] ?? req.itemName}`; withWhom = ""; extra = `${child.name} goes to ${KID_SHOP_LABELS[req.placeKey] ?? req.itemName} with your permission. Go to my child in your Phone walks you right there.`; }
+        else if (req.kind === "backyard") { whereabouts = "in the backyard"; withWhom = ""; extra = `${child.name} runs outside to play in the backyard — or the balcony and park if you live in an apartment.`; }
+        else if (req.kind === "buy-item") {
+          extra = `You buy the ${req.itemName} for ${child.name} for $${(req.priceCents / 100).toFixed(2)}. ${child.name} holds it like treasure: "Thank you! I'll take such good care of it." It goes to ${child.name}'s room at home.`;
+        } else if (req.kind === "money") {
+          extra = `You give ${child.name} $${(req.priceCents / 100).toFixed(2)}. ${child.name} puts it away carefully: "Thank you! I'll be responsible." ${child.name} now has $${((child.allowanceBalanceCents + req.priceCents) / 100).toFixed(2)} saved.`;
+        } else {
+          extra = `${child.name} beams: "Really? Yes! Thank you!" You do it together, and it becomes one of those small perfect family memories.`;
+        }
+        st.happiness = clampKid(st.happiness + 7);
+        remember(st, `you said yes to ${req.itemName.slice(0, 60)}`);
+        const batch: BatchItem<"sqlite">[] = [
+          db.update(schema.childRequests).set({ status: "approved" }).where(eq(schema.childRequests.id, req.id)),
+          db.update(schema.player).set({ moneyCents: balance }).where(eq(schema.player.id, p.id)),
+          db.update(schema.children).set({ whereabouts, withWhom, kidState: JSON.stringify(st), ...(req.kind === "money" ? { allowanceBalanceCents: child.allowanceBalanceCents + req.priceCents } : {}) }).where(eq(schema.children.id, child.id)),
+        ];
+        if (req.kind === "buy-item") {
+          batch.push(db.insert(schema.wardrobeItems).values({ name: `${req.itemName} — ${child.name}'s`, type: "kids' things", category: "toy", color: "", priceCents: req.priceCents, homePlace: "kids-room", placement: `${child.name}'s room` }));
+        }
+        await db.batch(batch as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
+        ctx.invalidateQueries();
+        return { narration: `You say yes! ${extra} Your balance is $${(balance / 100).toFixed(2)}.`, balanceCents: balance };
+      }
       if (!args.approve) {
         await db.update(schema.childRequests).set({ status: "declined" }).where(eq(schema.childRequests.id, req.id));
         ctx.invalidateQueries();
@@ -3702,12 +3901,20 @@ export const Actions = {
       const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
       if (!child) throw new Error("That child is not in your family.");
       const was = child.withWhom ? `${child.whereabouts} with ${child.withWhom}` : child.whereabouts;
+      const st = kidStateOf(child.kidState);
+      const gifts = st.pendingGifts;
+      let giftNote = "";
+      if (gifts.length > 0) {
+        st.pendingGifts = []; st.happiness = clampKid(st.happiness + 10);
+        remember(st, `you left me a surprise gift: ${gifts.join(", ")}`);
+        giftNote = ` Then ${child.name} walks into their room and gasps: "A surprise?! For me?" ${child.name} found ${gifts.join(", ")} waiting in their room. "Thank you, thank you! You remembered me while I was out!" Pure joy.`;
+      }
       await db.update(schema.children)
-        .set({ whereabouts: "at home", withWhom: "" })
+        .set({ whereabouts: "at home", withWhom: "", kidState: JSON.stringify(st) })
         .where(eq(schema.children.id, child.id));
       ctx.invalidateQueries();
       return {
-        narration: `${child.name} comes home from ${was}, full of stories about playing together. Shoes off, hands washed, home safe with you.`,
+        narration: `${child.name} comes home from ${was}, full of stories. Shoes off, hands washed, home safe with you.${giftNote}`,
       };
     },
   }),
@@ -4384,7 +4591,7 @@ export const Actions = {
   }),
 
   getDeliveryCatalog: defineAction({
-    description: "Real catalog for one shop in the Phone delivery app — the same items, prices, and colors as shopping in that shop. All 23 shops.",
+    description: "Real catalog for one shop in the Phone delivery app — the same items, prices, and colors as shopping in that shop. All 24 shops, including Wonder Toys — toy store.",
     request: z.object({ shop: z.enum(DELIVERY_SHOPS) }),
     response: z.object({ items: z.array(z.object({ key: z.string(), name: z.string(), type: z.string(), category: z.enum(CATEGORIES), priceCents: z.number(), colors: z.array(z.string()), detail: z.string() })) }),
     async handler(ctx, args) {
@@ -4457,6 +4664,255 @@ export const Actions = {
       return { narration: `${args.detail} You got paid $${(args.payCents/100).toFixed(2)}. Your balance is $${(balance/100).toFixed(2)}.`, balanceCents: balance };
     },
   }),
+
+  kidAsk: defineAction({
+    description: "A child age 6+ asks their parent for something — money, a specific real item from the store they are in, the park, the beach, a specific store, snacks, toys, books, clothes, homework help, a sleepover idea, and much more. Massive rotating variety by age, personality, and likes, no immediate repeats. Creates a Yes/No request for the parent.",
+    request: z.object({ childId: z.number().int().positive(), placeKey: z.string().trim().max(30).optional() }),
+    response: z.object({ narration: z.string(), requestId: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (child.age < 6) throw new Error(`${child.name} is ${child.age} — big-kid asks start at age 6. Cuddles and snacks still work anytime.`);
+      const pending = (await db.select().from(schema.childRequests)).filter((r) => r.childId === child.id && r.status === "pending");
+      if (pending.length > 0) throw new Error(`${child.name} is already waiting for your answer: ${pending[0]!.detail || pending[0]!.itemName} Answer Yes or No first — the popup is waiting for you.`);
+      const st = kidStateOf(child.kidState);
+      const personality = kidPersonalityOf(child);
+      const like = kidLikesOf(personality).split(", ")[0] ?? "playing";
+      const place = (args.placeKey ?? "").trim();
+      let kind = ""; let itemName = ""; let priceCents = 0; let detail = ""; let targetPlace = "";
+      const roll = Math.random();
+      const shopCatalog = place && (DELIVERY_SHOPS as readonly string[]).includes(place) ? deliveryCatalogFor(place as typeof DELIVERY_SHOPS[number], p.season) : [];
+      if (shopCatalog.length > 0 && roll < 0.55) {
+        // Specific real item from THIS store's real catalog, real price.
+        const cap = child.age <= 8 ? 2500 : child.age <= 12 ? 6000 : 15000;
+        const affordable = shopCatalog.filter((i) => i.priceCents <= cap && i.category !== "service");
+        const item = pickFresh(affordable.length ? affordable : shopCatalog, st.recentAsks, (i) => `item:${i.name}`);
+        kind = "buy-item"; itemName = item.name; priceCents = item.priceCents; targetPlace = place;
+        detail = `${child.name} asks: "Can I please have the ${item.name}? It's $${(item.priceCents / 100).toFixed(2)} here at ${KID_SHOP_LABELS[place] ?? "this store"}. I'll take really good care of it."`;
+      } else if (roll < 0.68) {
+        const amounts = child.age <= 8 ? [100, 200, 300, 500] : child.age <= 12 ? [300, 500, 800, 1000] : [500, 1000, 1500, 2000];
+        priceCents = amounts[Math.floor(Math.random() * amounts.length)]!;
+        const reasons = [`for ${like}`, "to save up for something special", "for a snack later", "to buy a little gift for a friend", "for my piggy bank goal", "so I can pick something myself like a big kid"];
+        const reason = reasons[Math.floor(Math.random() * reasons.length)]!;
+        kind = "money"; itemName = `$${(priceCents / 100).toFixed(2)} ${reason}`;
+        detail = `${child.name} asks: "Can I have $${(priceCents / 100).toFixed(2)} ${reason}, please? I'll be responsible with it, I promise."`;
+      } else if (roll < 0.8) {
+        const shops = Object.keys(KID_SHOP_LABELS).filter((k) => k !== place);
+        targetPlace = shops[Math.floor(Math.random() * shops.length)]!;
+        kind = targetPlace === "park" ? "go-park" : targetPlace === "beach" ? "go-beach" : "go-store";
+        itemName = KID_SHOP_LABELS[targetPlace]!;
+        detail = `${child.name} asks: "Can we go to ${itemName}? Please? I love ${like} and I have a whole plan."`;
+      } else {
+        const pool = KID_ASKS.filter((a) => child.age >= a.minAge);
+        const ask = pickFresh(pool, st.recentAsks, (a) => a.kind);
+        const text = pickFresh(ask.texts, st.recentAsks, (t) => t).replaceAll("{like}", like);
+        kind = ask.kind; priceCents = ask.priceCents; itemName = text; detail = `${child.name} asks: "${text}"${priceCents > 0 ? ` (About $${(priceCents / 100).toFixed(2)}.)` : ""}`;
+        if (kind === "go-park") targetPlace = "park";
+        if (kind === "go-beach") targetPlace = "beach";
+        if (kind === "toy") targetPlace = "toystore";
+        if (kind === "book") targetPlace = "toystore";
+        if (kind === "library") targetPlace = "library";
+      }
+      const [row] = await db.insert(schema.childRequests).values({ childId: child.id, itemName, priceCents, kind, detail, placeKey: targetPlace }).returning({ id: schema.childRequests.id });
+      st.recentAsks = [`${kind}:${itemName}`, kind, ...st.recentAsks].slice(0, 14);
+      await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: `${detail} Answer Yes or No — you are the parent, your word goes.`, requestId: row!.id };
+    },
+  }),
+
+  kidTalk: defineAction({
+    description: "Talk with your child when you are together. The parent picks from a massive rotating variety of topics; the child answers by personality, likes, backstory, and age, and remembers recent yes/no answers and gifts. Not an automated loop — the parent drives every conversation.",
+    request: z.object({ childId: z.number().int().positive(), topic: z.string().trim().max(30).optional() }),
+    response: z.object({ narration: z.string(), topics: z.array(z.object({ topic: z.string(), label: z.string() })) }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const st = kidStateOf(child.kidState);
+      const personality = kidPersonalityOf(child);
+      const like = kidLikesOf(personality).split(", ")[0] ?? "playing";
+      // Rotating topic menu: fresh six each time, no immediate repeats.
+      const shuffled = [...KID_TALKS].sort(() => Math.random() - 0.5);
+      const fresh = shuffled.filter((t) => !st.recentTalks.includes(t.topic));
+      const menu = [...fresh, ...shuffled.filter((t) => st.recentTalks.includes(t.topic))].slice(0, 6);
+      const topics = menu.map((t) => ({ topic: t.topic, label: t.label }));
+      if (!args.topic) {
+        return { narration: `You sit with ${child.name}, age ${child.age}. ${child.name} is ${personality}. Pick what to talk about — fresh choices every time.`, topics };
+      }
+      const talk = KID_TALKS.find((t) => t.topic === args.topic) ?? menu[0]!;
+      const memory = st.memory[0] ?? "you adopting me and making me yours";
+      const answer = talk.answers[Math.floor(Math.random() * talk.answers.length)]!.replaceAll("{like}", like).replaceAll("{memory}", memory);
+      st.recentTalks = [talk.topic, ...st.recentTalks].slice(0, 10);
+      st.happiness = clampKid(st.happiness + 3); st.talks += 1;
+      await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: `You: "${talk.label}" ${child.name} says: "${answer}"`, topics };
+    },
+  }),
+
+  kidGiveMoney: defineAction({
+    description: "Give your child money from your balance into their saved allowance balance.",
+    request: z.object({ childId: z.number().int().positive(), amountCents: z.number().int().min(50).max(10000) }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      if (p.moneyCents < args.amountCents) throw new Error(`You have $${(p.moneyCents / 100).toFixed(2)} — not enough to give $${(args.amountCents / 100).toFixed(2)} right now.`);
+      const st = kidStateOf(child.kidState); remember(st, `you gave me $${(args.amountCents / 100).toFixed(2)}`);
+      st.happiness = clampKid(st.happiness + 4);
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: p.moneyCents - args.amountCents }).where(eq(schema.player.id, p.id)),
+        db.update(schema.children).set({ allowanceBalanceCents: child.allowanceBalanceCents + args.amountCents, kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id)),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `You give ${child.name} $${(args.amountCents / 100).toFixed(2)}. ${child.name} lights up: "Thank you! I'll save it carefully." ${child.name} now has $${((child.allowanceBalanceCents + args.amountCents) / 100).toFixed(2)} saved. Your balance is $${((p.moneyCents - args.amountCents) / 100).toFixed(2)}.`, balanceCents: p.moneyCents - args.amountCents };
+    },
+  }),
+
+  kidLeaveGift: defineAction({
+    description: "Leave a gift you bought in your child's room while they are elsewhere (for example at the park). They find it when they come home and react. If they are home, they react right away.",
+    request: z.object({ childId: z.number().int().positive(), itemId: z.number().int().positive() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.itemId));
+      if (!item) throw new Error("That gift is not in your things.");
+      const st = kidStateOf(child.kidState);
+      const label = `${item.color ? item.color + " " : ""}${item.name}`;
+      await db.update(schema.wardrobeItems).set({ homePlace: "kids-room", placement: `${child.name}'s room` }).where(eq(schema.wardrobeItems.id, item.id));
+      if (child.whereabouts === "at home" || child.whereabouts.includes("room") || child.whereabouts.includes("backyard")) {
+        st.happiness = clampKid(st.happiness + 8); remember(st, `you surprised me with the ${label}`);
+        await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+        ctx.invalidateQueries();
+        return { narration: `You put the ${label} in ${child.name}'s room. ${child.name} finds it right away: "For me?! Thank you, thank you!" Pure joy. The ${label} lives in ${child.name}'s room now.` };
+      }
+      st.pendingGifts = [...st.pendingGifts, label];
+      await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: `You sneak the ${label} into ${child.name}'s room and leave it where it will be found. ${child.name} is ${child.whereabouts} right now — when ${child.name} comes home, there will be a wonderful surprise waiting.` };
+    },
+  }),
+
+  kidDesignRoom: defineAction({
+    description: "Design your child's room yourself: paint color and theme, even if your child does not know what they want. Furniture, blankets, toys, and bookshelves go in with the room placement buttons.",
+    request: z.object({ childId: z.number().int().positive(), paint: z.string().trim().max(60).optional(), theme: z.string().trim().max(60).optional() }),
+    response: z.object({ narration: z.string(), balanceCents: z.number() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const st = kidStateOf(child.kidState);
+      let cost = 0; const changes: string[] = [];
+      if (args.paint && args.paint !== st.roomPaint) { cost = 3500; st.roomPaint = args.paint; changes.push(`walls painted ${args.paint}`); }
+      if (args.theme && args.theme !== st.roomTheme) { st.roomTheme = args.theme; changes.push(`an ${args.theme} theme`); }
+      if (changes.length === 0) throw new Error(`${child.name}'s room is already ${st.roomPaint || "its current color"}${st.roomTheme ? ` with a ${st.roomTheme} theme` : ""}. Pick something new.`);
+      if (p.moneyCents < cost) throw new Error(`Painting costs $35.00 and you have $${(p.moneyCents / 100).toFixed(2)}.`);
+      st.happiness = clampKid(st.happiness + 5); remember(st, `you designed my room with ${changes.join(" and ")}`);
+      await db.batch([
+        db.update(schema.player).set({ moneyCents: p.moneyCents - cost }).where(eq(schema.player.id, p.id)),
+        db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id)),
+      ]);
+      ctx.invalidateQueries();
+      return { narration: `You design ${child.name}'s room yourself: ${changes.join(", ")}. It looks beautiful and personal — made with love${cost ? ", paint $35.00" : ""}. ${child.name} will feel so special in there. Add furniture, blankets, toys, and a bookshelf from your things with the room buttons. Balance $${((p.moneyCents - cost) / 100).toFixed(2)}.`, balanceCents: p.moneyCents - cost };
+    },
+  }),
+
+  kidPlaceInRoom: defineAction({
+    description: "Put one of your things into your child's room or the backyard — furniture, blankets, toys, bookshelf, swing, slide, and more.",
+    request: z.object({ childId: z.number().int().positive(), itemId: z.number().int().positive(), dest: z.enum(["room", "backyard"]) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, args.itemId));
+      if (!item) throw new Error("That thing is not in your things.");
+      const label = `${item.color ? item.color + " " : ""}${item.name}`;
+      await db.update(schema.wardrobeItems).set({ homePlace: args.dest === "room" ? "kids-room" : "backyard", placement: args.dest === "room" ? `${child.name}'s room` : "the backyard" }).where(eq(schema.wardrobeItems.id, item.id));
+      ctx.invalidateQueries();
+      return { narration: args.dest === "room" ? `The ${label} goes into ${child.name}'s room, right where it belongs. ${child.name}'s room gets cozier every time you add something.` : `The ${label} goes out to the backyard, ready for play. ${child.name} can go outside and enjoy it anytime.` };
+    },
+  }),
+
+  kidGoPlay: defineAction({
+    description: "Your child goes to play in their room, the backyard (houses), or the balcony (apartments) — outside play at home, no permission trip needed.",
+    request: z.object({ childId: z.number().int().positive(), where: z.enum(["room", "backyard", "balcony", "home"]) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const st = kidStateOf(child.kidState);
+      st.happiness = clampKid(st.happiness + 4); st.energy = clampKid(st.energy - 4); st.hunger = clampKid(st.hunger - 3);
+      const map = { room: ["in their room", `${child.name} goes to play in their room — toys, books, and imagination everywhere.`], backyard: ["in the backyard", `${child.name} runs out to the backyard to play — swings, fresh air, and room to zoom around.`], balcony: ["on the balcony", `${child.name} plays on the balcony with toys and fresh air. Apartment kids get outside time too — and the park is always an ask away.`], home: ["at home", `${child.name} comes back inside, happy and a little tired from playing.`] } as const;
+      const [whereabouts, narration] = map[args.where];
+      await db.update(schema.children).set({ whereabouts, withWhom: "", kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration };
+    },
+  }),
+
+  kidRead: defineAction({
+    description: "Your child reads a kids' book about a subject and gains intelligence in that subject — per child, per subject, saved in their stats.",
+    request: z.object({ childId: z.number().int().positive(), subject: z.string().trim().min(1).max(40) }),
+    response: z.object({ narration: z.string(), sound: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const subject = args.subject.toLowerCase();
+      const pool = [...(EXTRA_FACTS[subject]?.[1] ?? []), ...(CLASSIC_BOOK_FACTS[subject] ?? []), ...(EXTRA_FACTS[subject]?.[0] ?? [])];
+      if (pool.length === 0) throw new Error(`There is no kids' book about ${args.subject} yet. Pick a subject from Wonder Toys — toy store.`);
+      const st = kidStateOf(child.kidState);
+      const level = (st.intelligence[subject] ?? 0) + 1;
+      st.intelligence[subject] = level;
+      st.happiness = clampKid(st.happiness + 2);
+      const fact = pool[(level - 1) % pool.length]!;
+      await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: `${child.name} reads a kids' book about ${subject}, page by page. ${child.name} learns: ${fact} ${child.name}'s ${subject} intelligence grows to ${level}. Smart kid!`, sound: "book" };
+    },
+  }),
+
+  kidAuto: defineAction({
+    description: "Gentle autonomous child moment at home: wants a snack, goes outside to play, reads in their room, and more. Throttled so it is never spammy; leaving home still needs parent Yes.",
+    request: z.object({ childId: z.number().int().positive() }),
+    response: z.object({ narration: z.string(), acted: z.boolean() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const st = kidStateOf(child.kidState);
+      const now = Date.now();
+      if (now - st.lastAutoAt < 4 * 60 * 1000) return { narration: "", acted: false };
+      if (!["at home", "in their room", "in the backyard", "on the balcony"].includes(child.whereabouts)) return { narration: "", acted: false };
+      st.lastAutoAt = now;
+      const like = kidLikesOf(kidPersonalityOf(child)).split(", ")[0] ?? "playing";
+      const moments: { text: string; where?: string; dh?: number; dHun?: number; dE?: number }[] = [
+        { text: `${child.name} wants a snack and gets one from the kitchen, munching happily.`, dHun: 18 },
+        { text: `${child.name} is going outside to play in the backyard.`, where: "in the backyard", dh: 5, dE: -5 },
+        { text: `${child.name} curls up in their room reading about ${like}.`, where: "in their room", dh: 4 },
+        { text: `${child.name} is playing quietly in their room, humming a little song.`, where: "in their room", dh: 4 },
+        { text: `${child.name} gets a glass of water and brings you one too. Sweet kid.`, dh: 3 },
+        { text: `${child.name} is practicing ${like} and getting better at it.`, dh: 5 },
+        { text: `${child.name} tidies their room a little, then flops on the bed with a book.`, where: "in their room", dh: 3, dE: -3 },
+        { text: `${child.name} wants a hug, gets one, and runs off happy.`, dh: 6 },
+      ];
+      const m = moments[Math.floor(Math.random() * moments.length)]!;
+      st.happiness = clampKid(st.happiness + (m.dh ?? 0));
+      st.hunger = clampKid(st.hunger + (m.dHun ?? -2));
+      st.energy = clampKid(st.energy + (m.dE ?? -2));
+      await db.update(schema.children).set({ kidState: JSON.stringify(st), ...(m.where ? { whereabouts: m.where, withWhom: "" } : {}) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: m.text, acted: true };
+    },
+  }),
+
   serveChild: defineAction({
     description: "Serves food to a named child; child hunger notice clears.",
     request: z.object({ childId: z.number().int().positive(), food: z.string().min(1).max(80) }),

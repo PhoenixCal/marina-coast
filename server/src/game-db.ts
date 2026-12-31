@@ -107,12 +107,15 @@ CREATE TABLE IF NOT EXISTS children (
   allowance_balance_cents INTEGER NOT NULL DEFAULT 0,
   whereabouts TEXT NOT NULL DEFAULT 'at home',
   with_whom TEXT NOT NULL DEFAULT '',
+  personality TEXT NOT NULL DEFAULT '',
+  kid_state TEXT NOT NULL DEFAULT '{}',
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS child_requests (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   child_id INTEGER NOT NULL, item_name TEXT NOT NULL,
-  price_cents INTEGER NOT NULL,
+  price_cents INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'buy',
+  detail TEXT NOT NULL DEFAULT '', place_key TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'pending',
   created_at INTEGER NOT NULL
 );
@@ -222,6 +225,7 @@ CREATE TABLE IF NOT EXISTS phone_profiles (
   area_at INTEGER,
   together_with TEXT NOT NULL DEFAULT '',
   together_name TEXT NOT NULL DEFAULT '',
+  child_presence TEXT NOT NULL DEFAULT '[]',
   last_seen_at INTEGER NOT NULL,
   created_at INTEGER NOT NULL
 );
@@ -352,6 +356,14 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("children", "allowance_balance_cents", "allowance_balance_cents INTEGER NOT NULL DEFAULT 0");
   addColumnIfMissing("children", "whereabouts", "whereabouts TEXT NOT NULL DEFAULT 'at home'");
   addColumnIfMissing("children", "with_whom", "with_whom TEXT NOT NULL DEFAULT ''");
+  // Kids system (Selena, 2026-12-30): personality/memory/stats JSON,
+  // richer ask kinds, shared child presence for park/beach play.
+  addColumnIfMissing("children", "personality", "personality TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("children", "kid_state", "kid_state TEXT NOT NULL DEFAULT '{}'");
+  addColumnIfMissing("child_requests", "kind", "kind TEXT NOT NULL DEFAULT 'buy'");
+  addColumnIfMissing("child_requests", "detail", "detail TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("child_requests", "place_key", "place_key TEXT NOT NULL DEFAULT ''");
+  addColumnIfMissing("phone_profiles", "child_presence", "child_presence TEXT NOT NULL DEFAULT '[]'");
   // Big home batch: additive only, existing saves keep everything.
   addColumnIfMissing("player", "house_countertop", "house_countertop TEXT NOT NULL DEFAULT 'warm butcher block'");
   addColumnIfMissing("player", "room_customizations", "room_customizations TEXT NOT NULL DEFAULT '{}'");

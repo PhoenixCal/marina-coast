@@ -555,6 +555,79 @@ export const socialActions = {
     },
   }),
 
+  // Kids playing together (Selena, 2026-12-30): a parent syncs where
+  // their children are (park/beach/home/store) into the shared
+  // database, so other parents' children really can meet and play
+  // together there, and both parents can be told who is with whom.
+  // Only child first name, age, and place are shared — nothing else.
+  syncChildPresence: defineAction({
+    description: "Shares where your children are right now (park, beach, home, a store) so other players' children can play together with them there, and both parents are told who is with whom.",
+    request: z.object({
+      deviceSecret,
+      kids: z.array(z.object({
+        name: z.string().trim().min(1).max(30),
+        age: z.number().int().min(0).max(17),
+        place: z.string().trim().min(1).max(40),
+        placeLabel: z.string().trim().min(1).max(80),
+      })).max(12),
+    }),
+    response: z.object({
+      others: z.array(z.object({
+        childName: z.string(), age: z.number(), parentUsername: z.string(),
+        place: z.string(), placeLabel: z.string(),
+      })),
+    }),
+    async handler(ctx, args) {
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const db = ctx.db<typeof schema>();
+      const stamped = args.kids.map((k) => ({ ...k, at: Date.now() }));
+      await db.update(schema.phoneProfiles)
+        .set({ childPresence: JSON.stringify(stamped) })
+        .where(eq(schema.phoneProfiles.publicId, me.publicId));
+      const rows = await db.select().from(schema.phoneProfiles);
+      const fresh = Date.now() - 30 * 60 * 1000;
+      const others: { childName: string; age: number; parentUsername: string; place: string; placeLabel: string }[] = [];
+      for (const row of rows) {
+        if (row.publicId === me.publicId || row.kicked === 1) continue;
+        try {
+          const list = JSON.parse(row.childPresence || "[]") as { name: string; age: number; place: string; placeLabel: string; at: number }[];
+          for (const k of list) {
+            if (k.at > fresh) others.push({ childName: k.name, age: k.age, parentUsername: row.username, place: k.place, placeLabel: k.placeLabel });
+          }
+        } catch { /* ignore a malformed presence row */ }
+      }
+      return { others };
+    },
+  }),
+
+  listChildPresence: defineAction({
+    description: "Lists other players' children who are out playing right now (park, beach, stores), with each child's name, age, parent username, and place — for Find my child and playing together.",
+    request: z.object({ deviceSecret }),
+    response: z.object({
+      others: z.array(z.object({
+        childName: z.string(), age: z.number(), parentUsername: z.string(),
+        place: z.string(), placeLabel: z.string(),
+      })),
+    }),
+    async handler(ctx, args) {
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.phoneProfiles);
+      const fresh = Date.now() - 30 * 60 * 1000;
+      const others: { childName: string; age: number; parentUsername: string; place: string; placeLabel: string }[] = [];
+      for (const row of rows) {
+        if (row.publicId === me.publicId || row.kicked === 1) continue;
+        try {
+          const list = JSON.parse(row.childPresence || "[]") as { name: string; age: number; place: string; placeLabel: string; at: number }[];
+          for (const k of list) {
+            if (k.at > fresh) others.push({ childName: k.name, age: k.age, parentUsername: row.username, place: k.place, placeLabel: k.placeLabel });
+          }
+        } catch { /* ignore */ }
+      }
+      return { others };
+    },
+  }),
+
   sendGift: defineAction({
     description:
       "Sends a gift to another player you pick: a basket of goodies, a random basket, chocolate and a teddy bear, a decorative mug, another cute combo, your own customized gift basket, or a basket filled in any store. It goes into their mailbox by their front door — You have mail, Check mailbox, Collect gift.",

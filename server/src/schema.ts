@@ -157,6 +157,8 @@ export const children = sqliteTable("children", {
   allowanceBalanceCents: integer("allowance_balance_cents").notNull().default(0),
   whereabouts: text("whereabouts").notNull().default("at home"),
   withWhom: text("with_whom").notNull().default(""),
+  personality: text("personality").notNull().default(""),
+  kidState: text("kid_state").notNull().default("{}"),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -170,6 +172,9 @@ export const childRequests = sqliteTable("child_requests", {
   childId: integer("child_id").notNull(),
   itemName: text("item_name").notNull(),
   priceCents: integer("price_cents").notNull(),
+  kind: text("kind").notNull().default("buy"),
+  detail: text("detail").notNull().default(""),
+  placeKey: text("place_key").notNull().default(""),
   status: text("status", { enum: ["pending", "approved", "declined"] })
     .notNull()
     .default("pending"),
@@ -237,7 +242,7 @@ export const cartItems = sqliteTable("cart_items", {
   }).notNull(),
   color: text("color").notNull(),
   priceCents: integer("price_cents").notNull(),
-  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt"] }).notNull(),
+  section: text("section", { enum: ["women", "men", "kids", "music", "mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt", "toystore"] }).notNull(),
   // "gift-basket" / "gift-basket-paid" are the Send a basket rows
   // (Selena, 2026-12-29): a separate basket in this player's OWN
   // save, never the shared database, so one player's cart and
@@ -438,6 +443,7 @@ export const phoneProfiles = sqliteTable("phone_profiles", {
   areaAt: integer("area_at", { mode: "timestamp_ms" }),
   togetherWith: text("together_with").notNull().default(""),
   togetherName: text("together_name").notNull().default(""),
+  childPresence: text("child_presence").notNull().default("[]"),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
 });

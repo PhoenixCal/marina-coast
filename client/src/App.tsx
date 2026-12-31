@@ -6,6 +6,7 @@ import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem, phoneDeviceSecret } from "./phone";
 import { DeliveryApp, JobsApp, LibraryLearn, KitchenHome, LinenCloset, GaragePanel, RotatingNote } from "./evening";
+import { KidsPanel, KidAskPopup, FindMyChild, useChildPresence } from "./kids";
 import { KitchenInteractive, HospitalInteractive, BakeryCards, RestaurantWork, TruckInteractive, SideQuests, JobDepth } from "./interactive";
 import { ApartmentsPanel as SocialApartmentsPanel, MailboxPanel, NotificationsPanel, SocialAnnouncer, StoreBasketPanel, homeLabelFor } from "./social";
 import {
@@ -71,7 +72,7 @@ type NewPlaceKey =
   | "bookstore" | "library" | "carshop" | "bank" | "dmv" | "antique"
   | "thrift" | "phone" | "daycare" | "hospital" | "park" | "cityhall" | "leasing"
   | "cuddly" | "bulk" | "seashop" | "oddsends" | "beach" | "pier"
-  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "pharmacy" | "shoestore" | "babystore" | "fancystore" | "foodcourt" | "selfcare";
+  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "pharmacy" | "shoestore" | "babystore" | "fancystore" | "foodcourt" | "selfcare" | "toystore";
 type PlaceKey = "store" | "music" | NewPlaceKey;
 /** Everywhere the map can take you, including back home. */
 type DestKey = PlaceKey | "home";
@@ -138,6 +139,7 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   oddsends: { label: "Cozy Linens — linen shop", pos: { x: -2, y: -1 }, enterLabel: "Enter Cozy Linens — linen shop" },
   adoption: { label: "Marina Family Center — adoption center", pos: { x: 2, y: 3 }, enterLabel: "Enter Marina Family Center — adoption center" },
   selfcare: { label: "self care — self-care store", pos: { x: 3, y: 3 }, enterLabel: "Enter self care — self-care store" },
+  toystore: { label: "Wonder Toys — toy store", pos: { x: 1, y: 3 }, enterLabel: "Enter Wonder Toys — toy store" },
 };
 
 /** New-update popup (Selena, 2026-12-29): when a new version is
@@ -145,9 +147,14 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-delivery-real-catalogs";
+const UPDATE_VERSION = "2026-12-30-kids-wonder-toys";
 const UPDATE_NOTES = [
-  "Delivery app fixed: ordering now shows every shop's real catalog — the same items and prices as in the shop, all 23 shops — with amount and Add to order right next to each product, and a real order total at Checkout and pay. No more tiny fake lists.",
+  "Kids system is here! Kids age 6 and up ask you for things wherever you go together — money, a specific real item from the store you are in with its real price, the park, the beach, a specific store, snacks, toys, books, clothes, homework help, sleepover ideas, and much, much more, rotating by age, personality, and likes so it is never the same ask twice in a row. A Yes and No popup tells you who is asking and what it costs. No is kind, they stay, and they remember.",
+  "Children play together for real: say yes to the park or beach and your child walks there and plays alone or with other players' children who are really there — both parents are told who their child is with. Find my child is in your Phone: it tells you your child's name, where they are, who they are with including the other child's name and parent, and Go to my child walks you right there.",
+  "Talk to your child with fresh choices every time — how was your day, tell them you love them, feelings, friends, dreams, jokes, homework, reading together, give money, call them home, and more. They answer by personality, likes, and age, and remember your yes and no answers and gifts.",
+  "New store: Wonder Toys — toy store, on the Map under Shopping stores. A crap ton of toys grouped by age — plush friends, dolls, building, games, pretend play, music and art, sports — plus backyard swings, slides, trampolines, sandboxes, and playhouses, kids room decor, and a kids' books section where children read and gain intelligence in each subject. Checkout at the top, automatic scan, Pay, Send a basket, and the delivery app includes it too.",
+  "Child stats button at the very top for each child — a popup, never laid out in your swipe line: age, hunger, energy, happiness, intelligence by subject, where they are, and likes. Houses have backyards to play in; apartments use the balcony and the park. Buy a gift while your child is at the park, leave it in their room, and they find it when they come home. Design your child's room yourself — paint, theme, furniture, blankets, toys, bookshelf. At home your child gently lives their life: wants a snack, goes outside to play, reads in their room — a chime and a plain notice, never spammy.",
+  "Delivery app fixed: ordering now shows every shop's real catalog — the same items and prices as in the shop, all 24 shops — with amount and Add to order right next to each product, and a real order total at Checkout and pay. No more tiny fake lists.",
   "Delivery destination rule: an order for you is delivered to you and put away automatically in your kitchen cabinets, pantry, fridge, or freezer — and the game tells you where everything went. The mailbox by your front door is only for drop-offs when you are delivering for someone else. Grabbing from the mailbox also puts things away automatically now.",
   "Library and bookshelf checked: Learn about has endless real facts in all 24 subjects, your intelligence in each subject grows and is told to you, library facts are different from bought-book facts, and your bookshelf Read about only lists books you actually bought at Supreme Reads.",
   "Phone delivery app: in the Phone tab, order food and groceries from every shop in Marina Coast, or start a delivery shift. Orders pop up with a little sound, real-player orders say real player, Accept or Decline with the full job description, find items one by one, checkout the named order, drive automatic or manual with north and east directions, drop off at the door and mailbox, and see your earnings list and total. If nobody accepts your order in 30 seconds, a courier still leaves it in your mailbox by your front door.",
@@ -201,7 +208,7 @@ const UPDATE_NOTES = [
 const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
   { title: "Home", keys: ["home", "leasing"] },
   { title: "Harbor Bay area", keys: ["beach", "pier", "castingdock", "houses", "seashop", "oddsends"] },
-  { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "pharmacy", "selfcare", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift"] },
+  { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "pharmacy", "selfcare", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift", "toystore"] },
   { title: "Food and drink stores", keys: ["cafe", "restaurant", "bakery", "foodcourt"] },
   { title: "City services and family", keys: ["cityhall", "library", "bank", "atm", "dmv", "hospital", "daycare", "adoption"] },
   { title: "Outdoors", keys: ["park"] },
@@ -238,6 +245,13 @@ const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string;
     heading: "The shoe store — shoe store",
     description: "The shoe store, separate now — no mall. High heels, comfy flats, and fancy heel sandals, each with its own walking sound. Tap a pair, pick your color, and add it to your cart.",
     services: [],
+  },
+  toystore: {
+    heading: "Wonder Toys — toy store",
+    description: "Wonder Toys — toy store. A crap ton of toys: plush friends, dolls and figures, building and creating, games and puzzles, pretend play, music and art, sports and outdoor, backyard play things like swings, slides, and playhouses, kids room decor, and a kids' books section — children read kids' books and gain intelligence in each subject. Toys are grouped by age below. Checkout is at the top with automatic scan and Pay, Send a basket works here, and the Phone delivery app includes Wonder Toys too. Toys go to the kids' room, backyard things go to the backyard, kids' books go to the bookshelf.",
+    services: [
+      { label: "Ask the shopkeeper for a gift idea for your child", hint: "Free", narration: "The shopkeeper beams: tell me their age and what they love, and I will point you to the right shelf — plush friends for huggers, building sets for makers, kids' books for smart cookies, and backyard swings for zoomers. Everything is grouped by age below.", feeCents: 0 },
+    ],
   },
   babystore: {
     heading: "The baby store — baby store",
@@ -1195,6 +1209,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
 
   // Apartments directory: tell the shared directory where this
   // player lives (write only when it changes, server-side).
+  const otherKids = useChildPresence(children, say);
   const homeSyncKey = `${player.homeKind}|${player.houseNumber}|${player.apartmentTier}|${player.apartmentBedrooms}|${player.apartmentFloor}|${player.houseWallColor}|${player.houseFlooring}|${JSON.stringify(player.roomCustomizations)}`;
   useEffect(() => {
     const home = homeLabelFor(player);
@@ -1972,7 +1987,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Back — back to the game
         </button>
       )}
-      {topTab === "phone" && (<><DeliveryApp say={say} invalidate={invalidate} /><JobsApp say={say} invalidate={invalidate}><JobsPanel player={player} say={say} invalidate={invalidate} heading="Jobs app — all jobs in Marina Coast" /></JobsApp></>)}
+      {topTab === "phone" && (<><FindMyChild children={children} others={otherKids} say={say} onGoHome={() => { setTopTab("game"); setView("home"); }} onGoPlace={(placeKey) => { setTopTab("game"); void autoWalkTo(placeKey as DestKey); }} /><DeliveryApp say={say} invalidate={invalidate} /><JobsApp say={say} invalidate={invalidate}><JobsPanel player={player} say={say} invalidate={invalidate} heading="Jobs app — all jobs in Marina Coast" /></JobsApp></>)}
       <PhoneSystem
         say={say}
         playerName={player.name}
@@ -2521,7 +2536,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
       {view === "home" && (
         <>
           <HomePanel player={player} wardrobe={wardrobe} say={say} invalidate={invalidate} onGoOutside={goOutside} onOpenWardrobe={openWardrobe} onBalcony={goBalcony} fireplaceLit={fireplaceLit} onToggleFireplace={toggleFireplace} seaCreatures={seaCreatures} breedingJournal={breedingJournal} shells={shells} kitchenSlot={<KitchenSection player={player} wardrobe={wardrobe} petList={pets} say={say} invalidate={invalidate} />} />
-          <KitchenHome say={say} invalidate={invalidate} wardrobe={wardrobe} children={children} /><LibraryLearn say={say} invalidate={invalidate} wardrobe={wardrobe} /><LinenCloset say={say} invalidate={invalidate} wardrobe={wardrobe} /><GaragePanel say={say} invalidate={invalidate} wardrobe={wardrobe} /><LifePanel player={player} wardrobe={wardrobe} childList={children} childRequests={childRequests} petList={pets} learnedFacts={learnedFacts} discoveredRecipes={discoveredRecipes} say={say} invalidate={invalidate} onOpenPeople={() => setTopTab("people")} onOpenPhone={() => setTopTab("phone")} />
+          <KidAskPopup requests={childRequests} say={say} invalidate={invalidate} /><KidsPanel children={children} wardrobe={wardrobe} say={say} invalidate={invalidate} isHouse={player.homeKind === "house"} /><KitchenHome say={say} invalidate={invalidate} wardrobe={wardrobe} children={children} /><LibraryLearn say={say} invalidate={invalidate} wardrobe={wardrobe} /><LinenCloset say={say} invalidate={invalidate} wardrobe={wardrobe} /><GaragePanel say={say} invalidate={invalidate} wardrobe={wardrobe} /><LifePanel player={player} wardrobe={wardrobe} childList={children} childRequests={childRequests} petList={pets} learnedFacts={learnedFacts} discoveredRecipes={discoveredRecipes} say={say} invalidate={invalidate} onOpenPeople={() => setTopTab("people")} onOpenPhone={() => setTopTab("phone")} />
         </>
       )}
       {view === "outside" && (
@@ -2588,7 +2603,9 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           onLeave={() => leaveToOutside("the music shop", PLACES.music.pos)}
         />
       )}
-      {view === "place" && currentPlace && (
+      {view === "place" && currentPlace && (<>
+        <KidAskPopup requests={childRequests} say={say} invalidate={invalidate} />
+        <KidsPanel children={children} wardrobe={wardrobe} say={say} invalidate={invalidate} placeKey={currentPlace} isHouse={player.homeKind === "house"} />
         <GenericPlacePanel
           placeKey={currentPlace}
           player={player}
@@ -2610,7 +2627,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           wardrobe={wardrobe}
           ownedHouses={ownedHouses}
         />
-      )}
+      </>)}
       {view === "wardrobe" && (
         <WardrobePanel
           player={player}
@@ -7784,6 +7801,20 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
 /** Menu sections for the big menus, so VoiceOver never faces one long
  *  list: pick a section, then the items below are just that section. */
 const PLACE_MENU_GROUPS: Partial<Record<NewPlaceKey, { key: string; label: string }[]>> = {
+  toystore: [
+    { key: "all", label: "All of Wonder Toys — toy store" },
+    { key: "baby toys ages 0 to 2", label: "Baby and toddler toys, ages 0 to 2" },
+    { key: "plush friends ages 3 and up", label: "Plush friends, ages 3 and up" },
+    { key: "dolls and figures ages 4 and up", label: "Dolls and figures, ages 4 and up" },
+    { key: "building and creating ages 5 and up", label: "Building and creating, ages 5 and up" },
+    { key: "games and puzzles ages 6 and up", label: "Games and puzzles, ages 6 and up" },
+    { key: "pretend play ages 3 and up", label: "Pretend play, ages 3 and up" },
+    { key: "music and art ages 4 and up", label: "Music and art toys, ages 4 and up" },
+    { key: "sports and outdoor ages 6 and up", label: "Sports and outdoor, ages 6 and up" },
+    { key: "backyard play", label: "Backyard play — swings, slide, trampoline, sandbox, playhouse" },
+    { key: "kids room decor", label: "Kids room decor" },
+    { key: "kids books", label: "Kids' books — children read and gain intelligence" },
+  ],
   cafe: [
     { key: "all", label: "The whole café menu" },
     { key: "cafe-hot-chocolate", label: "Hot chocolates — pick a topping" },
@@ -9642,7 +9673,7 @@ function GenericPlacePanel(props: {
       >
         Leave {PLACES[placeKey].label} — go back outside to Map and Walk step-by-step
       </button>
-      {(["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends","selfcare"].includes(placeKey) || props.inCart.length + props.onCounter.length + props.scanned.length + props.paid.length + props.bagged.length > 0) && (
+      {(["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends","selfcare","toystore"].includes(placeKey) || props.inCart.length + props.onCounter.length + props.scanned.length + props.paid.length + props.bagged.length > 0) && (
         <CartAndCheckout
             inCart={props.inCart}
             onCounter={props.onCounter}
@@ -9664,7 +9695,7 @@ function GenericPlacePanel(props: {
             say={say}
           />
       )}
-      {["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends","selfcare"].includes(placeKey) && (
+      {["grocery","cafe","restaurant","bakery","bookstore","library","bath","pharmacy","shoestore","babystore","fancystore","foodcourt","furniture","phone","carshop","antique","thrift","cuddly","bulk","oddsends","selfcare","toystore"].includes(placeKey) && (
         <StoreBasketPanel storeLabel={details.heading} basketItems={props.basketItems} say={say} invalidate={invalidate} />
       )}
       {placeKey === "bakery" && (
