@@ -582,3 +582,18 @@ export const serverKeys = sqliteTable("server_keys", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+// Public tank (Selena, 2026-12-31): ONE shared tank on the Map —
+// everyone puts sea catches in, anyone takes creatures out to cook.
+// Lives in the shared database; home tanks are gone.
+export const publicTank = sqliteTable("public_tank", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  species: text("species").notNull(),
+  label: text("label").notNull(),
+  rarity: text("rarity").notNull().default("common"),
+  size: text("size").notNull().default("small"),
+  sellPriceCents: integer("sell_price_cents").notNull().default(500),
+  canCook: integer("can_cook").notNull().default(1),
+  fromUsername: text("from_username").notNull().default(""),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
+});

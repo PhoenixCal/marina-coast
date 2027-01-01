@@ -122,6 +122,7 @@ export function KidsPanel({ children, wardrobe, say, invalidate, placeKey, isHou
   const [roomFor, setRoomFor] = useState<number | null>(null);
   const [readFor, setReadFor] = useState<number | null>(null);
   const autoTried = useRef(0);
+  const renameRefs = useRef<Record<number, HTMLInputElement | null>>({});
 
   // Gentle autonomous moments at home: at most one check every few
   // minutes, server-throttled, chime + plain notice, never spammy.
@@ -149,6 +150,31 @@ export function KidsPanel({ children, wardrobe, say, invalidate, placeKey, isHou
       <h3 className="font-display text-xl font-semibold">Your children</h3>
       {children.map((c) => (
         <div key={c.id} className="mt-4">
+          <div className="mt-2 grid gap-2">
+            <button className={btn} aria-label={`Talk to ${c.name} — right at the top. Food, clothes, places, room, feelings, dreams, everything, right for age ${c.age}`} aria-expanded={talkFor === c.id}
+              onClick={async () => {
+                if (talkFor === c.id) { setTalkFor(null); return; }
+                try { const r = await api.kidTalk({ childId: c.id }); setTopics(r.topics); setTalkFor(c.id); say(r.narration); }
+                catch (e) { say(e instanceof Error ? e.message : "Talk did not open."); }
+              }}>
+              Talk to {c.name} — top, everything they want
+            </button>
+            {talkFor === c.id && topics.map((t) => (
+              <button key={t.topic} className={btn2} aria-label={`Say to ${c.name}: ${t.label}`}
+                onClick={async () => {
+                  try { const r = await api.kidTalk({ childId: c.id, topic: t.topic }); setTopics(r.topics); say(r.narration); invalidate(); }
+                  catch (e) { say(e instanceof Error ? e.message : "That talk did not go through."); }
+                }}>
+                {t.label}
+              </button>
+            ))}
+            {talkFor === c.id && (
+              <>
+                <button className={btn2} aria-label={`Give ${c.name} $5`} onClick={() => void run(() => api.kidGiveMoney({ childId: c.id, amountCents: 500 }))}>Give {c.name} $5.00</button>
+                <button className={btn2} aria-label={`Call ${c.name} home`} onClick={() => void run(() => api.bringChildHome({ childId: c.id }))}>Call {c.name} home</button>
+              </>
+            )}
+          </div>
           {/* Stats button at the very top for this child — popup only,
               never laid out in the swipe line. */}
           <button className={btn} aria-label={`${c.name}'s stats — age, hunger, energy, happiness, intelligence, where they are, likes`} aria-expanded={statsFor === c.id}
@@ -166,36 +192,24 @@ export function KidsPanel({ children, wardrobe, say, invalidate, placeKey, isHou
               <button className={`${btn2} mt-2`} onClick={() => setStatsFor(null)}>Close {c.name}&rsquo;s stats</button>
             </div>
           )}
-          <p className="mt-2 text-lg">{c.name}, age {c.age} — {c.whereabouts}{c.withWhom ? `, with ${c.withWhom}` : ""}.</p>
+          <p className="mt-2 text-lg">{c.name}, age {c.age} — {c.whereabouts}{c.withWhom ? `, with ${c.withWhom}` : ""}. {c.name} grows one year older every real week, and asks and talks always fit their age.</p>
+          <details className="mt-2 rounded-xl border border-[var(--border)] px-3 py-2">
+            <summary className="min-h-11 cursor-pointer text-lg">Rename {c.name} — fix the name you gave them</summary>
+            <label className="mt-2 block text-base">New name for your child
+              <input aria-label={`New name box for ${c.name}`} ref={(el) => { renameRefs.current[c.id] = el; }} defaultValue={c.name} autoComplete="off"
+                className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" />
+            </label>
+            <button className={`${btn} mt-2`} aria-label={`Save the name you gave your child`}
+              onClick={() => { const n = (renameRefs.current[c.id]?.value ?? "").trim(); if (!n) { say("Type or dictate the name first."); return; } void run(() => api.renameChild({ childId: c.id, name: n })); }}>
+              Save name — used everywhere
+            </button>
+          </details>
           <div className="mt-2 grid gap-2">
             {c.age >= 6 && (
               <button className={btn2} aria-label={`Let ${c.name} ask you something — money, a thing at this store, the park, the beach, a store, snacks, toys, books, homework, a sleepover idea, and much more`}
                 onClick={() => void run(() => api.kidAsk({ childId: c.id, placeKey: placeKey ?? "" }))}>
                 {c.name} wants to ask you something
               </button>
-            )}
-            <button className={btn2} aria-label={`Talk to ${c.name} — fresh choices every time`} aria-expanded={talkFor === c.id}
-              onClick={async () => {
-                if (talkFor === c.id) { setTalkFor(null); return; }
-                try { const r = await api.kidTalk({ childId: c.id }); setTopics(r.topics); setTalkFor(c.id); say(r.narration); }
-                catch (e) { say(e instanceof Error ? e.message : "Talk did not open."); }
-              }}>
-              Talk to {c.name}
-            </button>
-            {talkFor === c.id && topics.map((t) => (
-              <button key={t.topic} className={btn2} aria-label={`Say to ${c.name}: ${t.label}`}
-                onClick={async () => {
-                  try { const r = await api.kidTalk({ childId: c.id, topic: t.topic }); setTopics(r.topics); say(r.narration); invalidate(); }
-                  catch (e) { say(e instanceof Error ? e.message : "That talk did not go through."); }
-                }}>
-                {t.label}
-              </button>
-            ))}
-            {talkFor === c.id && (
-              <>
-                <button className={btn2} aria-label={`Give ${c.name} $5`} onClick={() => void run(() => api.kidGiveMoney({ childId: c.id, amountCents: 500 }))}>Give {c.name} $5.00</button>
-                <button className={btn2} aria-label={`Call ${c.name} home`} onClick={() => void run(() => api.bringChildHome({ childId: c.id }))}>Call {c.name} home</button>
-              </>
             )}
             <button className={btn2} aria-label={`${c.name} reads a kids' book and gains intelligence`} aria-expanded={readFor === c.id}
               onClick={() => setReadFor(readFor === c.id ? null : c.id)}>
@@ -301,6 +315,42 @@ export function FindMyChild({ children, others, say, onGoPlace, onGoHome }: {
             }}>
             Go to my child — {c.name}
           </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Talk in the Phone tab, right beside Find my child (Selena,
+ *  2026-12-31): kids tell you what they want — room, food, clothes,
+ *  places, everything — always right for their age. */
+export function TalkToKids({ children, say, invalidate }: { children: Kid[]; say: Say; invalidate: () => void }) {
+  const [talkFor, setTalkFor] = useState<number | null>(null);
+  const [topics, setTopics] = useState<{ topic: string; label: string }[]>([]);
+  if (children.length === 0) return null;
+  return (
+    <section className={box} aria-label="Talk to my child">
+      <h3 className="font-display text-xl font-semibold">Talk to my child — Phone</h3>
+      <p className="mt-1 text-base">Right beside Find my child. Your kids tell you what they want: their room, food, clothes, places to go, feelings, dreams — everything, always right for their age. They grow one year older every real week.</p>
+      {children.map((c) => (
+        <div key={c.id} className="mt-3 grid gap-2">
+          <button className={btn} aria-label={`Talk to ${c.name}, age ${c.age}`} aria-expanded={talkFor === c.id}
+            onClick={async () => {
+              if (talkFor === c.id) { setTalkFor(null); return; }
+              try { const r = await api.kidTalk({ childId: c.id }); setTopics(r.topics); setTalkFor(c.id); say(r.narration); }
+              catch (e) { say(e instanceof Error ? e.message : "Talk did not open."); }
+            }}>
+            Talk to {c.name}
+          </button>
+          {talkFor === c.id && topics.map((t) => (
+            <button key={t.topic} className={btn2} aria-label={`Say to ${c.name}: ${t.label}`}
+              onClick={async () => {
+                try { const r = await api.kidTalk({ childId: c.id, topic: t.topic }); setTopics(r.topics); say(r.narration); invalidate(); }
+                catch (e) { say(e instanceof Error ? e.message : "That talk did not go through."); }
+              }}>
+              {t.label}
+            </button>
+          ))}
         </div>
       ))}
     </section>

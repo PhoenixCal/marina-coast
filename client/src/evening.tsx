@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { playChime, playEat, playPageTurns, playPicked } from "./sounds";
+import { RECIPES, RECIPE_SECTIONS, type Recipe } from "./recipes";
 type Say=(t:string,o?:{assertive?:boolean})=>void;
 const btn="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]";
 const btn2="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg";
@@ -139,66 +140,155 @@ export function LibraryLearn({say,invalidate,wardrobe}:{say:Say;invalidate:()=>v
  </section>;
 }
 
-export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string}[];children:{id:number;name:string}[]}){
- const [room,setRoom]=useState("");const [selected,setSelected]=useState<number[]>([]);const [bowl,setBowl]=useState<string[]>([]);const [plate,setPlate]=useState<string[]>([]);
- const fridge=wardrobe.filter(w=>["fridge","pantry","freezer","cabinets"].includes(w.homePlace));
- const counter=wardrobe.filter(w=>w.homePlace==="counter");const table=wardrobe.filter(w=>w.homePlace==="table");
- const eat=async(name:string,crunch:boolean)=>{for(let n=0;n<8;n++){say(`Bite ${n+1} of 8 of ${name}.`);await playPicked(crunch?"eat-4":"eat-14");}say(`Finished ${name}. Throw trash away if you need to clean your spot.`);};
- const move=async(id:number,place:"counter"|"table",label:string)=>{try{const r=await api.placeHomeItem({id,place});say(r.narration+" "+label);invalidate();}catch(e){say(e instanceof Error?e.message:"Move failed.");}};
+export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string}[];children:{id:number;name:string;age?:number}[]}) {
+ // Kitchen declutter (Selena, 2026-12-31): Walk to kitchen first, then
+ // ONLY categories — Fridge / Pantry / Cabinets / Counter / Stove /
+ // Table / Recipes. Tap one, only that opens. No Serve button ever:
+ // guests ask for something specific from what you actually have,
+ // and plates go on the table for guests and kids automatically.
+ const [inside,setInside]=useState(false); const [cat,setCat]=useState("");
+ const [section,setSection]=useState(""); const [recipe,setRecipe]=useState<Recipe|null>(null); const [step,setStep]=useState(0);
+ const [tableFood,setTableFood]=useState<string[]>([]); const [guest,setGuest]=useState(false); const [bowl,setBowl]=useState<string[]>([]);
+ const snackRef=useRef(0);
+ const byPlace=(places:string[])=>wardrobe.filter(w=>places.includes(w.homePlace));
+ const fridge=byPlace(["fridge","freezer"]); const pantry=byPlace(["pantry"]); const cabinets=byPlace(["cabinets"]);
+ const counter=byPlace(["counter"]); const tableItems=byPlace(["table"]);
+ const diningTable=wardrobe.find(w=>w.name.toLowerCase().includes("dining table"));
+ const eatingKids=children.filter(c=>(c.age??6)>=2);
+ const everyone=[...eatingKids.map(c=>c.name),...(guest?["Maya, your guest"]:[])];
+ const eatBites=async(name:string,crunch:boolean)=>{for(let n=0;n<8;n++){say(`Bite ${n+1} of 8 of ${name}.`);await playPicked(crunch?"eat-4":"eat-14");}};
+ const move=async(id:number,place:"counter"|"table"|"garage",label:string)=>{try{const r=await api.placeHomeItem({id,place});say(r.narration+" "+label);invalidate();}catch(e){say(e instanceof Error?e.message:"Move failed.");}};
+ const finishCooking=(food:string)=>{
+   setTableFood(prev=>[...prev,food]); setRecipe(null); setStep(0); setCat("Table");
+   say(`${food} is ready! You put plates on the table and spoon ${food} onto each plate${everyone.length?` — a plate for you, and plates for ${everyone.join(" and ")} too, automatically. Everyone comes to the table together`:""}. Now: Walk to table and eat ${food}.`);
+ };
+ const eatAtTable=async(food:string)=>{
+   say(`You walk to the table and sit down. Your plate of ${food} is right in front of you${everyone.length?`, and ${everyone.join(" and ")} ${everyone.length===1?"is":"are"} at the table with you, plates in front of them too`:""}.`);
+   await eatBites(food,/chip|crisp|taco|nacho|cookie|cracker|popcorn|churro/.test(food.toLowerCase()));
+   try{const r=await api.eatAtTable({food,childIds:eatingKids.map(c=>c.id)});say(r.narration+" Throw trash away if you need to clean your spot.");}catch{/* narration already given */}
+   setTableFood(prev=>prev.filter(f=>f!==food)); invalidate();
+ };
+ // Snacks left on the table: kids and guests occasionally come eat
+ // some, and the game lets you know who ate what (Selena 2026-12-31).
+ useEffect(()=>{
+   if(!tableItems.length||!everyone.length)return;
+   const t=window.setInterval(()=>{
+     if(Date.now()-snackRef.current<180000)return;
+     if(Math.random()>0.5)return;
+     const snack=tableItems[Math.floor(Math.random()*tableItems.length)]!;
+     const who=everyone[Math.floor(Math.random()*everyone.length)]!;
+     snackRef.current=Date.now();
+     say(`${who} came to the table and ate some of the ${snack.name.toLowerCase()} you left there.`);
+   },60000);
+   return()=>window.clearInterval(t);
+ },[tableItems.length,everyone.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+ const itemButtons=(items:typeof wardrobe,from:string)=>items.length===0
+   ?<p className="text-base">Nothing here yet. Shop at Fresh and Go — grocery store, or order in the Phone delivery app; groceries put themselves away here.</p>
+   :items.map(f=><div key={f.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-3">
+     <p className="text-lg">{f.color?`${f.color} `:""}{f.name} — in the {from}</p>
+     {from!=="counter"&&<button className={btn2+" mt-2"} onClick={()=>void move(f.id,"counter",`${f.name} is on the counter, ready to cook or eat.`)}>Put {f.name} on counter</button>}
+     <button className={btn2+" mt-2"} onClick={()=>void move(f.id,"table",`${f.name} is on your table. Walk to table and eat it there — kids and guests may come eat some too, and you'll hear who ate what.`)}>Place {f.name} on table</button>
+     {from==="counter"&&/bacon/.test(f.name.toLowerCase())&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");finishCooking("crispy bacon");}}>Cook bacon in the pan</button>}
+     {from==="counter"&&/egg/.test(f.name.toLowerCase())&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");finishCooking("fried eggs");}}>Cook eggs in the pan</button>}
+     {from==="counter"&&/can|pineapple|fruit cocktail/.test(f.name.toLowerCase())&&<>
+       <button className={btn2+" mt-2"} onClick={async()=>{await playPicked("eat-13");say(`Open can: the can opener turns, the lid pops. Eat ${f.name} right out of the can at the table, or pour it into the mixing bowl.`);}}>Open can — {f.name}</button>
+       <button className={btn2+" mt-2"} onClick={()=>{setBowl([...bowl,f.name]);say(`Poured ${f.name} into the mixing bowl. Add more, then Stir or Mix.`);}}>Pour {f.name} into the mixing bowl</button></>}
+   </div>);
+ const cats=["Fridge","Pantry","Cabinets","Counter","Stove","Table","Recipes"];
  return <section className={box}><h3 className="font-display text-xl font-semibold">Your kitchen — right next to the front door</h3>
- <p className="mt-1 text-base">The whole kitchen is together by the front door: pantry, stove, fridge, toaster, microwave, and coffee machine. Room options only appear after you walk to that room.</p>
- <button className={btn+" mt-2"} onClick={()=>{setRoom("kitchen");say("You walk to the kitchen, right next to the front door. Kitchen options are open: Walk to fridge, Walk to pantry, stove with pan and pot ready, toaster, microwave, coffee machine, mixing bowls, and your table.");}}>Walk to kitchen</button>
- {room==="kitchen"&&<><button className={btn2+" mt-2"} onClick={()=>{setRoom("fridge");say(`You walk to the fridge. Inside and in the pantry: ${fridge.length?fridge.map(f=>f.name).join(", "):"nothing yet — order groceries in the Phone delivery app or shop at Fresh and Go"}. Select items, then Put on counter.`);}}>Walk to fridge</button>
- <button className={btn2+" mt-2"} onClick={()=>say("Stove: pan and pot are already on the stove, no equipping. Cook bacon, cook egg, and recipe steps are in the kitchen below.")}>Walk to stove — pan and pot ready</button>
- <button className={btn2+" mt-2"} onClick={()=>say("Toaster, microwave, and coffee machine are here in the kitchen, ready to use below.")}>Walk to toaster, microwave, and coffee machine</button></>}
- {room==="fridge"&&<>{fridge.map(f=><button key={f.id} className={btn2+" mt-2"} aria-pressed={selected.includes(f.id)} onClick={()=>{setSelected(selected.includes(f.id)?selected.filter(x=>x!==f.id):[...selected,f.id]);say(`${f.name} ${selected.includes(f.id)?"unselected":"selected"}.`);}}>{selected.includes(f.id)?"✓ Selected: ":"Select "}{f.name} from the {f.homePlace}</button>)}
- {selected.length>0&&<button className={btn+" mt-2"} onClick={async()=>{for(const id of selected)await api.placeHomeItem({id,place:"counter"});say("Put on counter: your selected items are on the counter, each with its own Cook or Eat options below. Remaining ingredients keep their options.");setSelected([]);invalidate();}}>Put on counter — selected items</button>}</>}
- <h4 className="mt-4 text-lg font-semibold">On the counter</h4>
- {counter.length===0&&<p className="text-base">Counter is empty. Walk to fridge, select eggs and bacon, Put on counter.</p>}
- {counter.map(f=>{const n=f.name.toLowerCase();const snack=/chip|cookie|donut|doughnut|cracker|candy|granola|fruit/.test(n);const can=/can|pineapple|fruit cocktail/.test(n);return <div key={f.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-3"><p className="text-lg">{f.name} — on the counter</p>
- {/bacon/.test(n)&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");say("Cook bacon: bacon sizzles in the pan, curling and crisping. Bacon is ready! Take it off and put it on a plate below.");setPlate([...plate,"bacon"]);}}>Cook bacon</button>}
- {/egg/.test(n)&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");say("Cook egg: egg sizzles in the pan until the white is set and the yolk is just how you like it. Egg is ready — put it on a plate.");setPlate([...plate,"egg"]);}}>Cook egg</button>}
- {snack&&<button className={btn+" mt-2"} onClick={()=>void eat(f.name,/chip|cracker/.test(n))}>Eat {f.name} — snack, eat it directly</button>}
- {can&&<><button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-13");say(`Open can: the can opener turns, the lid pops. You can eat ${f.name} right out of the can, or pour it into the mixing bowl.`);}}>Open can — {f.name}</button>
- <button className={btn2+" mt-2"} onClick={()=>void eat(f.name,false)}>Eat {f.name} out of the can</button>
- <button className={btn2+" mt-2"} onClick={()=>{setBowl([...bowl,f.name]);say(`Poured ${f.name} into the mixing bowl. Add more, then Stir or Mix.`);}}>Pour {f.name} into the mixing bowl</button></>}
- <button className={btn2+" mt-2"} onClick={()=>void move(f.id,"table",`${f.name} is on your table. Eat it there below.`)}>Place {f.name} on table</button>
- {children.map(c=><button key={c.id} className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.serveChild({childId:c.id,food:f.name});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Serve failed.");}}}>Serve {f.name} to {c.name}</button>)}
- </div>;})}
- {plate.length>0&&<div className="mt-3"><p className="text-lg">On your plate: {plate.join(", ")}.</p><button className={btn+" mt-2"} onClick={()=>void eat(plate.join(" and "),true)}>Eat from my plate — eight bites</button>
- {children.map(c=><button key={c.id} className={btn2+" mt-2"} onClick={async()=>{const r=await api.serveChild({childId:c.id,food:plate.join(" and ")});say(r.narration);setPlate([]);invalidate();}}>Serve plate to {c.name}</button>)}</div>}
- <h4 className="mt-4 text-lg font-semibold">Mixing bowl — anything mixable or baking</h4>
- <p className="text-base">{bowl.length?`In the mixing bowl: ${bowl.join(", ")}.`:"Mixing bowl is empty. Open a can on the counter and pour it in, or add baking ingredients."}</p>
- {bowl.length>0&&<button className={btn+" mt-2"} onClick={()=>{const made=bowl.some(b=>/fruit cocktail|pineapple/.test(b.toLowerCase()))?"fruit cocktail":"your creation";say(`Stir, stir, mix it all around. Oh — you made ${made}! Eat it below, or keep adding.`);setPlate([...plate,made]);setBowl([]);}}>Stir / Mix the mixing bowl</button>}
- <h4 className="mt-4 text-lg font-semibold">At your table</h4>
- {table.length===0?<p className="text-base">Nothing on the table. Place snacks on the table from the counter — chips and a granola bar, then Eat each one right there.</p>:<><p className="text-base">On table: {table.map(t=>t.name).join(", ")}.</p>{table.map(t=><button key={t.id} className={btn+" mt-2"} onClick={()=>void eat(t.name,/chip|cracker/.test(t.name.toLowerCase()))}>Eat {t.name} at the table</button>)}</>}
- {children.map(c=><p key={c.id} className="mt-3 text-base">{c.name} is hungry. Make food, then tap Serve to {c.name} on the counter or plate.</p>)}
+ <p className="mt-1 text-base">Walk to kitchen first. Then only categories: Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Tap one and only that opens — nothing kitchen cluttering your home list.</p>
+ {!inside&&<button className={btn+" mt-2"} onClick={()=>{setInside(true);say("You walk to the kitchen, right next to the front door. Categories: Fridge. Pantry. Cabinets. Counter. Stove. Table. Recipes. Tap one.");}}>Walk to kitchen</button>}
+ {inside&&<>
+ {cats.map(c=><button key={c} className={(cat===c?btn:btn2)+" mt-2"} aria-expanded={cat===c} onClick={()=>{setCat(cat===c?"":c);say(cat===c?`${c} closed. Kitchen categories: Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes.`:`${c} open.`);}}>{c} — kitchen category</button>)}
+ {cat==="Fridge"&&<><h4 className="mt-3 text-lg font-semibold">Fridge and freezer</h4>{itemButtons(fridge,"fridge")}</>}
+ {cat==="Pantry"&&<><h4 className="mt-3 text-lg font-semibold">Pantry</h4>{itemButtons(pantry,"pantry")}</>}
+ {cat==="Cabinets"&&<><h4 className="mt-3 text-lg font-semibold">Kitchen cabinets — dishes and food put away here</h4>{itemButtons(cabinets,"cabinets")}</>}
+ {cat==="Counter"&&<><h4 className="mt-3 text-lg font-semibold">Counter</h4>{itemButtons(counter,"counter")}
+   <p className="mt-3 text-base">{bowl.length?`In the mixing bowl: ${bowl.join(", ")}.`:"Mixing bowl is empty. Open a can on the counter and pour it in, or add baking ingredients."}</p>
+   {bowl.length>0&&<button className={btn+" mt-2"} onClick={()=>{const made=bowl.some(b=>/fruit cocktail|pineapple/.test(b.toLowerCase()))?"fruit cocktail":"your mixing bowl creation";setBowl([]);finishCooking(made);}}>Stir / Mix the mixing bowl</button>}
+   <p className="mt-3 text-base">Toaster, microwave, and coffee machine are here on the counter, ready. Toast bread for sandwiches, heat leftovers, brew coffee — recipes in the Recipes category use them step by step.</p></>}
+ {cat==="Stove"&&<><h4 className="mt-3 text-lg font-semibold">Stove — pan and pot already on, no equipping</h4>
+   <p className="text-base">The pan and pot sit on the stove ready. Pick a recipe and every step tells you exactly what goes in the pan or pot, in order, no burning.</p>
+   <button className={btn+" mt-2"} onClick={()=>{setCat("Recipes");say("Recipes open. Sections: Breakfast, Lunch, Dinner, Desserts, Snacks. All cuisines — Mexican, Italian, American, Asian, everything.");}}>Open Recipes — cook step by step</button></>}
+ {cat==="Table"&&<><h4 className="mt-3 text-lg font-semibold">Table — eat here together</h4>
+   <p className="text-base">{diningTable?`Your ${diningTable.color?diningTable.color+" ":""}${diningTable.name} is here${diningTable.homePlace==="garage"?" — wait, it's in your garage right now; place it back from the Garage":""}. Every home starts with a basic two-chair dining table.`:"No dining table right now — Comfort Overall — furniture shop has dining sets, and a basic two-chair table came with your home."}</p>
+   {diningTable&&diningTable.homePlace!=="garage"&&<><button className={btn2+" mt-2"} onClick={()=>void move(diningTable.id,"garage","Your dining table is in the garage. Place it back any time from Garage, inside your home list.")}>Put dining table in garage</button>
+   <button className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.sellOwnedItem({id:diningTable.id});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Sell failed.");}}}>Sell dining table</button></>}
+   {tableFood.map(food=><button key={food} className={btn+" mt-2"} onClick={()=>void eatAtTable(food)}>Walk to table and eat {food}</button>)}
+   {tableItems.map(t=><button key={t.id} className={btn+" mt-2"} onClick={()=>void eatAtTable(t.name)}>Walk to table and eat {t.name}</button>)}
+   {tableFood.length===0&&tableItems.length===0&&<p className="text-base">Nothing on the table yet. Cook a recipe, or place a snack on the table from the Fridge, Pantry, Cabinets, or Counter.</p>}
+   {!guest&&<button className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.hostVisitor({mode:"invite"});setGuest(true);say(r.narration);}catch(e){say(e instanceof Error?e.message:"Invite failed.");}}}>Invite Maya, your friend, over for food</button>}
+   {guest&&<><p className="mt-3 text-base">Maya is here with you. She will tell you exactly what she wants, from what you actually have. When you cook, plates go on the table for Maya{eatingKids.length?` and ${eatingKids.map(c=>c.name).join(", ")}`:""} automatically — everyone eats together.</p>
+   <button className={btn+" mt-2"} onClick={async()=>{try{const r=await api.guestFoodRequest({});say(r.narration);}catch(e){say(e instanceof Error?e.message:"Maya got shy.");}}}>Maya, what would you like to eat?</button>
+   <button className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.hostVisitor({mode:"hangout"});say(r.narration);}catch(e){say(e instanceof Error?e.message:"Hangout failed.");}}}>Hang out with Maya</button>
+   <button className={btn2+" mt-2"} onClick={()=>{setGuest(false);say("Maya hugs you goodbye and heads home. Come back soon, Maya!");}}>Say goodbye to Maya</button></>}
+   {eatingKids.map(c=><p key={c.id} className="mt-2 text-base">{c.name} eats at the table with you — when you cook, a plate for {c.name} goes on the table automatically. Talk to {c.name} at the top of Your children, or in your Phone beside Find my child.</p>)}
+ </>}
+ {cat==="Recipes"&&<><h4 className="mt-3 text-lg font-semibold">Recipes — step by step, all cuisines</h4>
+   <p className="text-base">Sections: Breakfast (cereal lives here, with eggs, pancakes, and bacon), Lunch, Dinner (Mexican, Italian, American, Asian, everything), Desserts, Snacks. {RECIPES.length} recipes, tons of options. Cook step by step, food goes on plates on the table, then Walk to table and eat.</p>
+   {RECIPE_SECTIONS.map(sec=><button key={sec} className={(section===sec?btn:btn2)+" mt-2"} aria-expanded={section===sec} onClick={()=>{setSection(section===sec?"":sec);setRecipe(null);say(section===sec?`${sec} closed.`:`${sec} recipes: ${RECIPES.filter(r=>r.section===sec).map(r=>r.name).join(". ")}.`);}}>{sec} — recipe section</button>)}
+   {section&&!recipe&&RECIPES.filter(r=>r.section===section).map(r=>{
+     const have=wardrobe.map(w=>w.name.toLowerCase());
+     const missing=r.needs.filter(n=>!have.some(h=>h.includes(n)||n.includes(h)));
+     return <button key={r.name} className={btn2+" mt-2"} onClick={()=>{setRecipe(r);setStep(0);say(`${r.name} — ${r.cuisine} ${r.section.toLowerCase()}. You need: ${r.needs.join(", ")}.${missing.length?` Missing from your kitchen: ${missing.join(", ")} — shop at Fresh and Go or order delivery, or cook it anyway and pretend with what you have.`:" You have everything!"}. Step 1 of ${r.steps.length} is next.`);}}>{r.name} — {r.cuisine}{missing.length?` (missing ${missing.join(", ")})`:""}</button>;
+   })}
+   {recipe&&<div className="mt-3 rounded-xl border border-[var(--border)] px-3 py-3">
+     <p className="text-lg font-semibold">{recipe.name} — {recipe.cuisine}, step {Math.min(step+1,recipe.steps.length)} of {recipe.steps.length}</p>
+     {step<recipe.steps.length
+       ?<button className={btn+" mt-2"} onClick={async()=>{await playPicked(/cereal/.test(recipe.name.toLowerCase())?"eat-3":"eat-8");say(`Step ${step+1}: ${recipe.steps[step]}`);setStep(step+1);}}>Step {step+1}: {recipe.steps[step]}</button>
+       :<button className={btn+" mt-2"} onClick={()=>finishCooking(recipe.name.toLowerCase())}>Put plates on the table — {recipe.name} is ready</button>}
+     <button className={btn2+" mt-2"} onClick={()=>{setRecipe(null);setStep(0);say("Recipe put away. Pick another, or close Recipes.");}}>Stop this recipe</button>
+   </div>}
+ </>}
+ </>}
  </section>;
 }
 
-export function LinenCloset({say,invalidate,wardrobe}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string}[]}){
- const [cat,setCat]=useState("");
- const cats:[string,(w:{name:string;category:string})=>boolean][]=[["blankets",w=>/blanket|quilt|throw/.test(w.name.toLowerCase())],["sheets and linens",w=>/sheet|curtain|towel|pillow|rug|scarf|linen/.test(w.name.toLowerCase())],["shoes",w=>w.category==="shoes"],["materials",w=>true]];
- const items=wardrobe.filter(w=>w.homePlace==="linen-closet"||w.homePlace==="closet"||w.homePlace==="");
- return <section className={box}><h3 className="font-display text-xl font-semibold">Linen closet — blankets, shoes, linens and materials</h3>
- <p className="mt-1 text-base">Your supplies closet is now your linen closet, with labeled categories. Tap a category to hear just those things. Move options live in each item's popup, so they never get in the way.</p>
- {cats.map(([label,test])=><div key={label}><button className={btn2+" mt-2"} aria-expanded={cat===label} onClick={()=>{setCat(cat===label?"":label);const list=items.filter(test);say(cat===label?`${label} closed.`:`${label}: ${list.length?list.map(w=>`${w.color?w.color+" ":""}${w.name}`).join(", "):"nothing here yet"}.`);}}>{label} — linen closet category</button>
- {cat===label&&items.filter(test).map(w=><details key={w.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-2"><summary className="min-h-11 cursor-pointer text-lg">{w.color?`${w.color} `:""}{w.name}</summary>
+export function LinenCloset({say,invalidate,wardrobe}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string}[]}) {
+ // Categorized like the closets players love (Selena, 2026-12-31),
+ // collapsed until opened so home stays calm.
+ const [open,setOpen]=useState(false); const [cat,setCat]=useState("");
+ const cats:[string,RegExp][]=[
+   ["Blankets and quilts",/blanket|quilt|throw/],["Sheets and sheet sets",/sheet/],
+   ["Towels",/towel/],["Pillows",/pillow/],["Curtains",/curtain/],
+   ["Rugs and bath mats",/rug|bath mat/],["Scarves",/scarf|scarves/],
+   ["Shoes",/shoe|boot|sandal|flat|heel/],["Materials and everything else",/.*/]];
+ const items=wardrobe.filter(w=>["linen-closet","closet",""].includes(w.homePlace)&&w.category!=="food");
+ const claimed=new Set<number>(); const grouped=cats.map(([label,re])=>{
+   const list=items.filter(w=>!claimed.has(w.id)&&(label==="Shoes"?w.category==="shoes":re.test(w.name.toLowerCase())));
+   list.forEach(w=>claimed.add(w.id)); return [label,list] as const;
+ });
+ return <section className={box}><h3 className="font-display text-xl font-semibold">Linen closet — categorized</h3>
+ {!open&&<button className={btn+" mt-2"} onClick={()=>{setOpen(true);say(`Linen closet open. Categories: ${grouped.map(([l,list])=>`${l}, ${list.length}`).join(". ")}. Tap a category to hear just those things.`);}}>Open linen closet</button>}
+ {open&&<><p className="mt-1 text-base">Categories like your clothing closet — tap one, only that opens. Move options live inside each item.</p>
+ {grouped.map(([label,list])=><div key={label}><button className={(cat===label?btn:btn2)+" mt-2"} aria-expanded={cat===label} onClick={()=>{setCat(cat===label?"":label);say(cat===label?`${label} closed.`:`${label}: ${list.length?list.map(w=>`${w.color?w.color+" ":""}${w.name}`).join(", "):"nothing here yet"}.`);}}>{label} — linen closet category, {list.length} items</button>
+ {cat===label&&list.map(w=><details key={w.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-2"><summary className="min-h-11 cursor-pointer text-lg">{w.color?`${w.color} `:""}{w.name}</summary>
  <button className={btn2+" mt-2"} onClick={async()=>{const r=await api.placeHomeItem({id:w.id,place:"linen-closet"});say(r.narration);invalidate();}}>Move {w.name} to linen closet</button>
  <button className={btn2+" mt-2"} onClick={async()=>{const r=await api.placeHomeItem({id:w.id,place:"bedroom"});say(r.narration);invalidate();}}>Move {w.name} to bedroom / on my bed</button>
  <button className={btn2+" mt-2"} onClick={async()=>{const r=await api.placeHomeItem({id:w.id,place:"bathroom"});say(r.narration);invalidate();}}>Move {w.name} to bathroom</button></details>)}</div>)}
+ <button className={btn2+" mt-2"} onClick={()=>{setOpen(false);setCat("");say("Linen closet closed.");}}>Close linen closet</button></>}
  </section>;
 }
 
-export function GaragePanel({say,invalidate,wardrobe}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string;placement?:string|null}[]}){
+export function GaragePanel({say,invalidate,wardrobe}:{say:Say;invalidate:()=>void;wardrobe:{id:number;name:string;homePlace:string;category:string;color?:string;placement?:string|null}[]}) {
+ // Garage declutter (Selena, 2026-12-31): put/move/sell options ONLY
+ // show when the player clicks Garage — never a long list at the
+ // bottom of home.
+ const [open,setOpen]=useState(false);
  const items=wardrobe.filter(w=>w.homePlace==="garage"||w.category==="furniture");
+ const inGarage=items.filter(w=>w.homePlace==="garage");
  const spots=["living room, against the wall","living room, by the window","bedroom, beside the bed","bedroom, at the foot of the bed","kitchen, in the corner","living room, in the corner"];
- return <section className={box}><h3 className="font-display text-xl font-semibold">Garage — furniture waiting to be placed</h3>
- <p className="mt-1 text-base">Furniture you buy waits in your garage, labeled by color and item — like blue sofa. Tap Place and choose wherever you want it.</p>
- {items.length===0?<p className="text-base">Garage is empty. Buy furniture at Comfort Overall — furniture shop; stock rotates about every two minutes, pick your color in the popup, then Buy or Add to cart.</p>:items.map(w=><details key={w.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-2"><summary className="min-h-11 cursor-pointer text-lg">{w.color?`${w.color} `:""}{w.name}{w.placement?` — ${w.placement}`:""}</summary>
- {spots.map(spot=><button key={spot} className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.placeFurniture({id:w.id,placement:spot as never});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Place failed.");}}}>Place {w.color?`${w.color} `:""}{w.name} — {spot}</button>)}</details>)}
+ return <section className={box}><h3 className="font-display text-xl font-semibold">Garage</h3>
+ {!open&&<button className={btn+" mt-2"} onClick={()=>{setOpen(true);say(`Garage open. ${inGarage.length?`In your garage: ${inGarage.map(w=>`${w.color?w.color+" ":""}${w.name}`).join(", ")}.`:"Your garage is empty."} Put-in-garage, place, and sell options are only in here.`);}}>Open Garage — furniture, put away, sell</button>}
+ {open&&<><p className="mt-1 text-base">Furniture you buy waits in your garage, labeled by color and item. Place it, put things away here, or sell — all inside Garage, never cluttering home.</p>
+ {items.length===0?<p className="text-base">Garage is empty. Buy furniture at Comfort Overall — furniture shop; pick your color in the popup, then Buy or Add to cart.</p>:items.map(w=><details key={w.id} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-2"><summary className="min-h-11 cursor-pointer text-lg">{w.color?`${w.color} `:""}{w.name}{w.homePlace==="garage"?" — in garage":w.placement?` — ${w.placement}`:""}</summary>
+ {w.homePlace!=="garage"&&<button className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.placeHomeItem({id:w.id,place:"garage"});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Move failed.");}}}>Put {w.color?`${w.color} `:""}{w.name} in garage</button>}
+ {spots.map(spot=><button key={spot} className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.placeFurniture({id:w.id,placement:spot as never});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Place failed.");}}}>Place {w.color?`${w.color} `:""}{w.name} — {spot}</button>)}
+ <button className={btn2+" mt-2"} onClick={async()=>{try{const r=await api.sellOwnedItem({id:w.id});say(r.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Sell failed.");}}}>Sell {w.color?`${w.color} `:""}{w.name}</button></details>)}
+ <button className={btn2+" mt-2"} onClick={()=>{setOpen(false);say("Garage closed.");}}>Close Garage</button></>}
  </section>;
 }
+
 export function RotatingNote({place}:{place:string}){
  const [tick,setTick]=useState(0);
  useEffect(()=>{const t=window.setInterval(()=>setTick(x=>x+1),110000);return()=>window.clearInterval(t);},[]);

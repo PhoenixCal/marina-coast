@@ -565,6 +565,7 @@ const PHONE_ACTIONS = new Set([
   "listDoorVisits", "respondDoorVisit", "togetherActivity",
   "syncMyArea", "listNearby", "sendGift", "listGifts", "collectGift",
   "getPushKey", "registerPush", "syncChildPresence", "listChildPresence",
+  "listPublicTank", "addPublicTank", "takePublicTank",
 ]);
 
 // A phone profile belongs to its account, not to a device: the secret
@@ -868,7 +869,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = `${req.method} ${url.pathname}`;
 
-    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-30-kids-wonder-toys" });
+    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-31-big-batch" });
 
     if (route === "GET /api/me") {
       const account = await currentAccount(req);

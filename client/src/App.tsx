@@ -6,7 +6,7 @@ import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem, phoneDeviceSecret } from "./phone";
 import { DeliveryApp, JobsApp, LibraryLearn, KitchenHome, LinenCloset, GaragePanel, RotatingNote } from "./evening";
-import { KidsPanel, KidAskPopup, FindMyChild, useChildPresence } from "./kids";
+import { KidsPanel, KidAskPopup, FindMyChild, TalkToKids, useChildPresence } from "./kids";
 import { KitchenInteractive, HospitalInteractive, BakeryCards, RestaurantWork, TruckInteractive, SideQuests, JobDepth } from "./interactive";
 import { ApartmentsPanel as SocialApartmentsPanel, MailboxPanel, NotificationsPanel, SocialAnnouncer, StoreBasketPanel, homeLabelFor } from "./social";
 import {
@@ -72,7 +72,7 @@ type NewPlaceKey =
   | "bookstore" | "library" | "carshop" | "bank" | "dmv" | "antique"
   | "thrift" | "phone" | "daycare" | "hospital" | "park" | "cityhall" | "leasing"
   | "cuddly" | "bulk" | "seashop" | "oddsends" | "beach" | "pier"
-  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "pharmacy" | "shoestore" | "babystore" | "fancystore" | "foodcourt" | "selfcare" | "toystore";
+  | "castingdock" | "houses" | "atm" | "adoption" | "bath" | "pharmacy" | "shoestore" | "babystore" | "fancystore" | "foodcourt" | "selfcare" | "toystore" | "tank";
 type PlaceKey = "store" | "music" | NewPlaceKey;
 /** Everywhere the map can take you, including back home. */
 type DestKey = PlaceKey | "home";
@@ -140,6 +140,7 @@ const PLACES: Record<DestKey, PlaceInfo> = {
   adoption: { label: "Marina Family Center — adoption center", pos: { x: 2, y: 3 }, enterLabel: "Enter Marina Family Center — adoption center" },
   selfcare: { label: "self care — self-care store", pos: { x: 3, y: 3 }, enterLabel: "Enter self care — self-care store" },
   toystore: { label: "Wonder Toys — toy store", pos: { x: 1, y: 3 }, enterLabel: "Enter Wonder Toys — toy store" },
+  tank: { label: "Go to tank — public tank", pos: { x: -3, y: 1 }, enterLabel: "Go to tank — public tank, shared by everyone" },
 };
 
 /** New-update popup (Selena, 2026-12-29): when a new version is
@@ -147,8 +148,17 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-30-kids-wonder-toys";
+const UPDATE_VERSION = "2026-12-31-big-batch";
 const UPDATE_NOTES = [
+  "Talk to your kids is fixed and easy to find: Talk to your child is at the very top of Your children at home, in your Phone tab right beside Find my child, and right there with you at the park and stores. The name YOU gave your child is the name everywhere now — stats, asks, Find my child, hungry notices, and the table — and you can rename your child any time in Your children if the game had the wrong name.",
+  "Kids talk about everything, not just their room: what food they want, clothes, places, toys, books, friends, feelings, dreams, and daily life — always right for their age, so a grown-up child never asks for toys. And kids age now: one year older every real week, and what they ask and talk about grows with them.",
+  "Kitchen decluttered: Walk to kitchen first, then only categories — Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Tap one and only that opens. Nothing kitchen cluttering your home list anymore.",
+  "Recipes with tons of step-by-step options in sections: Breakfast (cereal lives in Breakfast, with eggs, pancakes, and bacon), Lunch, Dinner with all cuisines — Mexican, Italian, American, Asian, Greek, Indian, Thai, Japanese, everything — plus Desserts and Snacks. Cook step by step, plates go on the table, then Walk to table and eat what you placed there.",
+  "Every home has a basic two-chair dining table now. Eat cooked food and snacks at the table, plate in front of you. Put the table in your garage or sell it if you buy a fancier one — garage options only show when you click Garage, never a confusing list at the bottom of home.",
+  "No more Serve button, ever. Guests tell you exactly what they want — can you make me this — from what you actually have in your fridge, pantry, and cabinets. When you cook, plates go on the table for your guests and your kids automatically and everyone eats together. Snacks left on the table: kids and guests occasionally come eat some, and the game tells you who ate what.",
+  "Public tank on the Map: Go to tank — public tank. The home tank clutter is gone. Everyone can put caught sea creatures in the public tank, and anyone can take creatures out to cook. Share a catch, take a shrimp for dinner.",
+  "Comfort Overall — furniture shop has lots of kitchenware now: plates, bowls, cups, glasses, mugs, and more cutlery, all extremely descriptive with patterns and colors. Kitchenware puts itself away in your kitchen cabinets.",
+  "Linen closet categorized like the closets you love: blankets and quilts, sheets, towels, pillows, curtains, rugs and bath mats, scarves, shoes, materials — tap a category, only that opens.",
   "Kids system is here! Kids age 6 and up ask you for things wherever you go together — money, a specific real item from the store you are in with its real price, the park, the beach, a specific store, snacks, toys, books, clothes, homework help, sleepover ideas, and much, much more, rotating by age, personality, and likes so it is never the same ask twice in a row. A Yes and No popup tells you who is asking and what it costs. No is kind, they stay, and they remember.",
   "Children play together for real: say yes to the park or beach and your child walks there and plays alone or with other players' children who are really there — both parents are told who their child is with. Find my child is in your Phone: it tells you your child's name, where they are, who they are with including the other child's name and parent, and Go to my child walks you right there.",
   "Talk to your child with fresh choices every time — how was your day, tell them you love them, feelings, friends, dreams, jokes, homework, reading together, give money, call them home, and more. They answer by personality, likes, and age, and remember your yes and no answers and gifts.",
@@ -207,7 +217,7 @@ const UPDATE_NOTES = [
  *  inside each panel so VoiceOver exploration is predictable. */
 const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
   { title: "Home", keys: ["home", "leasing"] },
-  { title: "Harbor Bay area", keys: ["beach", "pier", "castingdock", "houses", "seashop", "oddsends"] },
+  { title: "Harbor Bay area", keys: ["beach", "pier", "castingdock", "tank", "houses", "seashop", "oddsends"] },
   { title: "Shopping stores", keys: ["store", "fancystore", "shoestore", "babystore", "bath", "pharmacy", "selfcare", "music", "grocery", "furniture", "bookstore", "cuddly", "bulk", "carshop", "phone", "antique", "thrift", "toystore"] },
   { title: "Food and drink stores", keys: ["cafe", "restaurant", "bakery", "foodcourt"] },
   { title: "City services and family", keys: ["cityhall", "library", "bank", "atm", "dmv", "hospital", "daycare", "adoption"] },
@@ -217,6 +227,11 @@ const MAP_GROUPS: { title: string; keys: DestKey[] }[] = [
 /** What each new place is, and the free/fee services inside it. */
 interface PlaceService { label: string; hint: string; narration: string; feeCents: number; }
 const PLACE_DETAILS: Record<NewPlaceKey, { heading: string; description: string; services: PlaceService[] }> = {
+  tank: {
+    heading: "Go to tank — public tank",
+    description: "Go to tank — public tank, shared by everyone in Marina Coast. Put your caught sea creatures in for everyone, take creatures out to cook at home, and see who shared what. No more tank cluttering your home.",
+    services: [],
+  },
   mall: {
     heading: "The shops",
     description: "No more mall — every store is separate now, grouped by category on the Map: shopping stores together and food stores together. Use the Map to Auto Walk to the clothing store, fancy clothing store, shoe store, baby store, All Things Bath — bath shop, or the food court.",
@@ -1987,7 +2002,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Back — back to the game
         </button>
       )}
-      {topTab === "phone" && (<><FindMyChild children={children} others={otherKids} say={say} onGoHome={() => { setTopTab("game"); setView("home"); }} onGoPlace={(placeKey) => { setTopTab("game"); void autoWalkTo(placeKey as DestKey); }} /><DeliveryApp say={say} invalidate={invalidate} /><JobsApp say={say} invalidate={invalidate}><JobsPanel player={player} say={say} invalidate={invalidate} heading="Jobs app — all jobs in Marina Coast" /></JobsApp></>)}
+      {topTab === "phone" && (<><FindMyChild children={children} others={otherKids} say={say} onGoHome={() => { setTopTab("game"); setView("home"); }} onGoPlace={(placeKey) => { setTopTab("game"); void autoWalkTo(placeKey as DestKey); }} /><TalkToKids children={children} say={say} invalidate={invalidate} /><DeliveryApp say={say} invalidate={invalidate} /><JobsApp say={say} invalidate={invalidate}><JobsPanel player={player} say={say} invalidate={invalidate} heading="Jobs app — all jobs in Marina Coast" /></JobsApp></>)}
       <PhoneSystem
         say={say}
         playerName={player.name}
@@ -2001,7 +2016,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           <p className="mt-1 text-base leading-relaxed">Open a category below and read exactly what to tap. Help and Settings are always at the very top. The Game tab takes you right back where you left off — opening Help never moves you in the beach town.</p>
           {[
             ["Getting around — front door, Map, Auto Walk", "Front door — walk outside is at the top of the Game tab. Then open Map — Auto Walk: every shop and place is grouped by area, with its plain label underneath, like Supreme Reads, bookstore. Tap Auto Walk to a place and the game walks you there with shoe sounds, then tap its entrance button to go in. Walk step-by-step is beside each Auto Walk if you want to walk it yourself. Everything is open 24 hours. Back buttons at the top of tabs never close the website."],
-            ["Home and kitchen — rooms, cooking, groceries", "At home, rooms are in order: living room, bedroom, linen closet, bathroom, aquarium, patio or balcony door, then kitchen. The talking mirror is between the closet and bedroom: Ask the mirror and it judges exactly what you are wearing. Groceries come home to your kitchen after checkout: tap Place beside each one and choose pantry, kitchen cabinets, fridge, or counter. Tap a stored ingredient to bring it to the counter, then cook at the stove — mix ingredients freely, or tap Don't know what to cook? beside the stove for step-by-step recipes. Remodel Home, at the top, has paints, flooring, countertops, cabinets, room names, adding, removing, and expanding rooms, and moving furniture."],
+            ["Home and kitchen — rooms, cooking, groceries", "Kitchen: Walk to kitchen first, then only categories — Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Recipes are step by step in Breakfast (cereal is in Breakfast), Lunch, Dinner all cuisines, Desserts, and Snacks; plates go on your two-chair dining table, then Walk to table and eat. Guests ask for something specific from what you actually have, plates for guests and kids go on the table automatically, and there is no Serve button. Garage options only show when you click Garage. The tank is public on the Map: Go to tank — public tank, shared by everyone. Talk to your child is at the top of Your children and in your Phone beside Find my child; kids age one year every real week. At home, rooms are in order: living room, bedroom, linen closet, bathroom, patio or balcony door, then kitchen. The talking mirror is between the closet and bedroom: Ask the mirror and it judges exactly what you are wearing. Groceries come home to your kitchen after checkout: tap Place beside each one and choose pantry, kitchen cabinets, fridge, or counter. Tap a stored ingredient to bring it to the counter, then cook at the stove — mix ingredients freely, or tap Don't know what to cook? beside the stove for step-by-step recipes. Remodel Home, at the top, has paints, flooring, countertops, cabinets, room names, adding, removing, and expanding rooms, and moving furniture."],
             ["Shopping and checkout — stores, cart, baskets", "In every store, Checkout is at the top, right under Leave and the store name. Tap Checkout and scanning is automatic — listen to the beeps — then Pay. After you pay, Bag everything and take it home sends groceries to your kitchen. At Fresh and Go, Previous aisle and Next aisle move between aisles, every item in the aisle is listed, tap an item to open it, choose how many with One fewer and One more, then Add to cart. Send a basket is at the top of every store: pick the player first, put anything in the basket, then Pay and send — it goes to their mailbox by their front door."],
             ["Jobs and quests — earning money", "Quests — earn money is at the top: starter quests plus three small quests every day, each with a Go button that Auto Walks you there and walks you in. Quest money pays automatically — there is no Claim button. Job Center — all jobs is at the top too: tap Apply and the job is yours, then its button says Clock in. Clock in at your workplace to work a shift and earn. At the bakery, clocking in hides the customer Grab a tray option, Close shop stops new customers while you prep, Open shop lets them in, and End shift at the top of the counter pays you and finishes."],
             ["Friends, phone, Public Chat, and notifications", "Friends — all players lists every player with Add, Text, and Call beside their username. Phone — texts and calls is your Marina Coast 18 Pro: everyone gets one automatically. Public Chat — everyone has everybody in it automatically, no joining; the message box, Send, tag buttons, and Read back are together at the top. For real phone notifications in real time: add Marina Coast to your home screen (Safari, Share, Add to Home Screen), open it from your home screen, then Settings at the top, Turn on real phone notifications, and allow them. Texts, calls, knocks, invites, and gifts then buzz your actual phone even with the game closed. Your phone picks the sound — a web game cannot choose a custom ringtone."],
@@ -2606,6 +2621,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
       {view === "place" && currentPlace && (<>
         <KidAskPopup requests={childRequests} say={say} invalidate={invalidate} />
         <KidsPanel children={children} wardrobe={wardrobe} say={say} invalidate={invalidate} placeKey={currentPlace} isHouse={player.homeKind === "house"} />
+        {currentPlace === "tank" && <PublicTankPanel seaCreatures={seaCreatures} say={say} invalidate={invalidate} />}
         <GenericPlacePanel
           placeKey={currentPlace}
           player={player}
@@ -3552,6 +3568,7 @@ function StoragePanel({ player, wardrobe, say, invalidate }: {
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
   });
+  const [open, setOpen] = useState(false);
   const stored = wardrobe.filter((w) => w.homePlace === placeKey);
   const storable = wardrobe.filter((w) =>
     w.homePlace !== placeKey && w.homePlace !== "counter" &&
@@ -3567,6 +3584,13 @@ function StoragePanel({ player, wardrobe, say, invalidate }: {
           ? "Every beach house has a garage. Store couches, tables, strollers, and anything you don't want out right now. Bring things back any time, or resell them and earn money."
           : "Your apartment has a little storage unit right outside on the balcony. Store couches, tables, strollers, and anything you don't want out right now. Bring things back any time, or resell them and earn money."}
       </p>
+      {!open && (
+        <button type="button" onClick={() => { setOpen(true); say(`${isHouse ? "Garage" : "Balcony storage"} open. Put-in, bring-back, and resell options are only in here, never a long list at the bottom of home.`); }}
+          className="mt-3 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]">
+          Open {placeLabel} — put things away, bring back, resell
+        </button>
+      )}
+      {open && <>
       <h4 className="mt-4 text-lg font-semibold">In your {placeLabel} now</h4>
       {stored.length === 0 ? (
         <p className="mt-1 text-base">Nothing stored yet — your {placeLabel} is empty and ready.</p>
@@ -3610,6 +3634,11 @@ function StoragePanel({ player, wardrobe, say, invalidate }: {
           ))}
         </ul>
       )}
+      <button type="button" onClick={() => { setOpen(false); say(`${isHouse ? "Garage" : "Balcony storage"} closed.`); }}
+        className="mt-3 min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-left text-lg">
+        Close {placeLabel}
+      </button>
+      </>}
     </div>
   );
 }
@@ -3841,9 +3870,12 @@ function HomePanel({
         {activityButton("toilet")}
       </div>
 
-      <AquariumPanel player={player} seaCreatures={seaCreatures} breedingJournal={breedingJournal} say={say} invalidate={invalidate} />
+      <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+        <h3 className="font-display text-xl font-semibold">Tank — now on the Map</h3>
+        <p className="mt-1 text-base">No more tank cluttering your home. The tank is public now: Map, Harbor Bay area, Go to tank — public tank. Put your catches in for everyone, take creatures out to cook.</p>
+      </div>
 
-      <h3 className="font-display mt-8 text-xl font-semibold">Patio door for the balcony — between the aquarium and the kitchen</h3>
+      <h3 className="font-display mt-8 text-xl font-semibold">Patio door for the balcony — between the bathroom and the kitchen</h3>
       <div className="mt-3 space-y-3">
         <button
           type="button"
@@ -3851,13 +3883,16 @@ function HomePanel({
           className="min-h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left"
         >
           <span className="block text-lg font-medium">Open the patio door and step out on the balcony</span>
-          <span className="block text-sm text-[var(--dim)]">Sliding glass patio door, between the aquarium and the kitchen · stay out as long as you like, close it when you're ready</span>
+          <span className="block text-sm text-[var(--dim)]">Sliding glass patio door, between the bathroom and the kitchen · stay out as long as you like, close it when you're ready</span>
         </button>
       </div>
 
       <h3 id="room-kitchen" tabIndex={-1} className="font-display mt-8 text-xl font-semibold">Kitchen — pantry, cabinets, fridge, counter, and stove</h3>
       <div className="mt-3 space-y-3">{activityButton("eat")}</div>
-      {kitchenSlot}
+      <details className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+        <summary className="min-h-12 cursor-pointer text-lg font-medium">Mailbox, groceries, and more kitchen tools — tap to open</summary>
+        {kitchenSlot}
+      </details>
 
       {isHouse && (
         <>
@@ -4712,20 +4747,7 @@ function LifePanel({ player, wardrobe, childList, childRequests, petList, learne
           <button type="button" onClick={() => visitor.mutate({ mode: "invite" })} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">Invite a friend over<span className="block text-sm font-normal text-[var(--dim)]">Knock, knock — a friend at the door, company coming in</span></button>
           <button type="button" onClick={() => visitor.mutate({ mode: "hangout" })} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg font-medium">Hang out together at home<span className="block text-sm font-normal text-[var(--dim)]">Music low, hot drinks, good talk — real time together</span></button>
         </div>
-        {foods.length > 0 && (
-          <>
-            <p className="mt-3 text-base">Serve your visitor food you have at home:</p>
-            <ul className="mt-2 space-y-2">
-              {foods.map((item) => (
-                <li key={item.id}>
-                  <button type="button" onClick={() => visitor.mutate({ mode: "serve", foodItemId: item.id })} className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg" aria-label={`Serve your visitor the ${item.name.toLowerCase()}`}>
-                    Serve the {item.name.toLowerCase()}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+        <p className="mt-3 text-base">Hungry guests tell you exactly what they want — can you make me this — from what you actually have in your fridge, pantry, and cabinets. Ask Maya in your kitchen, Table category: Maya, what would you like to eat? When you cook, plates go on the table for everyone automatically and you all eat together. There is no Serve button.</p>
       </div>
 
       <div className="mt-8">
@@ -7534,7 +7556,7 @@ const HOME_RECIPES: { category: string; name: string; needs: string; steps: stri
   { category: "Baking recipes", name: "Simple sugar cookies", needs: "flour, sugar, butter, egg, vanilla if you have it", steps: ["Heat the oven to 350 degrees.", "Cream butter and sugar in your mixing bowl until fluffy.", "Beat in the egg and vanilla, then stir in the flour to make a soft dough.", "Scoop balls of dough onto your cookie sheet, leaving space between them.", "Bake 10 to 12 minutes, until the edges feel set. Cool on the sheet, then eat."] },
   { category: "Baking recipes", name: "Cinnamon muffins", needs: "flour, sugar, cinnamon, egg, milk, oil or butter", steps: ["Heat the oven to 375 degrees and line or grease your muffin tin.", "Whisk flour, sugar, and cinnamon in the mixing bowl.", "Whisk egg, milk, and oil in a second bowl, then stir wet into dry until just mixed.", "Fill the muffin cups two-thirds full and sprinkle cinnamon sugar on top.", "Bake about 18 minutes, until the tops spring back when pressed. Cool and eat warm."] },
   { category: "Random food recipes", name: "Cheesy quesadilla", needs: "tortillas and cheese, anything extra you like", steps: ["Put cheese on half a tortilla and fold it over.", "Cook in a dry frying pan over medium heat until the bottom is crisp and golden, about 2 minutes.", "Flip and crisp the other side until the cheese is fully melted.", "Cut into wedges and eat while the cheese pulls."] },
-  { category: "Random food recipes", name: "Huevos a la mexicana", needs: "eggs, tomato, onion, and jalapeño if you like a kick", steps: ["Chop tomato, onion, and jalapeño small.", "Cook them in a little oil in your frying pan until soft and fragrant, about 4 minutes.", "Whisk the eggs with a pinch of salt and pour them in.", "Stir gently until the eggs are just set and still soft. Serve with warm tortillas."] },
+  { category: "Random food recipes", name: "Huevos a la mexicana", needs: "eggs, tomato, onion, and jalapeño if you like a kick", steps: ["Chop tomato, onion, and jalapeño small.", "Cook them in a little oil in your frying pan until soft and fragrant, about 4 minutes.", "Whisk the eggs with a pinch of salt and pour them in.", "Stir gently until the eggs are just set and still soft. Eat with warm tortillas at the table."] },
   { category: "Random food recipes", name: "Grilled cheese sandwich", needs: "bread, cheese, and butter", steps: ["Butter the outside of two bread slices.", "Put cheese between them, butter sides out.", "Cook in your frying pan over medium-low heat until golden and crisp on both sides and the cheese melts.", "Rest one minute, cut, and eat."] },
   { category: "Random food recipes", name: "Fruit cocktail jello cup", needs: "jello, fruit cocktail, and condensed milk if you have it", steps: ["Make the jello following its box, then chill until firm.", "Cut the jello into cubes and spoon into a cup.", "Spoon fruit cocktail over the top.", "Drizzle condensed milk over everything and eat cold and sweet."] },
 ];
@@ -7915,7 +7937,14 @@ function SeaCreatureButtons({ creature, say, invalidate, showSell }: {
   showSell?: boolean;
 }) {
   const move = useMutation({
-    mutationFn: async (destination: "tank" | "kitchen") => await api.moveSeaCreature({ id: creature.id, destination }),
+    mutationFn: async (destination: "tank" | "kitchen") => {
+      if (destination === "tank") {
+        const r = await api.addPublicTank({ deviceSecret: phoneDeviceSecret(), species: creature.species, label: creature.label, rarity: creature.rarity, size: creature.size, sellPriceCents: creature.sellPriceCents, canCook: creature.canCook });
+        await api.publicTankRemoveOwn({ ids: [creature.id] });
+        return r;
+      }
+      return await api.moveSeaCreature({ id: creature.id, destination });
+    },
     onSuccess: (result) => say(result.narration),
     onError: (error) => say(`That didn't work: ${error.message}`),
     onSettled: invalidate,
@@ -7940,9 +7969,9 @@ function SeaCreatureButtons({ creature, say, invalidate, showSell }: {
     <div className="mt-2 flex flex-wrap gap-2">
       {creature.location !== "tank" && (
         <button type="button" disabled={move.isPending} onClick={() => move.mutate("tank")}
-          aria-label={`Put the ${creature.label} in my tank`}
+          aria-label={`Put the ${creature.label} in the public tank for everyone`}
           className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-2 text-base font-medium text-[var(--on-accent)]">
-          Put in my tank
+          Put in the public tank
         </button>
       )}
       {creature.location !== "kitchen" && creature.canCook && (
@@ -7982,6 +8011,12 @@ function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
     mutationFn: async (action: "sell" | "kitchen" | "tank" | "cook") => {
       const typed = Math.floor(Number(amount));
       const count = Number.isFinite(typed) && typed > 0 ? Math.min(typed, creatures.length) : 1;
+      if (action === "tank") {
+        const chosen = creatures.slice(0, count);
+        for (const c of chosen) await api.addPublicTank({ deviceSecret: phoneDeviceSecret(), species: c.species, label: c.label, rarity: c.rarity, size: c.size, sellPriceCents: c.sellPriceCents, canCook: c.canCook });
+        await api.publicTankRemoveOwn({ ids: chosen.map((c) => c.id) });
+        return { narration: `${count} ${first.label} are in the public tank now, swimming for everyone. Anyone can take one out to cook.` };
+      }
       return await api.bulkSeaCreatures({ ids: creatures.slice(0, count).map((c) => c.id), action });
     },
     onSuccess: async (result, action) => {
@@ -8003,7 +8038,7 @@ function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
       <p className="text-lg font-medium">
         {creatures.length} {first.label} — {first.rarity}, {first.size}
         <span className="block text-sm font-normal text-[var(--dim)]">
-          {first.location === "tank" ? "In your tank" : first.location === "kitchen" ? "In your kitchen, ready to cook" : "In your catch basket"} · grouped together so you don't scroll through every one · sells for {money(first.sellPriceCents)} each
+          {first.location === "tank" ? "From your old home tank — share it in the public tank on the Map" : first.location === "kitchen" ? "In your kitchen, ready to cook" : "In your catch basket"} · grouped together so you don't scroll through every one · sells for {money(first.sellPriceCents)} each
           {!first.canTank ? " · can't put in tank" : ""}{!first.canCook ? " · can't cook" : ""}{first.breedable ? " · can breed in pairs" : ""}
         </span>
       </p>
@@ -8025,9 +8060,9 @@ function SeaCreatureGroup({ creatures, say, invalidate, showSell }: {
       <div className="mt-2 flex flex-wrap gap-2">
         {first.location !== "tank" && first.canTank && (
           <button type="button" disabled={bulk.isPending} onClick={() => bulk.mutate("tank")}
-            aria-label={`Put ${count} ${first.label} in my tank`}
+            aria-label={`Put ${count} ${first.label} in the public tank for everyone`}
             className="min-h-11 rounded-lg bg-[var(--accent)] px-3 py-2 text-base font-medium text-[var(--on-accent)]">
-            Put {count} in my tank
+            Put {count} in the public tank
           </button>
         )}
         {first.location !== "kitchen" && first.canCook && (
@@ -8086,6 +8121,66 @@ function SeaCreatureList({ creatures, say, invalidate, showSell, emptyText }: {
         />
       ))}
     </ul>
+  );
+}
+
+
+/** Public tank (Selena, 2026-12-31): Map — Go to tank. Shared by
+ *  everyone: put catches in, take creatures out to cook. Home tank
+ *  clutter is gone. */
+function PublicTankPanel({ seaCreatures, say, invalidate }: {
+  seaCreatures: State["seaCreatures"];
+  say: (text: string, opts?: { noDuck?: boolean; assertive?: boolean; logOnly?: boolean }) => void;
+  invalidate: () => void;
+}) {
+  const tank = useQuery({
+    queryKey: ["public-tank"],
+    queryFn: () => api.listPublicTank({ deviceSecret: phoneDeviceSecret() }),
+    refetchInterval: 20000,
+  });
+  const mine = seaCreatures.filter((c) => ["catch", "tank", "kitchen"].includes(c.location));
+  const put = async (c: SeaCreature) => {
+    try {
+      const r = await api.addPublicTank({ deviceSecret: phoneDeviceSecret(), species: c.species, label: c.label, rarity: c.rarity, size: c.size, sellPriceCents: c.sellPriceCents, canCook: c.canCook });
+      await api.publicTankRemoveOwn({ ids: [c.id] });
+      say(r.narration); void tank.refetch(); invalidate();
+    } catch (e) { say(e instanceof Error ? e.message : "Put in public tank failed."); }
+  };
+  const take = async (id: number, label: string) => {
+    try {
+      const c = await api.takePublicTank({ deviceSecret: phoneDeviceSecret(), id });
+      const r = await api.publicTankTakeHome(c);
+      say(r.narration); void tank.refetch(); invalidate();
+    } catch (e) { say(e instanceof Error ? e.message : `Taking the ${label} failed.`); void tank.refetch(); }
+  };
+  const creatures = tank.data?.creatures ?? [];
+  return (
+    <section className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
+      <h3 className="font-display text-xl font-semibold">Go to tank — public tank, shared by everyone</h3>
+      <p className="mt-1 text-base">Everyone in Marina Coast shares this tank. Put your caught sea creatures in for everyone, and take any creature out to cook at home. {creatures.length ? `Swimming here now: ${creatures.map((c) => `${c.label}${c.fromUsername ? `, shared by ${c.fromUsername}` : ""}`).join("; ")}.` : "The public tank is empty right now — be the first to share a catch!"}</p>
+      {tank.isPending && <p className="mt-2 text-base">Looking into the public tank…</p>}
+      {creatures.map((c) => (
+        <div key={c.id} className="mt-3 rounded-xl border border-[var(--border)] px-3 py-3">
+          <p className="text-lg">{c.label} — {c.rarity}, {c.size}{c.fromUsername ? `, shared by ${c.fromUsername}` : ""}</p>
+          <button type="button" onClick={() => void take(c.id, c.label)} aria-label={`Take the ${c.label} out of the public tank to cook`}
+            className="mt-2 min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]">
+            Take {c.label} out to cook
+          </button>
+        </div>
+      ))}
+      <h4 className="mt-5 text-lg font-semibold">Your catches — put them in the public tank</h4>
+      {mine.length === 0
+        ? <p className="mt-1 text-base">No catches with you. Fish at the pier or Casting Dock, or buy creatures at Sea Shop — sea creature shop, then share them here.</p>
+        : mine.map((c) => (
+          <div key={c.id} className="mt-3 rounded-xl border border-[var(--border)] px-3 py-3">
+            <p className="text-lg">{c.label} — {c.rarity}, {c.size}, {c.location === "kitchen" ? "in your kitchen" : c.location === "tank" ? "from your old home tank" : "in your catch basket"}</p>
+            <button type="button" onClick={() => void put(c)} aria-label={`Put the ${c.label} in the public tank for everyone`}
+              className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-left text-lg font-medium">
+              Put {c.label} in the public tank
+            </button>
+          </div>
+        ))}
+    </section>
   );
 }
 
@@ -8999,9 +9094,10 @@ function AdoptionCenterPanel({ say, invalidate }: {
     queryKey: ["adoption-candidates"],
     queryFn: () => api.getAdoptionCandidates({}),
   });
-  const [names, setNames] = useState<Record<string,string>>({}); const [confirmId, setConfirmId] = useState("");
+  const nameRefs = useRef<Record<string, HTMLInputElement | null>>({}); const [confirmId, setConfirmId] = useState(""); const [confirmName, setConfirmName] = useState("");
+  const nameOf = (c: {id:string;name:string}) => (nameRefs.current[c.id]?.value ?? c.name).trim() || c.name;
   const adopt = useMutation({
-    mutationFn: async (c: {id:string;name:string}) => await api.adoptFromCenter({ candidateId: c.id, chosenName: (names[c.id]||c.name).trim() || c.name }),
+    mutationFn: async (c: {id:string;name:string}) => await api.adoptFromCenter({ candidateId: c.id, chosenName: nameOf(c) }),
     onSuccess: async (result) => {
       await playFanfare();
       await delay(ANNOUNCE_GAP_MS);
@@ -9070,10 +9166,10 @@ function AdoptionCenterPanel({ say, invalidate }: {
             {c.adopted ? (
               <p className="mt-2 text-base font-medium">{c.name} is already part of your family.</p>
             ) : (<>
-              <label className="mt-3 block text-base">Name for your child<input aria-label={`Name box for ${c.name}`} className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" value={names[c.id] ?? c.name} onChange={(e)=>setNames({...names,[c.id]:e.target.value})} /></label>
-              {confirmId === c.id ? (<><button type="button" disabled={adopt.isPending} onClick={() => adopt.mutate(c)} className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">Confirm — adopt {(names[c.id]||c.name).trim() || c.name}</button>
+              <label className="mt-3 block text-base">Name for your child — the name you give them is used everywhere<input aria-label={`Name box for your child, currently ${c.name}`} ref={(el) => { nameRefs.current[c.id] = el; }} defaultValue={c.name} autoComplete="off" className="mt-1 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 text-lg" /></label>
+              {confirmId === c.id ? (<><button type="button" disabled={adopt.isPending} onClick={() => adopt.mutate(c)} className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">Confirm — adopt {confirmName || c.name}</button>
               <button type="button" onClick={() => {setConfirmId(""); say("Not yet. Take your time meeting the children.");}} className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-lg">Not yet</button></>) : (
-              <button type="button" onClick={() => {setConfirmId(c.id); say(`Adopt ${(names[c.id]||c.name).trim() || c.name}? Confirm or not below.`);}} aria-label={`Adopt ${(names[c.id]||c.name).trim() || c.name}`} className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">Adopt {(names[c.id]||c.name).trim() || c.name} — free</button>)}</>
+              <button type="button" onClick={() => {const n=nameOf(c); setConfirmName(n); setConfirmId(c.id); say(`Adopt ${n}? That is the name you gave them, and it will be used everywhere. Confirm or not below.`);}} aria-label={`Adopt ${c.name}`} className="mt-3 min-h-13 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">Adopt {c.name} — free, name box above</button>)}</>
             )}
           </li>
         ))}
@@ -9431,7 +9527,7 @@ function GenericPlacePanel(props: {
     addToCart.mutate(
       {
         name: item.name, type: item.type, category: item.category, color,
-        priceCents: item.priceCents, section: placeKey,
+        priceCents: item.priceCents, section: placeKey as never,
         ...(item.category === "furniture" ? { placement: chosenPlacement } : {}),
       },
       {
@@ -9572,7 +9668,7 @@ function GenericPlacePanel(props: {
           category: item.category,
           color: "",
           priceCents: item.priceCents,
-          section: placeKey,
+          section: placeKey as never,
         });
       }
       await playCartRoll();
@@ -9596,7 +9692,7 @@ function GenericPlacePanel(props: {
   const addGroupedToTray = async (item: OrderItem, qty: number) => {
     try {
       for (let i = 0; i < qty; i += 1) {
-        await api.addToCart({ name: item.name, type: item.type, category: item.category, color: item.colors[0] ?? "", priceCents: item.priceCents, section: placeKey });
+        await api.addToCart({ name: item.name, type: item.type, category: item.category, color: item.colors[0] ?? "", priceCents: item.priceCents, section: placeKey as never });
       }
       await playKitchenSound("tray");
       await delay(ANNOUNCE_GAP_MS);
@@ -9611,7 +9707,7 @@ function GenericPlacePanel(props: {
       const result = await api.addToGiftBasket({
         name: item.name, type: item.type, category: item.category,
         color: item.colors[0] ?? "", priceCents: item.priceCents,
-        section: placeKey, quantity: qty,
+        section: placeKey as never, quantity: qty,
       });
       say(result.narration);
       invalidate();
@@ -9626,7 +9722,7 @@ function GenericPlacePanel(props: {
       const result = await api.addToGiftBasket({
         name: item.name, type: item.type, category: item.category,
         color: "", priceCents: item.priceCents,
-        section: placeKey, quantity: groceryQty,
+        section: placeKey as never, quantity: groceryQty,
       });
       say(result.narration);
       invalidate();
@@ -9644,7 +9740,7 @@ function GenericPlacePanel(props: {
       const result = await api.addToGiftBasket({
         name: item.name, type: item.type, category: item.category,
         color: chosenColors[item.key] ?? item.colors[0] ?? "",
-        priceCents: item.priceCents, section: placeKey,
+        priceCents: item.priceCents, section: placeKey as never,
       });
       say(result.narration);
       closeItemDetail(item.key);

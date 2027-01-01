@@ -782,4 +782,40 @@ export const socialActions = {
       };
     },
   }),
+
+  listPublicTank: defineAction({
+    description: "Lists every creature in the public tank on the Map — shared by everyone. Anyone can take one out to cook.",
+    request: z.object({ deviceSecret }),
+    response: z.object({ creatures: z.array(z.object({ id: z.number(), species: z.string(), label: z.string(), rarity: z.string(), size: z.string(), sellPriceCents: z.number(), canCook: z.boolean(), fromUsername: z.string() })) }),
+    async handler(ctx, args) {
+      await requireProfile(ctx, args.deviceSecret);
+      const db = ctx.db<typeof schema>();
+      const rows = await db.select().from(schema.publicTank).orderBy(asc(schema.publicTank.id));
+      return { creatures: rows.map((r) => ({ id: r.id, species: r.species, label: r.label, rarity: r.rarity, size: r.size, sellPriceCents: r.sellPriceCents, canCook: r.canCook === 1, fromUsername: r.fromUsername })) };
+    },
+  }),
+  addPublicTank: defineAction({
+    description: "Puts one of your sea catches into the public tank on the Map for everyone to share.",
+    request: z.object({ deviceSecret, species: z.string().trim().min(1).max(60), label: z.string().trim().min(1).max(120), rarity: z.string().trim().max(30), size: z.string().trim().max(30), sellPriceCents: z.number().int().min(0).max(1000000), canCook: z.boolean() }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const me = await requireProfile(ctx, args.deviceSecret);
+      const db = ctx.db<typeof schema>();
+      await db.insert(schema.publicTank).values({ species: args.species, label: args.label, rarity: args.rarity, size: args.size, sellPriceCents: args.sellPriceCents, canCook: args.canCook ? 1 : 0, fromUsername: me.username });
+      return { narration: `You put the ${args.label} in the public tank. It is swimming there for everyone now — anyone can take it out to cook, and you can take other creatures people shared.` };
+    },
+  }),
+  takePublicTank: defineAction({
+    description: "Takes one creature out of the public tank to cook at home.",
+    request: z.object({ deviceSecret, id: z.number().int().positive() }),
+    response: z.object({ species: z.string(), label: z.string(), rarity: z.string(), size: z.string(), sellPriceCents: z.number(), canCook: z.boolean(), fromUsername: z.string() }),
+    async handler(ctx, args) {
+      await requireProfile(ctx, args.deviceSecret);
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.publicTank).where(eq(schema.publicTank.id, args.id));
+      if (!row) throw new Error("That creature is not in the public tank anymore — someone may have taken it. The list below is fresh.");
+      await db.delete(schema.publicTank).where(eq(schema.publicTank.id, row.id));
+      return { species: row.species, label: row.label, rarity: row.rarity, size: row.size, sellPriceCents: row.sellPriceCents, canCook: row.canCook === 1, fromUsername: row.fromUsername };
+    },
+  }),
 };

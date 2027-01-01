@@ -209,7 +209,7 @@ const MUSIC_CATALOG: MusicItem[] = [
 interface PlaceItem { name: string; type: string; category: Category; priceCents: number; colors: string[]; detail: string; }
 const PI = (name: string, type: string, category: Category, priceCents: number, colors: string[], detail: string): PlaceItem => ({ name, type, category, priceCents, colors, detail });
 
-export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt", "toystore"] as const;
+export const PLACE_KEYS = ["mall", "cafe", "restaurant", "bakery", "grocery", "furniture", "bookstore", "carshop", "antique", "thrift", "phone", "daycare", "library", "bank", "dmv", "hospital", "park", "cityhall", "leasing", "cuddly", "bulk", "seashop", "oddsends", "selfcare", "beach", "pier", "castingdock", "houses", "atm", "adoption", "bath", "pharmacy", "shoestore", "babystore", "fancystore", "foodcourt", "toystore", "tank"] as const;
 export type PlaceKey2 = (typeof PLACE_KEYS)[number];
 
 
@@ -223,6 +223,7 @@ const SUPPLY_MENU = (type: string, priceCents: number, choices: string[], detail
   names.map((name) => PI(name, type, "supply", priceCents, choices, `${detail} This one: ${name}.`));
 
 const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
+  tank: [],
   mall: [
     PI("dress covered in red roses", "mall-clothing", "dress", 8400, ["red", "pink", "white"], "From the clothing store: a knee-length dress printed all over with big red roses, a fitted waist, and a skirt that twirls."),
     PI("sweater with a big snowflake on the front", "mall-clothing", "top", 4900, ["cream", "red", "navy blue"], "From the clothing store: a thick, cozy Christmas sweater with one big snowflake knitted across the front."),
@@ -492,6 +493,10 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     ...SUPPLY_MENU("sofas-loveseats", 69900, ["ocean teal velvet","dusty blue","sage green","cream bouclé","cranberry red","charcoal gray","blush pink","mustard gold","navy blue","forest green"], "Comfort Overall — furniture shop sofa or loveseat (a loveseat is a small two-person sofa), extremely descriptive. Pick your color; after checkout it waits in your garage labeled, like blue sofa, ready to place wherever you want.", ["three-seat sofa with deep cushions","loveseat, a small two-person sofa","sectional sofa with a chaise lounge end","sofa bed that folds out for guests","reclining sofa with cup holders","curved sofa, elegant and modern","leather sofa, buttery soft","sleeper loveseat for a guest room"]),
     ...SUPPLY_MENU("dining-sets", 89900, ["clear glass top with brass legs","frosted glass top with chrome legs","smoked glass top with black legs","solid oak wood","dark walnut wood","whitewashed pine wood","marble-look top with gold legs"], "Comfort Overall — furniture shop dining set, extremely descriptive glass and woods. Pick your finish; after checkout it waits in your garage labeled, ready to place wherever you want.", ["glass dining set for four, chairs with padded seats","glass dining set for six, chairs with curved backs","wooden dining set for six, bench on one side","round dining set for four, pedestal base","extendable dining set that grows for holidays","bistro dining set for two, cozy and small"]),
     ...SUPPLY_MENU("kitchenware-cutlery-tablecloths", 4999, ["stainless steel with walnut handles","stainless steel with black handles","gold-tone cutlery","butterflies in coral and gold on ivory","ocean waves in teal and seafoam","roses in blush and burgundy on cream","plaid in cranberry and cream","snowflakes in silver on navy"], "Comfort Overall — furniture shop kitchen and kitchenware section: cutlery and tablecloths live here with dining, extremely descriptive. After checkout they wait in your garage labeled, ready to place.", ["cutlery set for eight, forks knives and spoons","chef knife set in a wooden block","steak knives, a set of six","serving utensils set","tablecloth, rectangular, wrinkle-free","tablecloth, round, with a lace edge","table runner for the center of the table","cloth napkins, a set of eight"]),
+    ...SUPPLY_MENU("kitchenware-plates", 2499, ["butterflies in coral and gold on ivory","ocean waves in teal and seafoam on white","roses in blush and burgundy on cream","snowflakes in silver on navy blue","lemons and green leaves on sunny yellow","seashells in peach and pearl on sand","plaid in cranberry and cream","stars in gold on midnight blue","plain glossy white","speckled stoneware in warm gray"], "Comfort Overall — furniture shop kitchenware: plates, extremely descriptive patterns and colors. After checkout they auto-put away in your kitchen cabinets, ready for your table.", ["dinner plates, a set of eight","salad plates, a set of eight","dessert plates, a set of eight","soup plates with a wide rim, a set of four","oval serving platter, large","round serving platter with handles","charger plates for fancy dinners, a set of four","kids divided plates, a set of four","pasta bowls, wide and shallow, a set of four","cereal bowls, deep and cozy, a set of eight"]),
+    ...SUPPLY_MENU("kitchenware-bowls", 1999, ["ocean waves in teal and seafoam on white","butterflies in coral and gold on ivory","roses in blush and burgundy on cream","lemons and green leaves on sunny yellow","snowflakes in silver on navy blue","speckled stoneware in warm gray","plain glossy white","rainbow stripes on cream"], "Comfort Overall — furniture shop kitchenware: bowls, extremely descriptive. Auto-put away in your kitchen cabinets after checkout.", ["mixing bowls, a nesting set of five","serving bowl, large and deep","salad bowl with wooden servers","fruit bowl for the counter","ramen bowls with chopstick rests, a set of four","ice cream bowls, a set of six","popcorn bowl, extra large for movie night","salsa and dip bowls, a set of three"]),
+    ...SUPPLY_MENU("kitchenware-cups-glasses-mugs", 1799, ["butterflies in coral and gold on ivory","ocean waves in teal and seafoam","roses in blush and burgundy on cream","snowflakes in silver on navy blue","lemons on sunny yellow","seashells in peach and pearl","clear glass with gold rim","frosted glass, seafoam green","speckled stoneware in warm gray","hearts in cranberry on cream"], "Comfort Overall — furniture shop kitchenware: cups, glasses, and mugs, extremely descriptive. Auto-put away in your kitchen cabinets after checkout.", ["coffee mugs, a set of eight","tea cups with saucers, a set of six","drinking glasses, tall, a set of eight","drinking glasses, short tumblers, a set of eight","wine glasses, a set of six","champagne flutes, a set of six","juice glasses, a set of six","espresso cups, tiny and cute, a set of four","hot chocolate mugs, extra large, a set of four","water pitcher with matching glasses","kids sippy cups with lids, a set of four","travel mugs with lids, a set of two"]),
+    ...SUPPLY_MENU("kitchenware-cutlery-more", 2999, ["stainless steel with walnut handles","stainless steel with black handles","gold-tone cutlery","rose-gold cutlery","butterfly handles in coral and gold","ocean wave handles in teal","rainbow titanium cutlery"], "Comfort Overall — furniture shop kitchenware: more cutlery, extremely descriptive. Auto-put away in your kitchen cabinets after checkout.", ["dinner forks, a set of eight","salad forks, a set of eight","tablespoons, a set of eight","teaspoons, a set of eight","butter knives, a set of eight","soup spoons, a set of eight","serving spoons and forks, a set of four","chopsticks, a set of eight pairs","kids cutlery set with rounded edges","cutlery organizer tray for the drawer"]),
   ],
   bookstore: [
     PI("cozy winter mystery novel in print", "book", "book", 1699, ["paperback", "hardcover"], "A cozy mystery set in a snowy town — print edition, with a ribbon bookmark in the hardcover."),
@@ -1082,6 +1087,7 @@ function autoHomePlaceFor(r:{name:string;type:string;category:string;section:str
  if(r.section==="selfcare"||t.startsWith("selfcare-")) return "bathroom";
  if(r.section==="oddsends"||t.startsWith("linens-")) { if(/towel|bath mat/.test(n)) return "bathroom"; if(/sheet|blanket|quilt|pillow|curtain|rug|scarf/.test(n)) return "linen-closet"; return "linen-closet"; }
  if(r.section==="toystore"){ if(t==="backyard play") return "backyard"; if(t==="kids books") return "bookshelf"; return "kids-room"; }
+ if(t.startsWith("kitchenware-")) return "cabinets";
  if(r.category==="furniture") return "garage";
  if(t.startsWith("bath-")||/wipe|disinfect|toothpaste|deodorant|shampoo|conditioner|body wash|hand soap|toilet paper|facial tissues/.test(n)) return "bathroom";
  if(r.category==="book") return "bookshelf";
@@ -1256,9 +1262,10 @@ export interface KidState {
   memory: string[]; recentAsks: string[]; recentTalks: string[];
   roomPaint: string; roomTheme: string;
   pendingGifts: string[]; lastAutoAt: number; talks: number;
+  ageAnchorAt: number; ageAnchorAge: number; roomWant: string;
 }
 export function kidStateOf(raw: string | null | undefined): KidState {
-  const base: KidState = { happiness: 72, hunger: 68, energy: 74, intelligence: {}, memory: [], recentAsks: [], recentTalks: [], roomPaint: "", roomTheme: "", pendingGifts: [], lastAutoAt: 0, talks: 0 };
+  const base: KidState = { happiness: 72, hunger: 68, energy: 74, intelligence: {}, memory: [], recentAsks: [], recentTalks: [], roomPaint: "", roomTheme: "", pendingGifts: [], lastAutoAt: 0, talks: 0, ageAnchorAt: 0, ageAnchorAge: -1, roomWant: "" };
   try { const p = JSON.parse(raw || "{}") as Partial<KidState>; return { ...base, ...p, intelligence: p.intelligence ?? {}, memory: p.memory ?? [], recentAsks: p.recentAsks ?? [], recentTalks: p.recentTalks ?? [], pendingGifts: p.pendingGifts ?? [] }; }
   catch { return base; }
 }
@@ -1277,6 +1284,14 @@ export function kidLikesOf(personality: string): string {
   const map: [string, string][] = [["bak", "baking"], ["sing", "singing"], ["draw", "drawing"], ["book", "books"], ["science", "science"], ["soccer", "soccer"], ["guitar", "guitar"], ["ocean", "the ocean"], ["beach", "the beach"], ["danc", "dancing"], ["animal", "animals"], ["cook", "cooking"], ["fashion", "fashion"], ["swim", "swimming"], ["chess", "chess"], ["poetry", "poetry"], ["horse", "horses"], ["park", "the park"], ["music", "music"], ["comic", "comics"], ["story", "stories"], ["blanket", "cozy blankets"]];
   for (const [k, v] of map) if (p.includes(k) && !likes.includes(v)) likes.push(v);
   return likes.length ? likes.join(", ") : "playing, snacks, stories, and time with you";
+}
+export function agedAgeOf(c: { age: number; kidState?: string | null; createdAt?: Date | number }): { age: number; st: KidState; changed: boolean } {
+  const st = kidStateOf(c.kidState);
+  const created = c.createdAt instanceof Date ? c.createdAt.getTime() : typeof c.createdAt === "number" ? c.createdAt : Date.now();
+  if (!st.ageAnchorAt || st.ageAnchorAge < 0) { st.ageAnchorAt = created; st.ageAnchorAge = c.age; }
+  const years = Math.floor((Date.now() - st.ageAnchorAt) / (7 * 24 * 60 * 60 * 1000));
+  const age = st.ageAnchorAge + Math.max(0, years);
+  return { age, st, changed: age !== c.age || !kidStateOf(c.kidState).ageAnchorAt };
 }
 const pickFresh = <T,>(pool: T[], recent: string[], key: (x: T) => string): T => {
   const fresh = pool.filter((x) => !recent.includes(key(x)));
@@ -1357,6 +1372,11 @@ export const KID_TALKS: { topic: string; label: string; answers: string[] }[] = 
   { topic: "outside", label: "Want to play outside?", answers: ["Yes yes yes. Fresh air and running. Let's go!", "Backyard or park — either way, I'm in."] },
   { topic: "hug", label: "Give them a hug", answers: ["Best hug. I'm keeping this one forever.", "Hug received and returned, extra squeeze."] },
   { topic: "question", label: "Ask me anything", answers: ["Why is the ocean salty? …Okay, and why do we dream?", "If you could have any superpower, which one? Mine involves {like}."] },
+  { topic: "room-want", label: "What do you want in your room? How should it look?", answers: ["I want my room to feel like {like} — cozy colors, my favorite blanket, and a spot that's just mine. Paint it soft and pretty, please.", "A reading corner, warm light, and things about {like} on the walls. That's my dream room.", "Keep it cozy: soft blanket, a place for my treasures, and colors that make me calm. You choosing with me is the best part."] },
+  { topic: "food-want", label: "What food do you want me to make?", answers: ["Something warm you make at our table. I love eating together more than the food itself.", "Breakfast food, any time of day. Eggs, toast, something sweet — yes please."] },
+  { topic: "clothes-want", label: "What do you want to wear / shop for?", answers: ["Something soft in my favorite color. I want to pick it with you at the store.", "Comfy and a little fancy. I trust your taste."] },
+  { topic: "place-want", label: "Where do you want to go together?", answers: ["The beach at Harbor Bay, then a snack. Perfect day.", "The park if it's sunny, Wonder Toys if it's not. Either way, with you."] },
+  { topic: "today-want", label: "What do you need from me today?", answers: ["Just time with you. And maybe a snack. Mostly you.", "Help me feel brave about one thing, then let's do something fun."] },
 ];
 
 // --- Jobs -------------------------------------------------------------------
@@ -1930,7 +1950,26 @@ async function loadState(ctx: Ctx): Promise<StateResponse> {
     notices.push(`Groceries that were out have been put away automatically for you: ${[...grouped.entries()].map(([k, c]) => { const [name, dest] = k.split("|"); return `${c} × ${name} ${AUTO_PLACE_LABEL[dest!]}`; }).join("; ")}. Open the pantry, fridge, or freezer in your kitchen and tap Take out on anything to put it on the counter.`);
   }
   const cart = await db.select().from(schema.cartItems).orderBy(asc(schema.cartItems.id));
-  const kids = await db.select().from(schema.children).orderBy(asc(schema.children.id));
+  const kidsRaw = await db.select().from(schema.children).orderBy(asc(schema.children.id));
+  const kids: typeof kidsRaw = [];
+  for (const c of kidsRaw) {
+    const aged = agedAgeOf(c);
+    if (aged.changed) {
+      await db.update(schema.children).set({ age: aged.age, kidState: JSON.stringify(aged.st) }).where(eq(schema.children.id, c.id));
+      if (aged.age > c.age) notices.push(`Birthday! ${c.name} is ${aged.age} now — children grow one year older every real week, and what ${c.name} asks and talks about grows with them.`);
+      kids.push({ ...c, age: aged.age, kidState: JSON.stringify(aged.st) });
+    } else kids.push(c);
+  }
+  // Basic two-chair dining table in every home, once (Selena 2026-12-31):
+  // granted a single time; if the player garages or sells it, it stays gone.
+  if (p && !(await db.select().from(schema.completedQuests)).some((q) => q.questId === "starter-table-granted")) {
+    await db.insert(schema.completedQuests).values({ questId: "starter-table-granted" });
+    if (!wardrobe.some((w) => w.name.toLowerCase().includes("two-chair dining table"))) {
+      const [tbl] = await db.insert(schema.wardrobeItems).values({ name: "basic two-chair dining table with two chairs", type: "dining-table", category: "furniture", color: "warm pale wood", priceCents: 12000, equipped: 0, homePlace: "kitchen", placement: "kitchen, by the table spot" }).returning();
+      if (tbl) wardrobe.push(tbl);
+      notices.push("Every home has a basic two-chair dining table now, in your kitchen. Walk to table and eat there — or put it in your garage, or sell it if you buy a fancier one.");
+    }
+  }
   const childRequestRows = await db.select().from(schema.childRequests).orderBy(asc(schema.childRequests.id));
   const petRows = await db.select().from(schema.pets).orderBy(asc(schema.pets.id));
   const questRows = await db.select().from(schema.completedQuests);
@@ -3667,15 +3706,31 @@ export const Actions = {
         throw new Error(`${candidate.name} is already part of your family.`);
       }
       await db.insert(schema.children).values({
-        name: args.chosenName ?? candidate.name, age: candidate.age,
+        name: (args.chosenName?.trim() || candidate.name), age: candidate.age,
         lookDescription: candidate.look, ethnicity: candidate.ethnicity,
         sourceId: candidate.id, whereabouts: "at home", withWhom: "", personality: candidate.personality,
+        kidState: JSON.stringify({ ...kidStateOf("{}"), ageAnchorAt: Date.now(), ageAnchorAge: candidate.age }),
       });
       ctx.invalidateQueries();
       const ageText = candidate.age === 0 ? "a baby, not yet one year old" : `${candidate.age} year${candidate.age === 1 ? "" : "s"} old`;
+      const chosen = args.chosenName?.trim() || candidate.name;
       return {
-        narration: `Adoption day! ${args.chosenName ?? candidate.name} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${candidate.name} is ${candidate.personality}. The Marina Family Center — adoption center staff sign the papers with you, everyone hugs, and you take ${candidate.name} home to ${candidate.age >= 12 ? "their new room. Since " + candidate.name + " is 12 or older, you can set an allowance in Your life at home, and " + candidate.name + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${candidate.name}!`,
+        narration: `Adoption day! ${chosen} is yours — ${ageText}, ${candidate.ethnicity}, with ${candidate.look}. ${chosen} is ${candidate.personality}. The Marina Family Center — adoption center staff sign the papers with you, everyone hugs, and you take ${chosen} home to ${candidate.age >= 12 ? "their new room. Since " + chosen + " is 12 or older, you can set an allowance in Your life at home, and " + chosen + " can ask you before buying things." : candidate.age <= 4 ? "a cozy home — the baby store has everything for little ones, from diapers and bottles to cribs and strollers." : "their new room, with the park and the beach ready for playdates with friends' kids."} Welcome home, ${chosen}! ${chosen} will grow one year older every real week, and asks and talks will always fit their age.`,
       };
+    },
+  }),
+
+  renameChild: defineAction({
+    description: "Renames your child to the name you gave them — used everywhere: stats, asks, Talk, Find my child, hungry notices, and the table.",
+    request: z.object({ childId: z.number().int().positive(), name: z.string().trim().min(1).max(30) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      await db.update(schema.children).set({ name: args.name }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return { narration: `Done — your child is ${args.name} everywhere now: stats, asks, Talk to ${args.name}, Find my child in your Phone, hungry notices, and at the table. The name you gave them is the name the game uses.` };
     },
   }),
 
@@ -4685,8 +4740,8 @@ export const Actions = {
       const shopCatalog = place && (DELIVERY_SHOPS as readonly string[]).includes(place) ? deliveryCatalogFor(place as typeof DELIVERY_SHOPS[number], p.season) : [];
       if (shopCatalog.length > 0 && roll < 0.55) {
         // Specific real item from THIS store's real catalog, real price.
-        const cap = child.age <= 8 ? 2500 : child.age <= 12 ? 6000 : 15000;
-        const affordable = shopCatalog.filter((i) => i.priceCents <= cap && i.category !== "service");
+        const cap = child.age <= 8 ? 2500 : child.age <= 12 ? 6000 : child.age <= 17 ? 15000 : 25000;
+        const affordable = shopCatalog.filter((i) => i.priceCents <= cap && i.category !== "service" && (child.age < 18 || i.category !== "toy"));
         const item = pickFresh(affordable.length ? affordable : shopCatalog, st.recentAsks, (i) => `item:${i.name}`);
         kind = "buy-item"; itemName = item.name; priceCents = item.priceCents; targetPlace = place;
         detail = `${child.name} asks: "Can I please have the ${item.name}? It's $${(item.priceCents / 100).toFixed(2)} here at ${KID_SHOP_LABELS[place] ?? "this store"}. I'll take really good care of it."`;
@@ -4704,7 +4759,8 @@ export const Actions = {
         itemName = KID_SHOP_LABELS[targetPlace]!;
         detail = `${child.name} asks: "Can we go to ${itemName}? Please? I love ${like} and I have a whole plan."`;
       } else {
-        const pool = KID_ASKS.filter((a) => child.age >= a.minAge);
+        const maxAgeFor: Record<string, number> = { toy: 12, homework: 17, sleepover: 16, "late-bed": 17, "phone-time": 17, garden: 17, craft: 17, sport: 99, room: 17, backyard: 17, "allowance-idea": 17, book: 99, clothes: 99, snack: 99, bake: 99, movie: 99, icecream: 99, friend: 99, "read-together": 12, music: 99, pet: 99, "help-cook": 99, library: 99, "go-park": 17, "go-beach": 99 };
+        const pool = KID_ASKS.filter((a) => child.age >= a.minAge && child.age <= (maxAgeFor[a.kind] ?? 99));
         const ask = pickFresh(pool, st.recentAsks, (a) => a.kind);
         const text = pickFresh(ask.texts, st.recentAsks, (t) => t).replaceAll("{like}", like);
         kind = ask.kind; priceCents = ask.priceCents; itemName = text; detail = `${child.name} asks: "${text}"${priceCents > 0 ? ` (About $${(priceCents / 100).toFixed(2)}.)` : ""}`;
@@ -4734,7 +4790,9 @@ export const Actions = {
       const personality = kidPersonalityOf(child);
       const like = kidLikesOf(personality).split(", ")[0] ?? "playing";
       // Rotating topic menu: fresh six each time, no immediate repeats.
-      const shuffled = [...KID_TALKS].sort(() => Math.random() - 0.5);
+      const talkMax: Record<string, number> = { homework: 17, school: 17, joke: 17, story: 12, read: 12 };
+      const ageTalks = KID_TALKS.filter((t) => child.age <= (talkMax[t.topic] ?? 99));
+      const shuffled = [...ageTalks].sort(() => Math.random() - 0.5);
       const fresh = shuffled.filter((t) => !st.recentTalks.includes(t.topic));
       const menu = [...fresh, ...shuffled.filter((t) => st.recentTalks.includes(t.topic))].slice(0, 6);
       const topics = menu.map((t) => ({ topic: t.topic, label: t.label }));
@@ -4745,6 +4803,7 @@ export const Actions = {
       const memory = st.memory[0] ?? "you adopting me and making me yours";
       const answer = talk.answers[Math.floor(Math.random() * talk.answers.length)]!.replaceAll("{like}", like).replaceAll("{memory}", memory);
       st.recentTalks = [talk.topic, ...st.recentTalks].slice(0, 10);
+      if (talk.topic === "room-want") { st.roomWant = answer; remember(st, `${child.name} told you how they want their room: ${answer}`); }
       st.happiness = clampKid(st.happiness + 3); st.talks += 1;
       await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
       ctx.invalidateQueries();
@@ -4914,7 +4973,7 @@ export const Actions = {
   }),
 
   serveChild: defineAction({
-    description: "Serves food to a named child; child hunger notice clears.",
+    description: "A named child eats at the table; child hunger notice clears.",
     request: z.object({ childId: z.number().int().positive(), food: z.string().min(1).max(80) }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -4922,7 +4981,64 @@ export const Actions = {
       const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
       if (!child) throw new Error("That child is not in your family.");
       ctx.invalidateQueries();
-      return { narration: `You serve ${args.food} to ${child.name}. ${child.name} eats happily, bite by bite, and says thank you. ${child.name} is not hungry anymore.` };
+      return { narration: `${child.name} comes to the table where a plate of ${args.food} is waiting. ${child.name} eats happily, bite by bite, and says thank you. ${child.name} is not hungry anymore.` };
+    },
+  }),
+
+  publicTankRemoveOwn: defineAction({
+    description: "Removes your own sea creatures from your save after they go into the shared public tank.",
+    request: z.object({ ids: z.array(z.number().int().positive()).min(1).max(24) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      for (const id of args.ids) await db.update(schema.seaCreatures).set({ location: "sold" }).where(eq(schema.seaCreatures.id, id));
+      ctx.invalidateQueries();
+      return { narration: "In the public tank now, swimming for everyone." };
+    },
+  }),
+  publicTankTakeHome: defineAction({
+    description: "Brings a creature taken from the public tank into your kitchen, ready to cook.",
+    request: z.object({ species: z.string().trim().min(1).max(60), label: z.string().trim().min(1).max(120), rarity: z.string().trim().max(30), size: z.string().trim().max(30), sellPriceCents: z.number().int().min(0).max(1000000), canCook: z.boolean(), fromUsername: z.string().trim().max(60) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      await db.insert(schema.seaCreatures).values({ species: args.species, label: args.label, rarity: args.rarity, size: args.size, location: "kitchen", source: "public-tank", sellPriceCents: args.sellPriceCents, canTank: 1, canCook: args.canCook ? 1 : 0, breedable: 0 });
+      ctx.invalidateQueries();
+      return { narration: `You take the ${args.label} out of the public tank${args.fromUsername ? ` — ${args.fromUsername} shared it` : ""} — and bring it home to your kitchen, ready to cook. Thank you, public tank!` };
+    },
+  }),
+  guestFoodRequest: defineAction({
+    description: "Your guest asks for something specific made from what you actually have in your fridge, pantry, and cabinets.",
+    request: z.object({}),
+    response: z.object({ narration: z.string(), food: z.string() }),
+    async handler(ctx) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const foods = (await db.select().from(schema.wardrobeItems)).filter((w) => w.category === "food" && ["fridge", "pantry", "cabinets", "freezer", "counter"].includes(w.homePlace));
+      if (foods.length === 0) return { narration: "Maya looks in your kitchen with you: \"Your fridge, pantry, and cabinets are empty right now — let's order groceries or shop at Fresh and Go, then I'll ask for something yummy.\"", food: "" };
+      const item = foods[Math.floor(Math.random() * foods.length)]!;
+      const food = item.name.toLowerCase();
+      return { narration: `Maya asks: \"Can you make me something with the ${food} you have? I saw it in your ${item.homePlace === "cabinets" ? "kitchen cabinets" : item.homePlace} and now I can't stop thinking about it.\" Cook it step by step in Recipes or from the counter — plates go on the table for everyone automatically.`, food };
+    },
+  }),
+  eatAtTable: defineAction({
+    description: "Everyone eats at the table together: you, guests, and children old enough to eat. Hunger fills, happiness rises.",
+    request: z.object({ food: z.string().trim().min(1).max(120), childIds: z.array(z.number().int().positive()).max(12) }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const p = await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      await db.update(schema.player).set({ hunger: clampNeed(p.hunger + 35), mealsCooked: p.mealsCooked + 1 }).where(eq(schema.player.id, p.id));
+      const names: string[] = [];
+      for (const id of args.childIds) {
+        const [child] = await db.select().from(schema.children).where(eq(schema.children.id, id));
+        if (!child || child.age < 2) continue;
+        const st = kidStateOf(child.kidState);
+        st.hunger = clampKid(st.hunger + 45); st.happiness = clampKid(st.happiness + 6);
+        remember(st, `eating ${args.food} together at the table`);
+        await db.update(schema.children).set({ kidState: JSON.stringify(st), whereabouts: "at home", withWhom: "" }).where(eq(schema.children.id, child.id));
+        names.push(child.name);
+      }
+      ctx.invalidateQueries();
+      return { narration: names.length ? `${names.join(", ")} ${names.length === 1 ? "comes" : "come"} to the table, plates already there. Everyone eats ${args.food} together, bite by bite, talking and laughing. Nobody is hungry anymore.` : `You eat ${args.food} at your table, plate in front of you, bite by bite. Full and happy.` };
     },
   }),
 
@@ -5098,7 +5214,7 @@ export const Actions = {
       ]);
       ctx.invalidateQueries();
       return {
-        narration: `You serve Maya the ${item.name.toLowerCase()} you had at home, on your good plates, and you share it at the table.${roommateBit} She pronounces it delicious and asks for your secret, which is: a home that always has something good in it.`,
+        narration: `Maya eats the ${item.name.toLowerCase()} you had at home, on your good plates, and you share it at the table.${roommateBit} She pronounces it delicious and asks for your secret, which is: a home that always has something good in it.`,
         sound: soundForFood(item.name),
       };
     },
