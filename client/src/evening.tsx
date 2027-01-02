@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
-import { playChime, playEat, playPageTurns, playPicked } from "./sounds";
+import { playChime, playEat, playFoodBite, playPageTurns, playPicked } from "./sounds";
 import { RECIPES, RECIPE_SECTIONS, type Recipe } from "./recipes";
 type Say=(t:string,o?:{assertive?:boolean})=>void;
 const btn="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]";
@@ -153,18 +153,36 @@ export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalida
  const byPlace=(places:string[])=>wardrobe.filter(w=>places.includes(w.homePlace));
  const fridge=byPlace(["fridge","freezer"]); const pantry=byPlace(["pantry"]); const cabinets=byPlace(["cabinets"]);
  const counter=byPlace(["counter"]); const tableItems=byPlace(["table"]);
+ const potItems=byPlace(["pot"]); const panItems=byPlace(["pan"]);
  const diningTable=wardrobe.find(w=>w.name.toLowerCase().includes("dining table"));
  const eatingKids=children.filter(c=>(c.age??6)>=2);
  const everyone=[...eatingKids.map(c=>c.name),...(guest?["Maya, your guest"]:[])];
- const eatBites=async(name:string,crunch:boolean)=>{for(let n=0;n<8;n++){say(`Bite ${n+1} of 8 of ${name}.`);await playPicked(crunch?"eat-4":"eat-14");}};
- const move=async(id:number,place:"counter"|"table"|"garage",label:string)=>{try{const r=await api.placeHomeItem({id,place});say(r.narration+" "+label);invalidate();}catch(e){say(e instanceof Error?e.message:"Move failed.");}};
+ const eatBites=async(name:string)=>{for(let n=0;n<8;n++){say(`Bite ${n+1} of 8 of ${name}.`);await playFoodBite(name,n);}};
+ const move=async(id:number,place:"counter"|"table"|"garage"|"pot"|"pan",label:string)=>{try{const r=await api.placeHomeItem({id,place});say(r.narration+" "+label);invalidate();}catch(e){say(e instanceof Error?e.message:"Move failed.");}};
+ // Creative cooking (Selena, 2027-01-01): counter ingredient -> Put in
+ // pot / Put in pan. It disappears from the counter because it is in
+ // there; the next ingredient joins what is already cooking. No limit.
+ const putInVessel=async(f:{id:number;name:string},vessel:"pot"|"pan")=>{
+   const already=(vessel==="pot"?potItems:panItems).map(i=>i.name.toLowerCase());
+   try{await api.placeHomeItem({id:f.id,place:vessel});
+     say(already.length?`You put the ${f.name.toLowerCase()} in the ${vessel}. It joins ${already.join(", ")} already cooking in the ${vessel}. The ${f.name.toLowerCase()} is off the counter now — it is in the ${vessel}. Put the next counter ingredient in too, as many as you want, or finish cooking the ${vessel} on the Stove.`:`You put the ${f.name.toLowerCase()} in the ${vessel} on the stove. It disappears from the counter because it is in the ${vessel} now. Put the next counter ingredient in the ${vessel} to join it — as many ingredients as you want, no limit — or finish cooking on the Stove.`);
+     invalidate();}catch(e){say(e instanceof Error?e.message:"That did not go in.");}};
+ const finishVessel=async(vessel:"pot"|"pan")=>{
+   const items=vessel==="pot"?potItems:panItems;
+   if(!items.length){say(`The ${vessel} is empty. Put counter ingredients in the ${vessel} first — as many as you want.`);return;}
+   const names=items.map(i=>i.name.toLowerCase());
+   try{
+     if(items.length>=2){const r=await api.experimentCook({ingredientIds:items.map(i=>i.id)});say(r.narration);invalidate();}
+     else{await api.placeHomeItem({id:items[0]!.id,place:"table"});invalidate();}
+     finishCooking(`your creative ${vessel} dish of ${names.join(", ")}`);
+   }catch(e){say(e instanceof Error?e.message:"Cooking did not finish.");}};
  const finishCooking=(food:string)=>{
    setTableFood(prev=>[...prev,food]); setRecipe(null); setStep(0); setCat("Table");
    say(`${food} is ready! You put plates on the table and spoon ${food} onto each plate${everyone.length?` — a plate for you, and plates for ${everyone.join(" and ")} too, automatically. Everyone comes to the table together`:""}. Now: Walk to table and eat ${food}.`);
  };
  const eatAtTable=async(food:string)=>{
    say(`You walk to the table and sit down. Your plate of ${food} is right in front of you${everyone.length?`, and ${everyone.join(" and ")} ${everyone.length===1?"is":"are"} at the table with you, plates in front of them too`:""}.`);
-   await eatBites(food,/chip|crisp|taco|nacho|cookie|cracker|popcorn|churro/.test(food.toLowerCase()));
+   await eatBites(food);
    try{const r=await api.eatAtTable({food,childIds:eatingKids.map(c=>c.id)});say(r.narration+" Throw trash away if you need to clean your spot.");}catch{/* narration already given */}
    setTableFood(prev=>prev.filter(f=>f!==food)); invalidate();
  };
@@ -188,10 +206,11 @@ export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalida
      <p className="text-lg">{f.color?`${f.color} `:""}{f.name} — in the {from}</p>
      {from!=="counter"&&<button className={btn2+" mt-2"} onClick={()=>void move(f.id,"counter",`${f.name} is on the counter, ready to cook or eat.`)}>Put {f.name} on counter</button>}
      <button className={btn2+" mt-2"} onClick={()=>void move(f.id,"table",`${f.name} is on your table. Walk to table and eat it there — kids and guests may come eat some too, and you'll hear who ate what.`)}>Place {f.name} on table</button>
-     {from==="counter"&&/bacon/.test(f.name.toLowerCase())&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");finishCooking("crispy bacon");}}>Cook bacon in the pan</button>}
-     {from==="counter"&&/egg/.test(f.name.toLowerCase())&&<button className={btn+" mt-2"} onClick={async()=>{await playPicked("eat-8");finishCooking("fried eggs");}}>Cook eggs in the pan</button>}
+     {from==="counter"&&f.category==="food"&&<><button className={btn+" mt-2"} aria-label={`Put ${f.name} in pot — creative cooking, joins what is already in the pot`} onClick={()=>void putInVessel(f,"pot")}>Put {f.name} in pot</button><button className={btn+" mt-2"} aria-label={`Put ${f.name} in pan — creative cooking, joins what is already in the pan`} onClick={()=>void putInVessel(f,"pan")}>Put {f.name} in pan</button></>}
+     {from==="counter"&&/bacon/.test(f.name.toLowerCase())&&<button className={btn2+" mt-2"} onClick={async()=>{await playFoodBite("crispy bacon",0);finishCooking("crispy bacon");}}>Cook bacon in the pan</button>}
+     {from==="counter"&&/egg/.test(f.name.toLowerCase())&&<button className={btn2+" mt-2"} onClick={async()=>{await playFoodBite("fried eggs",0);finishCooking("fried eggs");}}>Cook eggs in the pan</button>}
      {from==="counter"&&/can|pineapple|fruit cocktail/.test(f.name.toLowerCase())&&<>
-       <button className={btn2+" mt-2"} onClick={async()=>{await playPicked("eat-13");say(`Open can: the can opener turns, the lid pops. Eat ${f.name} right out of the can at the table, or pour it into the mixing bowl.`);}}>Open can — {f.name}</button>
+       <button className={btn2+" mt-2"} onClick={async()=>{await playFoodBite("canned food",0);say(`Open can: the can opener turns, the lid pops. Eat ${f.name} right out of the can at the table, or pour it into the mixing bowl.`);}}>Open can — {f.name}</button>
        <button className={btn2+" mt-2"} onClick={()=>{setBowl([...bowl,f.name]);say(`Poured ${f.name} into the mixing bowl. Add more, then Stir or Mix.`);}}>Pour {f.name} into the mixing bowl</button></>}
    </div>);
  const cats=["Fridge","Pantry","Cabinets","Counter","Stove","Table","Recipes"];
@@ -206,9 +225,16 @@ export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalida
  {cat==="Counter"&&<><h4 className="mt-3 text-lg font-semibold">Counter</h4>{itemButtons(counter,"counter")}
    <p className="mt-3 text-base">{bowl.length?`In the mixing bowl: ${bowl.join(", ")}.`:"Mixing bowl is empty. Open a can on the counter and pour it in, or add baking ingredients."}</p>
    {bowl.length>0&&<button className={btn+" mt-2"} onClick={()=>{const made=bowl.some(b=>/fruit cocktail|pineapple/.test(b.toLowerCase()))?"fruit cocktail":"your mixing bowl creation";setBowl([]);finishCooking(made);}}>Stir / Mix the mixing bowl</button>}
+   <p className="mt-3 text-base">{potItems.length?`In the pot on the stove: ${potItems.map(i=>i.name.toLowerCase()).join(", ")}. The next ingredient you put in the pot joins them.`:"The pot on the stove is empty. Put any counter ingredient in the pot — as many as you want, no limit."}</p>
+   {potItems.length>0&&<button className={btn+" mt-2"} onClick={()=>void finishVessel("pot")}>Finish cooking the pot — {potItems.map(i=>i.name.toLowerCase()).join(", ")}</button>}
+   <p className="mt-3 text-base">{panItems.length?`In the pan on the stove: ${panItems.map(i=>i.name.toLowerCase()).join(", ")}. The next ingredient you put in the pan joins them.`:"The pan on the stove is empty. Put any counter ingredient in the pan — as many as you want, no limit."}</p>
+   {panItems.length>0&&<button className={btn+" mt-2"} onClick={()=>void finishVessel("pan")}>Finish cooking the pan — {panItems.map(i=>i.name.toLowerCase()).join(", ")}</button>}
    <p className="mt-3 text-base">Toaster, microwave, and coffee machine are here on the counter, ready. Toast bread for sandwiches, heat leftovers, brew coffee — recipes in the Recipes category use them step by step.</p></>}
  {cat==="Stove"&&<><h4 className="mt-3 text-lg font-semibold">Stove — pan and pot already on, no equipping</h4>
-   <p className="text-base">The pan and pot sit on the stove ready. Pick a recipe and every step tells you exactly what goes in the pan or pot, in order, no burning.</p>
+   <p className="text-base">The pan and pot sit on the stove ready. Creative cooking: put counter ingredients in the pot or pan, one joining the next, as many as you want. Built-in recipes are separate, in Recipes, with Start cooking beside each one.</p>
+   <p className="mt-2 text-base">{potItems.length?`In the pot: ${potItems.map(i=>i.name.toLowerCase()).join(", ")}.`:"Pot is empty."} {panItems.length?`In the pan: ${panItems.map(i=>i.name.toLowerCase()).join(", ")}.`:"Pan is empty."}</p>
+   {potItems.length>0&&<button className={btn+" mt-2"} onClick={()=>void finishVessel("pot")}>Finish cooking the pot — {potItems.map(i=>i.name.toLowerCase()).join(", ")}</button>}
+   {panItems.length>0&&<button className={btn+" mt-2"} onClick={()=>void finishVessel("pan")}>Finish cooking the pan — {panItems.map(i=>i.name.toLowerCase()).join(", ")}</button>}
    <button className={btn+" mt-2"} onClick={()=>{setCat("Recipes");say("Recipes open. Sections: Breakfast, Lunch, Dinner, Desserts, Snacks. All cuisines — Mexican, Italian, American, Asian, everything.");}}>Open Recipes — cook step by step</button></>}
  {cat==="Table"&&<><h4 className="mt-3 text-lg font-semibold">Table — eat here together</h4>
    <p className="text-base">{diningTable?`Your ${diningTable.color?diningTable.color+" ":""}${diningTable.name} is here${diningTable.homePlace==="garage"?" — wait, it's in your garage right now; place it back from the Garage":""}. Every home starts with a basic two-chair dining table.`:"No dining table right now — Comfort Overall — furniture shop has dining sets, and a basic two-chair table came with your home."}</p>
@@ -230,12 +256,17 @@ export function KitchenHome({say,invalidate,wardrobe,children}:{say:Say;invalida
    {section&&!recipe&&RECIPES.filter(r=>r.section===section).map(r=>{
      const have=wardrobe.map(w=>w.name.toLowerCase());
      const missing=r.needs.filter(n=>!have.some(h=>h.includes(n)||n.includes(h)));
-     return <button key={r.name} className={btn2+" mt-2"} onClick={()=>{setRecipe(r);setStep(0);say(`${r.name} — ${r.cuisine} ${r.section.toLowerCase()}. You need: ${r.needs.join(", ")}.${missing.length?` Missing from your kitchen: ${missing.join(", ")} — shop at Fresh and Go or order delivery, or cook it anyway and pretend with what you have.`:" You have everything!"}. Step 1 of ${r.steps.length} is next.`);}}>{r.name} — {r.cuisine}{missing.length?` (missing ${missing.join(", ")})`:""}</button>;
+     const orderPrice=missing.length*350;
+     return <div key={r.name} className="mt-2 rounded-xl border border-[var(--border)] px-3 py-3">
+       <p className="text-lg">{r.name} — {r.cuisine}. Needs: {r.needs.join(", ")}.{missing.length?` Missing: ${missing.join(", ")}.`:" You have everything!"}</p>
+       <button className={btn+" mt-2"} aria-label={`Start cooking ${r.name} — step by step`} onClick={()=>{setRecipe(r);setStep(0);say(`Start cooking ${r.name} — ${r.cuisine} ${r.section.toLowerCase()}. You need: ${r.needs.join(", ")}.${missing.length?` Missing from your kitchen: ${missing.join(", ")} — Order ingredients is right beside this recipe, or cook it anyway with what you have.`:" You have everything!"}. Step 1 of ${r.steps.length} is next.`);}}>Start cooking {r.name}</button>
+       {missing.length>0&&<button className={btn2+" mt-2"} aria-label={`Order ingredients for ${r.name} — missing ${missing.join(", ")}, ${money(orderPrice)}`} onClick={async()=>{try{const res=await api.orderIngredients({recipe:r.name,items:missing,priceCents:orderPrice});say(res.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Ordering did not work.");}}}>Order ingredients — {missing.join(", ")} — {money(orderPrice)}</button>}
+     </div>;
    })}
    {recipe&&<div className="mt-3 rounded-xl border border-[var(--border)] px-3 py-3">
      <p className="text-lg font-semibold">{recipe.name} — {recipe.cuisine}, step {Math.min(step+1,recipe.steps.length)} of {recipe.steps.length}</p>
      {step<recipe.steps.length
-       ?<button className={btn+" mt-2"} onClick={async()=>{await playPicked(/cereal/.test(recipe.name.toLowerCase())?"eat-3":"eat-8");say(`Step ${step+1}: ${recipe.steps[step]}`);setStep(step+1);}}>Step {step+1}: {recipe.steps[step]}</button>
+       ?<button className={btn+" mt-2"} onClick={async()=>{await playFoodBite(recipe.name,step);say(`Step ${step+1}: ${recipe.steps[step]}`);setStep(step+1);}}>Step {step+1}: {recipe.steps[step]}</button>
        :<button className={btn+" mt-2"} onClick={()=>finishCooking(recipe.name.toLowerCase())}>Put plates on the table — {recipe.name} is ready</button>}
      <button className={btn2+" mt-2"} onClick={()=>{setRecipe(null);setStep(0);say("Recipe put away. Pick another, or close Recipes.");}}>Stop this recipe</button>
    </div>}

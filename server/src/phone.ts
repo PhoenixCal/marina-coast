@@ -129,6 +129,35 @@ function tagInfo(body: string, username: string) {
   return { mentionsEveryone, taggedMe };
 }
 
+// --- Group calls (Selena, 2027-01-01) ------------------------------
+// A call is caller + callee + up to FOUR added specific people.
+// participants JSON: [{id, status, invitedAt}] with per-person
+// ringing/accepted/declined/left/missed. Open voice chat ("voice"
+// room, Everyone/Friends only) is separate and unchanged.
+type CallParticipant = { id: string; status: "ringing" | "accepted" | "declined" | "left" | "missed"; invitedAt: number };
+type PhoneCall = typeof schema.phoneCalls.$inferSelect;
+function participantsOf(call: PhoneCall): CallParticipant[] {
+  try {
+    const parsed = JSON.parse(call.participants || "[]") as CallParticipant[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch { /* fall through to legacy pair */ }
+  return [
+    { id: call.callerPublicId, status: "accepted", invitedAt: call.createdAt.getTime() },
+    { id: call.calleePublicId, status: call.status === "accepted" ? "accepted" : "ringing", invitedAt: call.createdAt.getTime() },
+  ];
+}
+const activeParts = (call: PhoneCall) => participantsOf(call).filter((x) => x.status === "accepted" || x.status === "ringing");
+async function liveCalls(ctx: Ctx): Promise<PhoneCall[]> {
+  const db = ctx.db<typeof schema>();
+  return db.select().from(schema.phoneCalls)
+    .where(or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")))
+    .orderBy(desc(schema.phoneCalls.id)).limit(50);
+}
+async function busyInCall(ctx: Ctx, publicId: string, exceptCallId?: number): Promise<boolean> {
+  const calls = await liveCalls(ctx);
+  return calls.some((c) => c.id !== exceptCallId && activeParts(c).some((x) => x.id === publicId));
+}
+
 /** Ringing calls nobody answered become missed; old signals age out;
  *  Public Chat messages and texts older than two days are cleared. */
 let lastTidyAt = 0;
@@ -266,7 +295,7 @@ export const phoneActions = {
       me: z.object({ id: z.string(), username: z.string(), isCreator: z.boolean(), muted: z.boolean(), kicked: z.boolean() }),
       people: z.array(personShape),
       incomingRequests: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), fromIsCreator: z.boolean() })),
-      incomingCall: z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string() }).nullable(),
+      incomingCall: z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), groupNames: z.array(z.string()) }).nullable(),
       activeCall: z
         .object({
           id: z.number(),
@@ -274,6 +303,10 @@ export const phoneActions = {
           withUsername: z.string(),
           status: z.enum(["ringing", "accepted"]),
           iAmCaller: z.boolean(),
+          myStatus: z.enum(["ringing", "accepted", "declined", "left", "missed"]),
+          isGroup: z.boolean(),
+          canAddMore: z.boolean(),
+          participants: z.array(z.object({ id: z.string(), username: z.string(), status: z.enum(["ringing", "accepted", "declined", "left", "missed"]) })),
         })
         .nullable(),
       unreadTexts: z.array(z.object({ id: z.number(), fromId: z.string(), fromUsername: z.string(), body: z.string() })),
@@ -380,31 +413,54 @@ export const phoneActions = {
           kicked: isCreatorName(me.usernameLower) ? isKicked(p) : false,
         }));
 
-      const myCalls = await db
-        .select()
-        .from(schema.phoneCalls)
-        .where(
-          and(
-            or(eq(schema.phoneCalls.callerPublicId, me.publicId), eq(schema.phoneCalls.calleePublicId, me.publicId)),
-            or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")),
-          ),
-        )
-        .orderBy(desc(schema.phoneCalls.id))
-        .limit(5);
-      const current = myCalls[0];
-      let incomingCall: { id: number; fromId: string; fromUsername: string } | null = null;
+      const allLive = await liveCalls(ctx);
+      // Expire unanswered group invitations after a minute (write
+      // only when something actually changed — quota guard).
+      for (const c of allLive) {
+        const parts = participantsOf(c);
+        let changed = false;
+        for (const part of parts) {
+          if (part.status === "ringing" && now - part.invitedAt > RING_MS && c.status === "accepted") {
+            part.status = "missed"; changed = true;
+          }
+        }
+        if (changed) {
+          await db.update(schema.phoneCalls).set({ participants: JSON.stringify(parts) }).where(eq(schema.phoneCalls.id, c.id));
+          c.participants = JSON.stringify(parts);
+        }
+      }
+      const current = allLive.find((c) => activeParts(c).some((x) => x.id === me.publicId));
+      let incomingCall: { id: number; fromId: string; fromUsername: string; groupNames: string[] } | null = null;
       let activeCall: {
         id: number; withId: string; withUsername: string;
         status: "ringing" | "accepted"; iAmCaller: boolean;
+        myStatus: CallParticipant["status"]; isGroup: boolean; canAddMore: boolean;
+        participants: { id: string; username: string; status: CallParticipant["status"] }[];
       } | null = null;
       if (current && (current.status === "ringing" || current.status === "accepted")) {
+        const parts = participantsOf(current);
+        const mine = parts.find((x) => x.id === me.publicId)!;
+        const others = parts.filter((x) => x.id !== me.publicId && (x.status === "accepted" || x.status === "ringing"));
         const iAmCaller = current.callerPublicId === me.publicId;
-        const otherId = iAmCaller ? current.calleePublicId : current.callerPublicId;
-        const otherName = byId.get(otherId)?.username ?? "another player";
-        if (current.status === "ringing" && !iAmCaller) {
-          incomingCall = { id: current.id, fromId: otherId, fromUsername: otherName };
+        const otherNames = others.map((x) => byId.get(x.id)?.username ?? "another player");
+        if (mine.status === "ringing" && !iAmCaller) {
+          incomingCall = {
+            id: current.id,
+            fromId: current.callerPublicId,
+            fromUsername: byId.get(current.callerPublicId)?.username ?? "another player",
+            groupNames: otherNames,
+          };
         }
-        activeCall = { id: current.id, withId: otherId, withUsername: otherName, status: current.status, iAmCaller };
+        activeCall = {
+          id: current.id,
+          withId: others[0]?.id ?? current.callerPublicId,
+          withUsername: otherNames.join(", ") || "another player",
+          status: current.status, iAmCaller,
+          myStatus: mine.status,
+          isGroup: parts.filter((x) => x.status === "accepted" || x.status === "ringing").length > 2,
+          canAddMore: mine.status === "accepted" && parts.length < 6,
+          participants: parts.map((x) => ({ id: x.id, username: byId.get(x.id)?.username ?? "another player", status: x.status })),
+        };
       }
 
       const signalRows = await db
@@ -653,23 +709,19 @@ export const phoneActions = {
       if (!them) throw new Error("That player is not in Marina Coast anymore.");
       assertTargetReachable(them);
       if (isMuted(them)) throw new Error(`${them.username} is muted by Phoenix, the Creator, and cannot take calls right now.`);
-      const busy = await db
-        .select()
-        .from(schema.phoneCalls)
-        .where(
-          and(
-            or(
-              eq(schema.phoneCalls.callerPublicId, me.publicId), eq(schema.phoneCalls.calleePublicId, me.publicId),
-              eq(schema.phoneCalls.callerPublicId, them.publicId), eq(schema.phoneCalls.calleePublicId, them.publicId),
-            ),
-            or(eq(schema.phoneCalls.status, "ringing"), eq(schema.phoneCalls.status, "accepted")),
-          ),
-        )
-        .limit(1);
-      if (busy.length > 0) throw new Error("One of you is already on a call — finish that call first.");
+      if (await busyInCall(ctx, me.publicId) || await busyInCall(ctx, them.publicId)) {
+        throw new Error("One of you is already on a call — finish that call first. On your call you can add up to four specific people with Add to this call.");
+      }
+      const nowMs = Date.now();
       const [row] = await db
         .insert(schema.phoneCalls)
-        .values({ callerPublicId: me.publicId, calleePublicId: them.publicId })
+        .values({
+          callerPublicId: me.publicId, calleePublicId: them.publicId,
+          participants: JSON.stringify([
+            { id: me.publicId, status: "accepted", invitedAt: nowMs },
+            { id: them.publicId, status: "ringing", invitedAt: nowMs },
+          ]),
+        })
         .returning({ id: schema.phoneCalls.id });
       await sendPushTo(ctx, them.publicId, {
         title: "Marina Coast call",
@@ -688,7 +740,7 @@ export const phoneActions = {
   }),
 
   respondCall: defineAction({
-    description: "Answers or declines an incoming phone call, or ends the current call.",
+    description: "Answers or declines an incoming phone or group call, or leaves/ends the current call. Leaving a group call keeps it going for everyone else.",
     request: z.object({
       deviceSecret,
       callId: z.number().int().positive(),
@@ -699,29 +751,102 @@ export const phoneActions = {
       const db = ctx.db<typeof schema>();
       const me = await requireProfile(ctx, args.deviceSecret);
       const [call] = await db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, args.callId)).limit(1);
-      if (!call || (call.callerPublicId !== me.publicId && call.calleePublicId !== me.publicId)) {
+      if (!call) throw new Error("That call is not yours anymore.");
+      const parts = participantsOf(call);
+      const mine = parts.find((x) => x.id === me.publicId);
+      if (!mine || (mine.status !== "ringing" && mine.status !== "accepted")) {
         throw new Error("That call is not yours anymore.");
       }
-      const otherId = call.callerPublicId === me.publicId ? call.calleePublicId : call.callerPublicId;
-      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, otherId)).limit(1);
-      const name = them?.username ?? "the other player";
+      const nameOf = async (id: string) => {
+        const [row] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, id)).limit(1);
+        return row?.username ?? "another player";
+      };
+      const otherNames: string[] = [];
+      for (const x of parts) {
+        if (x.id !== me.publicId && (x.status === "accepted" || x.status === "ringing")) otherNames.push(await nameOf(x.id));
+      }
+      const groupText = otherNames.length > 1 ? `the group call with ${otherNames.join(", ")}` : `the call with ${otherNames[0] ?? "the other player"}`;
       if (args.action === "answer") {
         assertCanTalk(me);
-        if (call.status !== "ringing" || call.calleePublicId !== me.publicId) {
-          throw new Error("That call is not ringing anymore.");
-        }
-        await db.update(schema.phoneCalls).set({ status: "accepted", answeredAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+        if (mine.status !== "ringing") throw new Error("That call is not ringing anymore.");
+        mine.status = "accepted";
+        await db.update(schema.phoneCalls)
+          .set({ status: "accepted", answeredAt: call.answeredAt ?? new Date(), participants: JSON.stringify(parts) })
+          .where(eq(schema.phoneCalls.id, call.id));
         ctx.invalidateQueries();
-        return { narration: `You answered ${name}'s call. Say hello — your microphone is on for this call.` };
+        return { narration: otherNames.length > 1
+          ? `You joined ${groupText}. Say hello — your microphone is on for this group call. You can add up to four specific people in total with Add to this call.`
+          : `You answered ${otherNames[0] ?? "the other player"}'s call. Say hello — your microphone is on for this call. Add up to four specific people with Add to this call.` };
       }
       if (args.action === "decline") {
-        await db.update(schema.phoneCalls).set({ status: "declined", endedAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+        mine.status = "declined";
+        const remaining = parts.filter((x) => x.status === "accepted" || x.status === "ringing");
+        await db.update(schema.phoneCalls)
+          .set({
+            participants: JSON.stringify(parts),
+            ...(remaining.length <= 1 ? { status: "declined" as const, endedAt: new Date() } : {}),
+          })
+          .where(eq(schema.phoneCalls.id, call.id));
         ctx.invalidateQueries();
-        return { narration: `You declined ${name}'s call.` };
+        return { narration: remaining.length > 1
+          ? `You declined to join ${groupText}. The call goes on without you.`
+          : `You declined ${otherNames[0] ?? "the other player"}'s call.` };
       }
-      await db.update(schema.phoneCalls).set({ status: "ended", endedAt: new Date() }).where(eq(schema.phoneCalls.id, call.id));
+      // Leave: group keeps going if at least two people remain.
+      mine.status = "left";
+      const remaining = parts.filter((x) => x.status === "accepted" || x.status === "ringing");
+      const stillGoing = remaining.length >= 2 && remaining.some((x) => x.status === "accepted");
+      await db.update(schema.phoneCalls)
+        .set({
+          participants: JSON.stringify(parts),
+          ...(stillGoing ? {} : { status: "ended" as const, endedAt: new Date() }),
+        })
+        .where(eq(schema.phoneCalls.id, call.id));
       ctx.invalidateQueries();
-      return { narration: `Call with ${name} ended.` };
+      return { narration: stillGoing
+        ? `You left ${groupText}. Everyone else is still on the call together.`
+        : `Call with ${otherNames.join(", ") || "the other player"} ended.` };
+    },
+  }),
+
+  addToCall: defineAction({
+    description: "Adds one specific person to your current call (Selena, 2027-01-01): up to four added people on one call, their phone rings to join the group. Separate from open voice chat.",
+    request: z.object({ deviceSecret, callId: z.number().int().positive(), toId: publicId }),
+    response: z.object({ narration: z.string() }),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const me = await requireProfile(ctx, args.deviceSecret);
+      assertCanTalk(me);
+      const [call] = await db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, args.callId)).limit(1);
+      if (!call || (call.status !== "ringing" && call.status !== "accepted")) {
+        throw new Error("That call is not going anymore — start a call first, then add people to it.");
+      }
+      const parts = participantsOf(call);
+      const mine = parts.find((x) => x.id === me.publicId);
+      if (!mine || mine.status !== "accepted") throw new Error("You have to be on the call to add someone to it.");
+      if (parts.length >= 6) throw new Error("This call already has four added people — that is the most one group call can hold.");
+      if (parts.some((x) => x.id === args.toId && (x.status === "accepted" || x.status === "ringing"))) {
+        throw new Error("That person is already on this call.");
+      }
+      const [them] = await db.select().from(schema.phoneProfiles).where(eq(schema.phoneProfiles.publicId, args.toId)).limit(1);
+      if (!them) throw new Error("That player is not in Marina Coast anymore.");
+      assertTargetReachable(them);
+      if (isMuted(them)) throw new Error(`${them.username} is muted by Phoenix, the Creator, and cannot take calls right now.`);
+      if (await busyInCall(ctx, them.publicId, call.id)) {
+        throw new Error(`${them.username} is already on another call — try adding them when they are free.`);
+      }
+      const existing = parts.find((x) => x.id === them.publicId);
+      if (existing) { existing.status = "ringing"; existing.invitedAt = Date.now(); }
+      else parts.push({ id: them.publicId, status: "ringing", invitedAt: Date.now() });
+      await db.update(schema.phoneCalls).set({ participants: JSON.stringify(parts) }).where(eq(schema.phoneCalls.id, call.id));
+      await sendPushTo(ctx, them.publicId, {
+        title: "Marina Coast group call",
+        body: `${me.username} is adding you to a group call. Open Marina Coast to answer.`,
+        tag: "marina-call",
+      });
+      ctx.invalidateQueries();
+      const addedCount = parts.length - 2;
+      return { narration: `Adding ${them.username} to this call — their phone is ringing to join the group. That is ${addedCount} of 4 added people. When they answer, everyone on the call hears each other.` };
     },
   }),
 
@@ -788,11 +913,11 @@ export const phoneActions = {
         const [call] = Number.isInteger(callId)
           ? await db.select().from(schema.phoneCalls).where(eq(schema.phoneCalls.id, callId)).limit(1)
           : [];
-        const participants = call
-          && ((call.callerPublicId === me.publicId && call.calleePublicId === them.publicId)
-            || (call.callerPublicId === them.publicId && call.calleePublicId === me.publicId));
-        if (!call || call.status !== "accepted" || !participants) {
-          throw new Error("That call is not an accepted call between you two.");
+        const parts = call ? participantsOf(call) : [];
+        const bothAccepted = parts.some((x) => x.id === me.publicId && x.status === "accepted")
+          && parts.some((x) => x.id === them.publicId && x.status === "accepted");
+        if (!call || call.status !== "accepted" || !bothAccepted) {
+          throw new Error("That call is not an accepted call with both of you on it.");
         }
       } else {
         throw new Error("Unknown voice room.");

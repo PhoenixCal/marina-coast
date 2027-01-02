@@ -95,6 +95,10 @@ import toiletUrl from "./assets/sounds/toilet-8.mp3";
 import cartUrl from "./assets/sounds/cart-2.mp3";
 import carUrl from "./assets/sounds/car-7.mp3";
 import princessVoiceUrl from "./assets/sounds/princess-voice-5.mp3";
+// Kids running (Selena, 2027-01-01): real recording, Freesound CC0,
+// "Footsteps Running Away Fading 2" by Rudmer_Rotteveel (316922),
+// trimmed and loudness-normalized. Not synthesized.
+import kidRunningUrl from "./assets/sounds/kid-running.mp3";
 
 let enabled = true;
 
@@ -2065,6 +2069,36 @@ export function playPicked(name: string): Promise<void> {
   const url = PICKED[`./assets/sounds/${name}.mp3`];
   return url ? playRecording(url, 4000) : wait(300);
 }
+/** Eating/drinking matched to the food (Selena, 2027-01-01: "eating
+ *  only plays the soup sound whatever I eat"). Only her picked real
+ *  recordings (2026-12-30: 2, 3, 4, 8, 13, 14, 15, 17, 26):
+ *  crunchy = cracker 2/3, crispy sandwich 4, biscuit 14, crispbread
+ *  15, carrot 17; soup = sipping soup 8; drink = gulp 13, sipping
+ *  water 26; soft food rotates crispy sandwich 4 / biscuit 14 bites
+ *  gently — never the soup sound unless it is soup. */
+export function eatSoundFor(food: string, bite = 0): string {
+  const f = food.toLowerCase();
+  if (/soup|broth|ramen|noodle soup|stew|chowder|bisque|pozole|caldo/.test(f)) return "eat-8";
+  if (/juice|soda|cola|coffee|tea|milk(?! shake)|water|drink|lemonade|cocoa|hot chocolate|boba|smoothie|shake|punch|ginger ale|root beer|sparkling/.test(f) && !/cereal|oatmeal|pancake|cookie|cake|toast|sandwich/.test(f))
+    return bite % 2 === 0 ? "eat-26" : "eat-13";
+  if (/cereal|granola|chip|crisp|cracker|cookie|popcorn|pretzel|nacho|taco|tostada|churro|carrot|apple|toast|bacon|crunch|biscuit|wafer|nuts|almond|cashew|pistachio|peanut(?! butter)|jerky|chicharron|shell|crust|fries|fried|nugget/.test(f)) {
+    const crunchy = ["eat-2", "eat-3", "eat-14", "eat-15", "eat-4", "eat-17", "eat-2", "eat-14"];
+    return crunchy[bite % crunchy.length]!;
+  }
+  if (/yogurt|pudding|ice cream|flan|jello|gelatin|oatmeal|mashed|avocado|banana|berries|strawberr|peach|pear|mango|melon|grapes|soft|creamy|cheese(?!.*cracker)|egg|omelette|pancake|waffle|rice|pasta|spaghetti|macaroni|beans|burrito|sandwich|burger|chicken|beef|pork|salmon|fish|shrimp|meat|pizza|lasagna|enchilada|quesadilla|torta|concha|donut|cake|pie|brownie|cupcake|muffin|bread|roll|bagel|croissant/.test(f)) {
+    const soft = ["eat-4", "eat-14", "eat-4", "eat-15", "eat-4", "eat-14", "eat-4", "eat-15"];
+    return soft[bite % soft.length]!;
+  }
+  const mixed = ["eat-4", "eat-14", "eat-15", "eat-2", "eat-4", "eat-14", "eat-3", "eat-15"];
+  return mixed[bite % mixed.length]!;
+}
+export function playFoodBite(food: string, bite = 0): Promise<void> {
+  return playPicked(eatSoundFor(food, bite));
+}
+/** Little running feet when a child runs around at home. */
+export function playKidRunning(): Promise<void> {
+  return playRecording(kidRunningUrl, 2200);
+}
 export function playKitchenSound(kind: KitchenSound): Promise<void> {
   const entry = KITCHEN_SOUNDS[kind];
   return playRecording(entry.url, entry.maxMs);
@@ -2292,15 +2326,12 @@ export function playElevator(): Promise<void> {
   return wait(500);
 }
 
-/** Gentle eating sounds: soft clinks. */
-export function playEat(): Promise<void> {
-  const ac = audio();
-  if (!ac) return Promise.resolve();
-  const t = ac.currentTime;
-  tone(ac, t + 0.2, 2400, 0.05, "sine", 0.04);
-  tone(ac, t + 0.7, 2100, 0.05, "sine", 0.04);
-  tone(ac, t + 1.3, 2500, 0.06, "sine", 0.04);
-  return wait(1500);
+/** Eating: Selena's picked real recordings, matched to the food
+ *  when a food is named; a gentle soft bite otherwise. Never the
+ *  old synthesized clinks, never soup for everything. */
+let eatBiteCount = 0;
+export function playEat(food = ""): Promise<void> {
+  return playFoodBite(food || "soft sandwich", eatBiteCount++);
 }
 
 /** A soft lullaby-ish fade for sleep. */

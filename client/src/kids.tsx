@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { phoneDeviceSecret } from "./phone";
-import { playChime, playPageTurns } from "./sounds";
+import { playChime, playKidRunning, playPageTurns } from "./sounds";
 import { SUBJECTS } from "./evening";
 
 type Say = (t: string, o?: { assertive?: boolean }) => void;
@@ -132,7 +132,7 @@ export function KidsPanel({ children, wardrobe, say, invalidate, placeKey, isHou
       if (!kid || Date.now() - autoTried.current < 4 * 60 * 1000) return;
       autoTried.current = Date.now();
       void api.kidAuto({ childId: kid.id }).then((r) => {
-        if (r.acted && r.narration) { void playChime(); say(r.narration); invalidate(); }
+        if (r.acted && r.narration) { if (/run|running|chasing|racing|zoom/i.test(r.narration)) { void playKidRunning().then(() => say(r.narration)); } else { void playChime(); say(r.narration); } invalidate(); }
       }).catch(() => { /* quiet */ });
     }, 60 * 1000);
     return () => window.clearInterval(t);
@@ -351,6 +351,66 @@ export function TalkToKids({ children, say, invalidate }: { children: Kid[]; say
               {t.label}
             </button>
           ))}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** My children tab (Selena, 2027-01-01): only when you have children.
+ *  Text your children; they text back about their room and everything
+ *  else. Message boxes are uncontrolled refs so dictation is never
+ *  wiped by polling, with a Read back button before Send. */
+export function MyChildrenTab({ children, say, invalidate }: { children: Kid[]; say: Say; invalidate: () => void }) {
+  const draftRefs = useRef<Record<number, HTMLTextAreaElement | null>>({});
+  const [thread, setThread] = useState<Record<number, { from: string; body: string }[]>>({});
+  if (children.length === 0) return null;
+  const send = async (c: Kid) => {
+    const body = (draftRefs.current[c.id]?.value ?? "").trim();
+    if (!body) { say(`Type or dictate a text to ${c.name} first, then tap Send text to ${c.name}.`); return; }
+    try {
+      const r = await api.kidText({ childId: c.id, body });
+      setThread((prev) => ({ ...prev, [c.id]: [...(prev[c.id] ?? []), { from: "You", body }, { from: c.name, body: r.reply }] }));
+      if (draftRefs.current[c.id]) draftRefs.current[c.id]!.value = "";
+      void playChime();
+      say(r.narration);
+      invalidate();
+    } catch (e) { say(e instanceof Error ? e.message : "That text did not go through."); }
+  };
+  return (
+    <section className={box} aria-label="My children — text your children">
+      <h3 className="font-display text-xl font-semibold">My children — text your children</h3>
+      <p className="mt-1 text-base">Text your children here and they text you back — about how they want their room decorated, food, clothes, places to go, feelings, and everything else. Ask them anything.</p>
+      {children.map((c) => (
+        <div key={c.id} className="mt-4 rounded-xl border border-[var(--border)] px-4 py-4">
+          <h4 className="text-lg font-semibold">{c.name}, age {c.age} — {c.whereabouts}</h4>
+          {(thread[c.id] ?? []).map((m, i) => (
+            <p key={i} className="mt-2 text-base"><strong>{m.from}:</strong> {m.body}</p>
+          ))}
+          <label className="mt-3 block text-lg" htmlFor={`kid-text-${c.id}`}>Text {c.name}</label>
+          <textarea id={`kid-text-${c.id}`} rows={3}
+            ref={(el) => { draftRefs.current[c.id] = el; }}
+            aria-label={`Text ${c.name} — type or dictate your message, swipe back to read it, then Send`}
+            placeholder={`Hi ${c.name}! How do you want your room decorated?`}
+            className="mt-1 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-lg" />
+          <button className={`${btn2} mt-2`} aria-label={`Read back my text to ${c.name} before sending`}
+            onClick={() => { const v = (draftRefs.current[c.id]?.value ?? "").trim(); say(v ? `Your text to ${c.name} says: ${v}` : `Your text box for ${c.name} is empty. Type or dictate first.`); }}>
+            Read back my text to {c.name}
+          </button>
+          <button className={`${btn} mt-2`} aria-label={`Send text to ${c.name}`} onClick={() => void send(c)}>
+            Send text to {c.name}
+          </button>
+          <button className={`${btn2} mt-2`} aria-label={`Ask ${c.name} how they want their room decorated`}
+            onClick={async () => {
+              try {
+                const body = `Hi ${c.name}! How do you want your room decorated?`;
+                const r = await api.kidText({ childId: c.id, body });
+                setThread((prev) => ({ ...prev, [c.id]: [...(prev[c.id] ?? []), { from: "You", body }, { from: c.name, body: r.reply }] }));
+                void playChime(); say(r.narration); invalidate();
+              } catch (e) { say(e instanceof Error ? e.message : "That text did not go through."); }
+            }}>
+            Ask {c.name}: how do you want your room decorated?
+          </button>
         </div>
       ))}
     </section>

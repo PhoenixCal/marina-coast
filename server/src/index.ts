@@ -557,7 +557,7 @@ const isCreatorAccount = (account: Account) =>
 // run against the signed-in player's own private town save.
 const PHONE_ACTIONS = new Set([
   "phoneRegister", "phoneSync", "sendFriendRequest", "respondFriendRequest",
-  "sendText", "getTexts", "startCall", "respondCall", "postPublicChat",
+  "sendText", "getTexts", "startCall", "respondCall", "addToCall", "postPublicChat",
   "postSignal", "moderatePlayer", "reportMessage",
   // Apartments / door visits / invites / together / nearby / gifts /
   // real phone notifications: shared by every player too.
@@ -869,7 +869,7 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const route = `${req.method} ${url.pathname}`;
 
-    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2026-12-31-big-batch" });
+    if (route === "GET /api/health") return sendJson(res, 200, { ok: true, game: "Marina Coast", version: "2027-01-01-collected-batch" });
 
     if (route === "GET /api/me") {
       const account = await currentAccount(req);

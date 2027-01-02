@@ -487,6 +487,9 @@ export const phoneCalls = sqliteTable("phone_calls", {
   callerPublicId: text("caller_public_id").notNull(),
   calleePublicId: text("callee_public_id").notNull(),
   status: text("status", { enum: ["ringing", "accepted", "declined", "ended", "missed"] }).notNull().default("ringing"),
+  // Group calls (Selena, 2027-01-01): JSON [{id,status,invitedAt}] —
+  // caller + callee + up to 4 added specific people.
+  participants: text("participants").notNull().default("[]"),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().$defaultFn(() => new Date()),
   answeredAt: integer("answered_at", { mode: "timestamp_ms" }),
   endedAt: integer("ended_at", { mode: "timestamp_ms" }),

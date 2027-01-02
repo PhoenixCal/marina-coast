@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "./api";
-import { playPicked } from "./sounds";
+import { eatSoundFor, playFoodBite, playPicked } from "./sounds";
 type Say=(t:string,o?:{assertive?:boolean})=>void;
 const btn="min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-medium text-[var(--on-accent)]";
 const btn2="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left text-lg";
@@ -22,7 +22,7 @@ const RECIPES=[
 export function KitchenInteractive({wardrobe,say,invalidate}:{wardrobe:{id:number;name:string;homePlace:string;category:string}[];say:Say;invalidate:()=>void}){
  const [meal,setMeal]=useState("");
  const mailbox=wardrobe.filter(w=>w.homePlace==="mailbox");
- const eat=async()=>{const sounds=["eat-2","eat-3","eat-4","eat-14","eat-15","eat-17","eat-8","eat-13"];for(let n=0;n<8;n++){say(`Bite ${n+1} of 8.`);await playPicked(sounds[n]!);}say("That was the last bite. Throw trash away is below.");};
+ const eat=async()=>{const food=meal||"soft sandwich";for(let n=0;n<8;n++){say(`Bite ${n+1} of 8 of ${food}.`);await playFoodBite(food,n);}say("That was the last bite. Throw trash away is below.");};
  return <div>
  <section className={box}><h3 className="font-display text-xl font-semibold">Mailbox by your front door</h3>
  {mailbox.length>0?<><p className="mt-1 text-base">You have mail: {mailbox.map(m=>m.name).join(", ")}.</p>
@@ -33,11 +33,11 @@ export function KitchenInteractive({wardrobe,say,invalidate}:{wardrobe:{id:numbe
  </section>
  <section className={box}><h3 className="font-display text-xl font-semibold">Your kitchen appliances</h3><p className="mt-1 text-base">Every house and apartment has a microwave, a coffee machine, and a toaster — and the pan and pot are already on the stove, no equipping. Fresh bakery bread works here too, for sandwiches or toast.</p>
  <div className="mt-3 space-y-2">
- <button className={btn2} onClick={async()=>{await playPicked("eat-8");say("Microwave: you heat your food up, it hums, dings, and comes out steaming hot.");}}>Use the microwave — heat food up</button>
- <button className={btn2} onClick={async()=>{await playPicked("eat-13");say("Coffee machine: it brews your coffee from the coffee aisle supplies — grounds, water, and a warm mug at the end. Sip and enjoy.");}}>Use the coffee machine — brew coffee</button>
- <button className={btn2} onClick={async()=>{await playPicked("eat-14");say("Toaster: bread goes down, toasts golden, and pops up crisp — bakery bread makes the best toast.");}}>Use the toaster — toast bread</button>
+ <button className={btn2} onClick={async()=>{await playFoodBite("warm soft food",0);say("Microwave: you heat your food up, it hums, dings, and comes out steaming hot.");}}>Use the microwave — heat food up</button>
+ <button className={btn2} onClick={async()=>{await playFoodBite("coffee",0);say("Coffee machine: it brews your coffee from the coffee aisle supplies — grounds, water, and a warm mug at the end. Sip and enjoy.");}}>Use the coffee machine — brew coffee</button>
+ <button className={btn2} onClick={async()=>{await playFoodBite("toast",0);say("Toaster: bread goes down, toasts golden, and pops up crisp — bakery bread makes the best toast.");}}>Use the toaster — toast bread</button>
  </div></section>
- {RECIPES.map(r=><div key={r.name}><StepFlow title={`Cook ${r.name} step by step`} intro={`Ingredients: ${r.items.join(", ")}. Missing something? Order ingredients automatically for $${(r.price/100).toFixed(2)} — they arrive in your mailbox by the front door right away — the mailbox is at the top of this kitchen — then grab them to the counter.`} say={say} steps={r.steps.map(s=>({label:s[0],say:s[1],sound:"eat-8"}))} onDone={()=>{setMeal(r.name);say(`${r.name} is ready. Eat it below, eight bites, then throw the trash away.`);}} doneLabel={`Finish cooking ${r.name}`}/>
+ {RECIPES.map(r=><div key={r.name}><StepFlow title={`Start cooking ${r.name} — step by step`} intro={`Ingredients: ${r.items.join(", ")}. Missing something? Order ingredients automatically for $${(r.price/100).toFixed(2)} — they arrive in your mailbox by the front door right away — the mailbox is at the top of this kitchen — then grab them to the counter.`} say={say} steps={r.steps.map((s,idx)=>({label:s[0],say:s[1],sound:eatSoundFor(r.name,idx)}))} onDone={()=>{setMeal(r.name);say(`${r.name} is ready. Eat it below, eight bites, then throw the trash away.`);}} doneLabel={`Finish cooking ${r.name}`}/>
  <button className={btn2+" mt-2"} onClick={async()=>{try{const res=await api.orderIngredients({recipe:r.name,items:[...r.items],priceCents:r.price});say(res.narration);invalidate();}catch(e){say(e instanceof Error?e.message:"Ordering failed.");}}}>Order ingredients automatically for {r.name} — ${(r.price/100).toFixed(2)}, delivered to my mailbox</button></div>)}
  <section className={box}><h3 className="font-display text-xl font-semibold">Eat your meal</h3><p className="mt-1 text-base">{meal?`Your ${meal} is ready.`:"Cook something above, or eat out — every meal takes eight bites, so it feels real. Crunchy food crunches, soft food sounds soft, drinks gulp."}</p>
  <button className={btn+" mt-3"} onClick={()=>void eat()}>Eat — eight bites</button>

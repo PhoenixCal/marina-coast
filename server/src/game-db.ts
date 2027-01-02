@@ -267,6 +267,7 @@ CREATE TABLE IF NOT EXISTS phone_calls (
   caller_public_id TEXT NOT NULL,
   callee_public_id TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'ringing',
+  participants TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL,
   answered_at INTEGER,
   ended_at INTEGER
@@ -371,6 +372,8 @@ export function openPlayerGameDb(saved: Buffer | null): PlayerGameDb {
   addColumnIfMissing("child_requests", "detail", "detail TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("child_requests", "place_key", "place_key TEXT NOT NULL DEFAULT ''");
   addColumnIfMissing("phone_profiles", "child_presence", "child_presence TEXT NOT NULL DEFAULT '[]'");
+  // Group calls: additive participants JSON, existing calls untouched.
+  addColumnIfMissing("phone_calls", "participants", "participants TEXT NOT NULL DEFAULT '[]'");
   // Big home batch: additive only, existing saves keep everything.
   addColumnIfMissing("player", "house_countertop", "house_countertop TEXT NOT NULL DEFAULT 'warm butcher block'");
   addColumnIfMissing("player", "room_customizations", "room_customizations TEXT NOT NULL DEFAULT '{}'");

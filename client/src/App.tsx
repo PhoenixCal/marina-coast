@@ -6,7 +6,7 @@ import { api, type ApiResponse } from "./api";
 import { askMirror, wornList, wornPieces, type MirrorVerdict } from "./mirror";
 import { PhoneSystem, phoneDeviceSecret } from "./phone";
 import { DeliveryApp, JobsApp, LibraryLearn, KitchenHome, LinenCloset, GaragePanel, RotatingNote } from "./evening";
-import { KidsPanel, KidAskPopup, FindMyChild, TalkToKids, useChildPresence } from "./kids";
+import { KidsPanel, KidAskPopup, FindMyChild, TalkToKids, MyChildrenTab, useChildPresence } from "./kids";
 import { KitchenInteractive, HospitalInteractive, BakeryCards, RestaurantWork, TruckInteractive, SideQuests, JobDepth } from "./interactive";
 import { ApartmentsPanel as SocialApartmentsPanel, MailboxPanel, NotificationsPanel, SocialAnnouncer, StoreBasketPanel, homeLabelFor } from "./social";
 import {
@@ -57,6 +57,7 @@ setSoundEnabled,
 setSoundVolume,
 unlockAudio,
 playPicked,
+playFoodBite,
 } from "./sounds";
 
 
@@ -148,8 +149,14 @@ const PLACES: Record<DestKey, PlaceInfo> = {
  *  page"; after refreshing, this list pops up with a Continue button,
  *  and Recent new updates reopens it any time. Bump the version and
  *  notes with every push. */
-const UPDATE_VERSION = "2026-12-31-big-batch";
+const UPDATE_VERSION = "2027-01-01-collected-batch";
 const UPDATE_NOTES = [
+  "Creative cooking has NO ingredient limit now: pick as many ingredients as you want for your own customized meals. On the counter, every ingredient has Put in pot and Put in pan — it disappears from the counter because it is in there, and the next ingredient joins what is already cooking, with the game telling you what is already in the pot or pan and what you are adding.",
+  "Fresh and Go — grocery store has a herb section now: fresh and dried cilantro, basil, parsley, mint, rosemary, thyme, oregano, dill, sage, chives, tarragon, bay leaves, lemongrass, epazote, marjoram, and herb blends. And there is a grocery search box at the top of Fresh and Go: type the ingredient you want, tap Search, and amount One fewer / One more and Add to cart are right beside each result — never all the way at the bottom.",
+  "Eating sounds match your food now: crunchy food crunches, soup sips like soup, drinks gulp and sip, soft food sounds soft, cereal crunches — no more soup sound for everything. All real recordings.",
+  "Built-in recipes have Start cooking right beside each recipe, and if you are missing ingredients, Order ingredients is right there too. That is only for built-in recipes — creative pot and pan cooking stays separate, your way.",
+  "My children tab: if you have children, a My children tab appears at the top. Text your children there and they text back — about how they want their room decorated, food, clothes, places, feelings, and more, by their name, age, and personality. And when your kids run around at home, you hear little running feet.",
+  "Group calls: on a phone call you can now add up to four specific people to that same call — Add to this call lists players, tap one and their phone rings to join your group. Open voice chat with Everyone or Friends only stays separate, just like before.",
   "Talk to your kids is fixed and easy to find: Talk to your child is at the very top of Your children at home, in your Phone tab right beside Find my child, and right there with you at the park and stores. The name YOU gave your child is the name everywhere now — stats, asks, Find my child, hungry notices, and the table — and you can rename your child any time in Your children if the game had the wrong name.",
   "Kids talk about everything, not just their room: what food they want, clothes, places, toys, books, friends, feelings, dreams, and daily life — always right for their age, so a grown-up child never asks for toys. And kids age now: one year older every real week, and what they ask and talk about grows with them.",
   "Kitchen decluttered: Walk to kitchen first, then only categories — Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Tap one and only that opens. Nothing kitchen cluttering your home list anymore.",
@@ -1031,7 +1038,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
   // Selena's 2026-12-28 ask — usernames with Add buttons, friend
   // request popups, and the Marina Coast 18 Pro phone everyone gets
   // automatically for texts, calls, and real voice chat.
-  const [topTab, setTopTab] = useState<"help" | "game" | "map" | "quests" | "jobs" | "apartments" | "people" | "phone" | "chat" | "remodel" | "settings">("game");
+  const [topTab, setTopTab] = useState<"help" | "game" | "map" | "quests" | "jobs" | "apartments" | "people" | "phone" | "chat" | "remodel" | "settings" | "mychildren">("game");
   const settingsOpen = topTab === "settings";
   useEffect(() => { window.scrollTo(0, 0); }, []);
   const needsNoticeRef = useRef("");
@@ -1893,6 +1900,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
               ["people", "Friends — all players", "Friends tab — every player in the game, with an Add button next to each username", "Friends tab. Every player in Marina Coast pops up here with their username and an Add button next to it. Tap Add and a chime and a friend request popup go to that player, and they can accept or decline. Voice chat is here too: turn your microphone on, pick Everyone or Friends only, and when another player has their mic on you hear each other for real."],
               ["phone", "Phone — texts & calls", "Phone tab — your Marina Coast 18 Pro phone for texts and calls", "Phone tab. Your Marina Coast 18 Pro phone — everyone gets one automatically. Text people, call them and hear their real voice, and use voice chat. The Friends tab lists every player with an Add button."],
               ["chat", "Public Chat — everyone", "Public Chat tab — everyone is automatically in, talk to all players", "Public Chat. Everyone is automatically in — no joining. Read what players are saying, type a message, and tap Send to talk to everyone. Public chat notifications can be turned on or off right there, and the microphone controls are there too."],
+              ...(children.length > 0 ? [["mychildren", "My children — text them", "My children tab — text your children and they text back about their room and everything", "My children tab. Text your children here and they text back — about how they want their room decorated, food, clothes, places, feelings, and more."] as const] : []),
               ["remodel", "Remodel Home", "Remodel Home tab — paints, flooring, countertops, furniture, and room names all in one place", "Remodel Home tab. Everything for changing your home is here, not clumped in the living room: repaint walls, tear off flooring and put in new flooring, new countertops, move furniture room to room, rename Bedroom 1 and Bedroom 2, and turn a room into a nursery or another living room. Your garage or balcony storage is here too, and stored things can be resold."],
             ] as const
           ).map(([tab, label, ariaLabel, announcement]) => (
@@ -2002,6 +2010,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           Back — back to the game
         </button>
       )}
+      {topTab === "mychildren" && <MyChildrenTab children={children} say={say} invalidate={invalidate} />}
       {topTab === "phone" && (<><FindMyChild children={children} others={otherKids} say={say} onGoHome={() => { setTopTab("game"); setView("home"); }} onGoPlace={(placeKey) => { setTopTab("game"); void autoWalkTo(placeKey as DestKey); }} /><TalkToKids children={children} say={say} invalidate={invalidate} /><DeliveryApp say={say} invalidate={invalidate} /><JobsApp say={say} invalidate={invalidate}><JobsPanel player={player} say={say} invalidate={invalidate} heading="Jobs app — all jobs in Marina Coast" /></JobsApp></>)}
       <PhoneSystem
         say={say}
@@ -2016,7 +2025,7 @@ function Game({ player, wardrobe, cart, children, pets, completedQuestIds, learn
           <p className="mt-1 text-base leading-relaxed">Open a category below and read exactly what to tap. Help and Settings are always at the very top. The Game tab takes you right back where you left off — opening Help never moves you in the beach town.</p>
           {[
             ["Getting around — front door, Map, Auto Walk", "Front door — walk outside is at the top of the Game tab. Then open Map — Auto Walk: every shop and place is grouped by area, with its plain label underneath, like Supreme Reads, bookstore. Tap Auto Walk to a place and the game walks you there with shoe sounds, then tap its entrance button to go in. Walk step-by-step is beside each Auto Walk if you want to walk it yourself. Everything is open 24 hours. Back buttons at the top of tabs never close the website."],
-            ["Home and kitchen — rooms, cooking, groceries", "Kitchen: Walk to kitchen first, then only categories — Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Recipes are step by step in Breakfast (cereal is in Breakfast), Lunch, Dinner all cuisines, Desserts, and Snacks; plates go on your two-chair dining table, then Walk to table and eat. Guests ask for something specific from what you actually have, plates for guests and kids go on the table automatically, and there is no Serve button. Garage options only show when you click Garage. The tank is public on the Map: Go to tank — public tank, shared by everyone. Talk to your child is at the top of Your children and in your Phone beside Find my child; kids age one year every real week. At home, rooms are in order: living room, bedroom, linen closet, bathroom, patio or balcony door, then kitchen. The talking mirror is between the closet and bedroom: Ask the mirror and it judges exactly what you are wearing. Groceries come home to your kitchen after checkout: tap Place beside each one and choose pantry, kitchen cabinets, fridge, or counter. Tap a stored ingredient to bring it to the counter, then cook at the stove — mix ingredients freely, or tap Don't know what to cook? beside the stove for step-by-step recipes. Remodel Home, at the top, has paints, flooring, countertops, cabinets, room names, adding, removing, and expanding rooms, and moving furniture."],
+            ["Home and kitchen — rooms, cooking, groceries", "Kitchen: Walk to kitchen first, then only categories — Fridge, Pantry, Cabinets, Counter, Stove, Table, Recipes. Recipes are step by step in Breakfast (cereal is in Breakfast), Lunch, Dinner all cuisines, Desserts, and Snacks; plates go on your two-chair dining table, then Walk to table and eat. Guests ask for something specific from what you actually have, plates for guests and kids go on the table automatically, and there is no Serve button. Garage options only show when you click Garage. The tank is public on the Map: Go to tank — public tank, shared by everyone. Talk to your child is at the top of Your children and in your Phone beside Find my child; kids age one year every real week. If you have children, the My children tab at the top lets you text them and they text back about their room and everything; kids running at home make little running-feet sounds. Creative cooking: counter ingredients have Put in pot and Put in pan, joining what is already cooking, as many as you want with no limit. Built-in recipes have Start cooking beside each one and Order ingredients when something is missing. Fresh and Go has a herb section and a search box — amount and Add to cart right beside each result. Eating sounds match the food: crunchy crunches, soup sips, drinks gulp. At home, rooms are in order: living room, bedroom, linen closet, bathroom, patio or balcony door, then kitchen. The talking mirror is between the closet and bedroom: Ask the mirror and it judges exactly what you are wearing. Groceries come home to your kitchen after checkout: tap Place beside each one and choose pantry, kitchen cabinets, fridge, or counter. Tap a stored ingredient to bring it to the counter, then cook at the stove — mix ingredients freely, or tap Don't know what to cook? beside the stove for step-by-step recipes. Remodel Home, at the top, has paints, flooring, countertops, cabinets, room names, adding, removing, and expanding rooms, and moving furniture."],
             ["Shopping and checkout — stores, cart, baskets", "In every store, Checkout is at the top, right under Leave and the store name. Tap Checkout and scanning is automatic — listen to the beeps — then Pay. After you pay, Bag everything and take it home sends groceries to your kitchen. At Fresh and Go, Previous aisle and Next aisle move between aisles, every item in the aisle is listed, tap an item to open it, choose how many with One fewer and One more, then Add to cart. Send a basket is at the top of every store: pick the player first, put anything in the basket, then Pay and send — it goes to their mailbox by their front door."],
             ["Jobs and quests — earning money", "Quests — earn money is at the top: starter quests plus three small quests every day, each with a Go button that Auto Walks you there and walks you in. Quest money pays automatically — there is no Claim button. Job Center — all jobs is at the top too: tap Apply and the job is yours, then its button says Clock in. Clock in at your workplace to work a shift and earn. At the bakery, clocking in hides the customer Grab a tray option, Close shop stops new customers while you prep, Open shop lets them in, and End shift at the top of the counter pays you and finishes."],
             ["Friends, phone, Public Chat, and notifications", "Friends — all players lists every player with Add, Text, and Call beside their username. Phone — texts and calls is your Marina Coast 18 Pro: everyone gets one automatically. Public Chat — everyone has everybody in it automatically, no joining; the message box, Send, tag buttons, and Read back are together at the top. For real phone notifications in real time: add Marina Coast to your home screen (Safari, Share, Add to Home Screen), open it from your home screen, then Settings at the top, Turn on real phone notifications, and allow them. Texts, calls, knocks, invites, and gifts then buzz your actual phone even with the game closed. Your phone picks the sound — a web game cannot choose a custom ringtone."],
@@ -4409,7 +4418,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
         <div className="mt-5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">
           <h4 className="text-lg font-semibold">Experiment at the stove — mix anything</h4>
           <p className="mt-1 text-base text-[var(--dim)]">
-            Cooking freedom: tick 2 to 4 of your groceries, then mix them and see what happens. Some
+            Cooking freedom: tick as many of your groceries as you want — no limit — then mix them and see what happens. Some
             combinations invent brand-new dishes — discovered recipes are saved below, forever — and every
             experiment grows your cooking knowledge. The picked ingredients get used up either way.
           </p>
@@ -4427,7 +4436,7 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
                       aria-label={`Use the ${item.name.toLowerCase()} in my experiment`}
                       onChange={(event) => {
                         setExperimentIds((prev) =>
-                          event.target.checked ? [...prev, item.id].slice(-4) : prev.filter((id) => id !== item.id),
+                          event.target.checked ? [...prev, item.id] : prev.filter((id) => id !== item.id),
                         );
                       }}
                     />
@@ -4435,15 +4444,12 @@ function KitchenSection({ player, wardrobe, petList, say, invalidate }: {
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-base">Picked for the pan: {experimentIds.length} of 4 (pick at least 2).</p>
+              <p className="mt-2 text-base">Picked for the pan: {experimentIds.length} ingredient{experimentIds.length === 1 ? "" : "s"} — as many as you want, no limit.</p>
               <button
                 type="button"
                 disabled={experiment.isPending}
                 onClick={() => {
-                  if (experimentIds.length < 2) {
-                    say("Pick at least two ingredients for your experiment first — tick the foods above, then tap Mix them.");
-                    return;
-                  }
+                  if (experimentIds.length < 1) { say("Tick at least one ingredient first — as many as you want, no limit."); return; }
                   experiment.mutate(experimentIds);
                 }}
                 className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-left text-lg font-semibold text-[var(--on-accent)]"
@@ -5937,7 +5943,7 @@ function MusicShopPanel(props: {
 const GROCERY_AISLE_ORDER = [
   "produce", "meat", "seafood", "dairy and eggs", "bread", "deli and prepared",
   "frozen", "pantry", "cereal", "baking", "mexican ingredients", "spices and sauces",
-  "drinks", "candy", "snacks", "basket", "cleaning supplies", "laundry supplies",
+  "drinks", "candy", "snacks", "herbs", "basket", "cleaning supplies", "laundry supplies",
 ];
 const GROCERY_CATEGORY_LABELS: Record<string, string> = {
   produce: "Produce aisle — fruits and vegetables, many varieties",
@@ -5958,6 +5964,7 @@ const GROCERY_CATEGORY_LABELS: Record<string, string> = {
   "mexican ingredients": "Mexican ingredients aisle — chiles, salsas, masa, and more",
   "spices and sauces": "Spices and sauces aisle — the flavor aisle",
   "deli and prepared": "Deli and prepared foods aisle — ready to eat",
+  herbs: "Herb section — fresh and dried herbs, every kind",
 };
 
 
@@ -7588,9 +7595,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
   const bunny = petList.find((pet) => pet.kind === "bunny");
   const isSnack = (item: State["wardrobe"][number]) => ["produce", "snacks", "candy", "bakery"].includes(item.type) || /apple|banana|orange|pear|peach|plum|grape|strawberr|blueberr|melon|cracker|cookie|chip|pretzel|popcorn|granola|yogurt|string cheese|candy|chocolate|muffin|donut|bagel|carrot|celery|cucumber/.test(item.name.toLowerCase());
   const eatSnack = async (item: State["wardrobe"][number]) => {
-    const crunchy = /cracker|cookie|chip|pretzel|popcorn|apple|carrot|celery/.test(item.name.toLowerCase());
-    const sounds = crunchy ? ["eat-2", "eat-3", "eat-4", "eat-14", "eat-15", "eat-17", "eat-2", "eat-3"] : ["eat-8", "eat-26", "eat-8", "eat-13", "eat-8", "eat-26", "eat-8", "eat-13"];
-    for (let n = 0; n < 8; n++) { say(`Bite ${n + 1} of 8 of the ${item.name.toLowerCase()}.`); await playPicked(sounds[n]!); }
+    for (let n = 0; n < 8; n++) { say(`Bite ${n + 1} of 8 of the ${item.name.toLowerCase()}.`); await playFoodBite(item.name, n); }
     try { const r = await api.eatFood({ foodItemId: item.id }); say(r.narration); } catch (e) { say(e instanceof Error ? e.message : "That didn't work."); }
     invalidate();
   };
@@ -7730,13 +7735,7 @@ function KitchenPanel({ wardrobe, petList, say, cook, experiment, clean, invalid
               )}
               {counterFoods.length >= 2 && (
                 <button type="button"
-                  onClick={() => {
-                    if (counterFoods.length > 4) {
-                      say("Mixing takes two to four ingredients — put some back and pick your best four.");
-                      return;
-                    }
-                    experiment(counterFoods.map((f) => f.id));
-                  }}
+                  onClick={() => experiment(counterFoods.map((f) => f.id))}
                   className="min-h-12 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-medium text-[var(--on-accent)]">
                   Mix what's on the counter and cook — open creativity, discover a dish
                 </button>
@@ -9371,6 +9370,12 @@ function GenericPlacePanel(props: {
   const [groceryItemIndex, setGroceryItemIndex] = useState(0);
   const [groceryQty, setGroceryQty] = useState(1);
   const [addingKey, setAddingKey] = useState<string | null>(null);
+  // Grocery search (Selena, 2027-01-01): uncontrolled input (dictation
+  // safe — polls never wipe it), results keep amount + Add beside item.
+  const grocerySearchRef = useRef<HTMLInputElement | null>(null);
+  const [groceryResults, setGroceryResults] = useState<string[] | null>(null);
+  const [grocerySearchOpen, setGrocerySearchOpen] = useState("");
+  const [grocerySearchQty, setGrocerySearchQty] = useState(1);
   const [busy, setBusy] = useState(false);
   type PlaceItemT = NonNullable<typeof stock.data>["items"][number];
   const [selectedItem, setSelectedItem] = useState<PlaceItemT | null>(null);
@@ -9656,10 +9661,10 @@ function GenericPlacePanel(props: {
    *  adding (a disabled button drops VoiceOver focus) — a ref guards
    *  against double-taps instead. The cart sound plays first and the
    *  announcement waits until it has finished, like everywhere else. */
-  const addGroceryItem = async (item: PlaceItemT) => {
+  const addGroceryItem = async (item: PlaceItemT, qtyOverride?: number) => {
     if (addingKey !== null) return;
     setAddingKey(item.key);
-    const qty = groceryQty;
+    const qty = qtyOverride ?? groceryQty;
     try {
       for (let i = 0; i < qty; i += 1) {
         await api.addToCart({
@@ -9882,7 +9887,7 @@ function GenericPlacePanel(props: {
             aria-label="Sit in a booth and enjoy my food"
             onClick={async () => {
               const mine = props.inCart.filter((c) => c.section === placeKey);
-              for (let bite = 1; bite <= 8; bite++) { say(`Bite ${bite} of 8.`); await playEat(); }
+              for (let bite = 1; bite <= 8; bite++) { say(`Bite ${bite} of 8${mine[0] ? ` of ${mine[0].name}` : ""}.`); await playEat(mine.map((c) => c.name).join(" ") || "soft sandwich"); }
               await delay(ANNOUNCE_GAP_MS);
               say(mine.length > 0
                 ? `You slide into a cozy booth with your order: ${mine.map((c) => c.name).join(", ")}. Take your time and enjoy every bite — the booth is yours as long as you like. Checkout is at the top, right under Leave.`
@@ -10125,9 +10130,70 @@ function GenericPlacePanel(props: {
       )}
       <p className="mt-2 text-base text-[var(--dim)]">
         {isGrocery
-          ? "Fresh and Go is organized by aisles: produce, meat, seafood, dairy and eggs, bread, deli, frozen, pantry, cereal, baking, Mexican ingredients, spices and sauces, drinks, candy, snacks, the basket aisle with gift baskets and shell baskets, cleaning, and laundry. Use Previous aisle and Next aisle to move between aisles, tap any item in the aisle list to open it, choose how many with One fewer and One more, then Add. Nothing moves or jumps while you shop."
+          ? "Fresh and Go is organized by aisles: produce, meat, seafood, dairy and eggs, bread, deli, frozen, pantry, cereal, baking, Mexican ingredients, spices and sauces, drinks, candy, snacks, the herb section with fresh and dried herbs, the basket aisle with gift baskets and shell baskets, cleaning, and laundry. Search box at the top: type the ingredient you want and tap Search — amount and Add to cart are right beside each result. Or use Previous aisle and Next aisle, tap any item to open it, choose how many with One fewer and One more right beside it, then Add to cart right there — never all the way at the bottom."
           : "Double-tap or click any item to open it. Then pick your color or kind, then add it to your cart."}
       </p>
+      {isGrocery && !stock.isPending && (
+        <div className="mt-3 rounded-xl border-2 border-[var(--accent)] bg-[var(--surface)] px-4 py-4">
+          <h4 className="text-lg font-semibold">Search Fresh and Go — find an ingredient fast</h4>
+          <p className="mt-1 text-base">Type the ingredient you want — for example cilantro, chicken, or cheese — then tap Search. Amount and Add to cart are right beside each result.</p>
+          <label className="mt-2 block text-lg" htmlFor="grocery-search-box">Ingredient to search for</label>
+          <input id="grocery-search-box" ref={grocerySearchRef} type="text" autoComplete="off"
+            aria-label="Search Fresh and Go for an ingredient — type or dictate, then tap Search"
+            className="mt-1 min-h-14 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-lg" />
+          <button type="button" aria-label="Search — find this ingredient at Fresh and Go"
+            onClick={() => {
+              const q = (grocerySearchRef.current?.value ?? "").trim().toLowerCase();
+              if (!q) { say("Type or dictate an ingredient first, then tap Search."); return; }
+              const words = q.split(/\s+/).filter(Boolean);
+              const found = allGroceryItems.filter((i) => words.every((w) => `${i.name} ${i.type} ${i.detail}`.toLowerCase().includes(w))).slice(0, 30);
+              setGroceryResults(found.map((i) => i.key)); setGrocerySearchOpen(""); setGrocerySearchQty(1);
+              say(found.length ? `Search for ${q}: ${found.length} result${found.length === 1 ? "" : "s"} — ${found.map((i) => `${i.name}, ${money(i.priceCents)}, in the ${GROCERY_CATEGORY_LABELS[i.type] ?? i.type}`).join(". ")}. Tap a result to open it — amount One fewer, One more, and Add to cart are right beside it.` : `Search for ${q}: nothing found at Fresh and Go. Try a shorter word, like chicken, cheese, or cilantro.`);
+            }}
+            className="mt-2 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+            Search
+          </button>
+          {groceryResults !== null && (
+            <div className="mt-3 space-y-2">
+              <p className="text-base font-medium">{groceryResults.length ? `${groceryResults.length} search result${groceryResults.length === 1 ? "" : "s"} — tap one, amount and Add to cart right beside it:` : "No results. Try a shorter word."}</p>
+              {groceryResults.map((key) => allGroceryItems.find((i) => i.key === key)).filter(Boolean).map((item) => item && (
+                <div key={item.key}>
+                  <button type="button" aria-expanded={grocerySearchOpen === item.key}
+                    aria-label={`Open search result ${item.name}, ${money(item.priceCents)}, ${GROCERY_CATEGORY_LABELS[item.type] ?? item.type} — amount and Add to cart right here`}
+                    onClick={() => { setGrocerySearchOpen(grocerySearchOpen === item.key ? "" : item.key); setGrocerySearchQty(1); say(`${item.name}, ${money(item.priceCents)}, in the ${GROCERY_CATEGORY_LABELS[item.type] ?? item.type}. ${item.detail} Amount is 1 — One fewer and One more right beside it, then Add to cart right there.`); }}
+                    className="min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg">
+                    {item.name} — {money(item.priceCents)} — {GROCERY_CATEGORY_LABELS[item.type] ?? item.type}
+                  </button>
+                  {grocerySearchOpen === item.key && (
+                    <div className="mt-2 rounded-xl border-2 border-[var(--accent)] bg-[var(--bg)] px-4 py-3">
+                      <p className="text-base leading-relaxed">{item.detail}</p>
+                      <p className="mt-2 text-lg">Amount of {item.name}: {grocerySearchQty} — {money(grocerySearchQty * item.priceCents)}</p>
+                      <div className="mt-2 flex gap-3">
+                        <button type="button" aria-label={`One fewer — decrease amount of ${item.name}`}
+                          onClick={() => { const n = Math.max(1, grocerySearchQty - 1); setGrocerySearchQty(n); say(`Quantity: ${n} of the ${item.name}. That comes to ${money(n * item.priceCents)}.`); }}
+                          className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">− One fewer</button>
+                        <button type="button" aria-label={`One more — increase amount of ${item.name}`}
+                          onClick={() => { const n = Math.min(6, grocerySearchQty + 1); setGrocerySearchQty(n); say(n === grocerySearchQty ? `Quantity is already 6 — that's the most you can add at once.` : `Quantity: ${n} of the ${item.name}. That comes to ${money(n * item.priceCents)}.`); }}
+                          className="min-h-12 flex-1 rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">+ One more</button>
+                      </div>
+                      <button type="button" aria-label={`Add ${grocerySearchQty} of the ${item.name} to my shopping cart`}
+                        onClick={() => void addGroceryItem(item, grocerySearchQty)}
+                        className="mt-3 min-h-14 w-full rounded-xl bg-[var(--accent)] px-4 py-3 text-lg font-semibold text-[var(--on-accent)]">
+                        {addingKey === item.key ? "Adding…" : `Add ${grocerySearchQty} of the ${item.name} to my shopping cart — ${money(grocerySearchQty * item.priceCents)}`}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              <button type="button" aria-label="Clear search results"
+                onClick={() => { setGroceryResults(null); setGrocerySearchOpen(""); if (grocerySearchRef.current) grocerySearchRef.current.value = ""; say("Search cleared. Aisles are below, or search again."); }}
+                className="min-h-12 w-full rounded-xl border border-[var(--border)] px-4 py-3 text-lg font-medium">
+                Clear search
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {isGrocery ? (
         stock.isPending ? null : currentGroceryItem && currentGroceryCategory ? (
           <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4">

@@ -100,6 +100,7 @@ export function PhoneSystem({
   const draftBoxRef = useRef<HTMLTextAreaElement | null>(null);
   const [draftError, setDraftError] = useState("");
   const [callMuted, setCallMuted] = useState(false);
+  const [addToCallOpen, setAddToCallOpen] = useState(false);
   const chatDraftRef = useRef("");
   const chatBoxRef = useRef<HTMLTextAreaElement | null>(null);
   const [chatError, setChatError] = useState("");
@@ -265,7 +266,8 @@ export function PhoneSystem({
           if (!micOnRef.current || !person?.online || !person.micOn || !iAllowThem || !theyAllowMe) return;
         } else if (signal.room.startsWith("call:")) {
           const call = syncRef.current?.activeCall;
-          if (!call || call.status !== "accepted" || signal.room !== `call:${call.id}` || signal.fromId !== call.withId) return;
+          if (!call || call.status !== "accepted" || call.myStatus !== "accepted" || signal.room !== `call:${call.id}`
+            || !call.participants.some((x) => x.id === signal.fromId && x.status === "accepted")) return;
         } else {
           return;
         }
@@ -336,17 +338,41 @@ export function PhoneSystem({
     }
     const call = data.activeCall;
     const prevCall = prevActiveCallRef.current;
-    if (call && call.status === "accepted" && call.iAmCaller) {
+    // Group mesh (Selena, 2027-01-01): connect to every accepted
+    // participant; lower public id offers, so no glare. Peers for
+    // people who left/declined are closed; join/leave is announced.
+    if (call && call.status === "accepted" && call.myStatus === "accepted") {
       const room = `call:${call.id}`;
-      if (!peersRef.current.has(`${room}:${call.withId}`)) {
-        void ensureStream()
-          .then(() => createPeer(room, call.withId, call.withUsername, true))
-          .catch(() => { /* mic permission handled at call tap */ });
+      const accepted = call.participants.filter((x) => x.id !== me && x.status === "accepted");
+      for (const [key, peer] of [...peersRef.current.entries()]) {
+        if (peer.room === room && !accepted.some((x) => x.id === peer.peerId)) closePeer(key);
+      }
+      for (const person of accepted) {
+        if (!peersRef.current.has(`${room}:${person.id}`) && me < person.id) {
+          void ensureStream()
+            .then(() => createPeer(room, person.id, person.username, true))
+            .catch(() => { /* mic permission handled at call tap */ });
+        }
+      }
+      if (prevCall && prevCall.id === call.id) {
+        const before = new Map(prevCall.participants.map((x) => [x.id, x]));
+        for (const x of call.participants) {
+          const was = before.get(x.id);
+          if (x.id !== me && x.status === "accepted" && was?.status !== "accepted") {
+            sayRef.current(`${x.username} joined the call. Now on the call: ${call.participants.filter((y) => y.status === "accepted").map((y) => y.username).join(", ")}.`);
+          }
+          if (x.id !== me && (x.status === "left" || x.status === "declined" || x.status === "missed") && was && (was.status === "accepted" || was.status === "ringing")) {
+            sayRef.current(x.status === "left" ? `${x.username} left the call.` : `${x.username} did not join the call.`);
+          }
+        }
       }
     }
     if (!call && prevCall) {
-      closePeer(`call:${prevCall.id}:${prevCall.withId}`);
+      for (const [key, peer] of [...peersRef.current.entries()]) {
+        if (peer.room === `call:${prevCall.id}`) closePeer(key);
+      }
       setCallMuted(false);
+      setAddToCallOpen(false);
       if (prevCall.status === "ringing" && prevCall.iAmCaller) {
         sayRef.current(`${prevCall.withUsername} did not answer, or declined the call. You can text them from your phone instead.`);
       } else if (prevCall.status === "accepted") {
@@ -719,7 +745,7 @@ export function PhoneSystem({
       sayRef.current(result.narration);
       if (action !== "answer") {
         const call = syncRef.current?.activeCall;
-        if (call) closePeer(`call:${call.id}:${call.withId}`);
+        if (call) for (const [key, peer] of [...peersRef.current.entries()]) if (peer.room === `call:${call.id}`) closePeer(key);
         prevActiveCallRef.current = null;
         if (!micOnRef.current) setTrackEnabled(false);
       }
@@ -960,7 +986,7 @@ export function PhoneSystem({
           className="mt-4 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-4"
         >
           <h2 className="font-display text-xl font-semibold">Incoming call</h2>
-          <p className="mt-1 text-lg">{incomingCall.fromUsername} is calling your Marina Coast 18 Pro phone.</p>
+          <p className="mt-1 text-lg">{incomingCall.groupNames.length > 1 ? `${incomingCall.fromUsername} is adding you to a group call with ${incomingCall.groupNames.join(", ")} on your Marina Coast 18 Pro phone.` : `${incomingCall.fromUsername} is calling your Marina Coast 18 Pro phone.`}</p>
           <div className="mt-3 flex flex-wrap gap-3">
             <button
               type="button"
@@ -987,7 +1013,7 @@ export function PhoneSystem({
           <p className="text-lg font-medium">
             {activeCall.status === "ringing"
               ? `Calling ${activeCall.withUsername}… ringing.`
-              : `On a call with ${activeCall.withUsername}. Your microphone is ${callMuted ? "muted" : "on"} for this call.`}
+              : `${activeCall.isGroup ? "Group call" : "On a call"} with ${activeCall.withUsername}. ${activeCall.participants.filter((x) => x.status === "ringing").map((x) => `${x.username} is ringing to join.`).join(" ")} Your microphone is ${callMuted ? "muted" : "on"} for this call.`}
           </p>
           <div className="mt-3 flex flex-wrap gap-3">
             {activeCall.status === "accepted" && (
@@ -1012,9 +1038,43 @@ export function PhoneSystem({
               aria-label={`End the call with ${activeCall.withUsername}`}
               className="min-h-12 flex-1 rounded-xl bg-[var(--danger)] px-4 py-3 text-lg font-medium text-white"
             >
-              End call
+              {activeCall.isGroup ? "Leave call" : "End call"}
             </button>
           </div>
+          {activeCall.canAddMore && (
+            <>
+              <button
+                type="button"
+                aria-expanded={addToCallOpen}
+                aria-label="Add to this call — add up to four specific people to this group call"
+                onClick={() => { setAddToCallOpen(!addToCallOpen); sayRef.current(addToCallOpen ? "Add to this call closed." : "Add to this call: tap a specific person and their phone rings to join this group call. Up to four added people. This is separate from open voice chat."); }}
+                className="mt-3 min-h-14 w-full rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-left text-lg font-semibold"
+              >
+                Add to this call — up to four specific people
+              </button>
+              {addToCallOpen && people
+                .filter((person) => !activeCall.participants.some((x) => x.id === person.id && (x.status === "accepted" || x.status === "ringing")))
+                .map((person) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    aria-label={`Add ${person.username} to this call${person.online ? "" : " — not online right now"}`}
+                    onClick={async () => {
+                      try {
+                        const result = await api.addToCall({ deviceSecret: secret(), callId: activeCall.id, toId: person.id });
+                        sayRef.current(result.narration);
+                      } catch (error) {
+                        sayRef.current(error instanceof Error ? error.message : "That person could not be added — try again.");
+                      }
+                      void pollRef.current();
+                    }}
+                    className="mt-2 min-h-12 w-full rounded-xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-left text-lg"
+                  >
+                    Add {person.username} to this call{person.online ? "" : " — not online right now"}
+                  </button>
+                ))}
+            </>
+          )}
         </section>
       )}
 

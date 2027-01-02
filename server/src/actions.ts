@@ -472,6 +472,9 @@ const PLACE_CATALOGS: Record<PlaceKey2, PlaceItem[]> = {
     PI("shopping basket with two handles", "basket", "supply", 1999, [], "From the basket aisle: a sturdy shopping basket with two handles for market trips."),
     PI("storage basket for blankets and cozy things", "basket", "supply", 2799, [], "From the basket aisle: a big soft storage basket, perfect for blankets and cozy things at home."),
     PI("empty gift basket ready to fill yourself", "basket", "supply", 1299, [], "From the basket aisle: an empty gift basket with ribbon, ready for you to fill with whatever a friend would love."),
+    // Herb section (Selena, 2027-01-01): every herb in one aisle,
+    // fresh and dried. Appended last so existing stock keys never shift.
+    ...MENU("herbs", 249, [], "From the herb section at Fresh and Go — fresh bunches and dried jars of every herb, ready for cooking.", ["fresh cilantro, a big bunch", "fresh basil, a big bunch", "fresh parsley, a big bunch", "fresh mint, a big bunch", "fresh rosemary, one pack", "fresh thyme, one pack", "fresh oregano, one pack", "fresh dill, a big bunch", "fresh sage, one pack", "fresh chives, a big bunch", "fresh tarragon, one pack", "fresh bay leaves, one pack", "fresh lemongrass, one pack", "fresh epazote, a big bunch", "fresh marjoram, one pack", "dried oregano, one jar", "dried basil, one jar", "dried thyme, one jar", "dried rosemary, one jar", "dried parsley flakes, one jar", "dried dill weed, one jar", "dried sage, one jar", "dried mint, one jar", "dried cilantro, one jar", "dried chives, one jar", "dried tarragon, one jar", "dried marjoram, one jar", "dried bay leaves, one jar", "Italian herb blend, one jar", "herbes de Provence blend, one jar", "poultry herb blend, one jar", "Mexican oregano, one jar", "dried epazote, one jar"]),
   ],
   furniture: [
     PI("decorative bookshelf with carved snowflake ends", "bookshelf", "furniture", 18900, ["natural wood", "white", "dark walnut"], "A tall decorative bookshelf with carved snowflakes on the ends of every shelf — beautiful and sturdy, made to show off your books."),
@@ -3506,7 +3509,7 @@ export const Actions = {
 
   orderIngredients: defineAction({
     description: "Orders recipe ingredients automatically; they are delivered to the mailbox by the front door to grab to the counter.",
-    request: z.object({ recipe: z.string().min(1).max(80), items: z.array(z.string().min(1).max(120)).min(1).max(8), priceCents: z.number().int().min(0).max(10000) }),
+    request: z.object({ recipe: z.string().min(1).max(80), items: z.array(z.string().min(1).max(120)).min(1).max(16), priceCents: z.number().int().min(0).max(10000) }),
     response: z.object({ narration: z.string(), balanceCents: z.number() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
@@ -4053,7 +4056,7 @@ export const Actions = {
     description: "Puts one owned thing where the player chooses at home: groceries to pantry, kitchen cabinets, fridge, or counter; anything to the garage (beach houses) or balcony storage unit (apartments); or back to the kitchen/closet.",
     request: z.object({
       id: z.number().int().positive(),
-      place: z.enum(["kitchen", "pantry", "fridge", "freezer", "cabinets", "counter", "bathroom", "medicine-cabinet", "garage", "balcony-storage", "closet", "linen-closet", "table", "bedroom"]),
+      place: z.enum(["kitchen", "pantry", "fridge", "freezer", "cabinets", "counter", "bathroom", "medicine-cabinet", "garage", "balcony-storage", "closet", "linen-closet", "table", "bedroom", "pot", "pan"]),
     }),
     response: z.object({ narration: z.string() }),
     async handler(ctx, args) {
@@ -4079,6 +4082,8 @@ export const Actions = {
         "linen-closet": "in your linen closet, sorted by category",
         table: "on your table, ready to eat",
         bedroom: "in your bedroom, on your bed",
+        pot: "in the pot on the stove, joining everything already cooking in there",
+        pan: "in the pan on the stove, joining everything already cooking in there",
       };
       await db.update(schema.wardrobeItems).set({
         homePlace: args.place === "closet" ? "" : args.place,
@@ -4811,6 +4816,50 @@ export const Actions = {
     },
   }),
 
+  kidText: defineAction({
+    description: "Text your child from the My children tab (Selena, 2027-01-01). The child texts back about their room, food, clothes, places, feelings, and more — by name, age, personality, likes, and memory, and about what the parent actually wrote.",
+    request: z.object({ childId: z.number().int().positive(), body: z.string().trim().min(1).max(500) }),
+    response: z.object({ narration: z.string(), reply: z.string() }),
+    async handler(ctx, args) {
+      await requirePlayer(ctx); const db = ctx.db<typeof schema>();
+      const [child] = await db.select().from(schema.children).where(eq(schema.children.id, args.childId));
+      if (!child) throw new Error("That child is not in your family.");
+      const st = kidStateOf(child.kidState);
+      const personality = kidPersonalityOf(child);
+      const like = kidLikesOf(personality).split(", ")[0] ?? "playing";
+      const memory = st.memory[0] ?? "you adopting me and making me yours";
+      const text = args.body.toLowerCase();
+      const topic =
+        /room|decorate|paint|blanket|bed|poster|wall/.test(text) ? "room-want" :
+        /eat|food|hungry|cook|dinner|lunch|breakfast|snack|recipe/.test(text) ? "food-want" :
+        /wear|clothes|dress|shirt|shoe|outfit|shop/.test(text) ? "clothes-want" :
+        /go|park|beach|store|place|visit|trip|outside|play/.test(text) ? "place-want" :
+        /love|proud|miss/.test(text) ? "love" :
+        /sad|worry|scared|feel|okay|alright/.test(text) ? "feelings" :
+        /school|learn|homework|read|book/.test(text) ? (child.age <= 17 ? "school" : "read") :
+        /friend/.test(text) ? "friends" :
+        /dream|grow up|future|be when/.test(text) ? "dreams" :
+        /today|need|want/.test(text) ? "today-want" :
+        /day|how are|how was|hi|hello|hey/.test(text) ? "day" : "want";
+      const talk = KID_TALKS.find((t) => t.topic === topic) ?? KID_TALKS[0]!;
+      const answer = talk.answers[Math.floor(Math.random() * talk.answers.length)]!
+        .replaceAll("{like}", like).replaceAll("{memory}", memory);
+      const roomNote = topic === "room-want"
+        ? ` My room right now is ${st.roomPaint || "cozy"}${st.roomTheme ? ` with a ${st.roomTheme} theme` : ""} — I love talking about how to make it mine.`
+        : "";
+      const reply = `${answer}${roomNote}`;
+      if (topic === "room-want") { st.roomWant = answer; remember(st, `${child.name} texted you how they want their room: ${answer}`); }
+      remember(st, `you texted me: "${args.body.slice(0, 80)}"`);
+      st.happiness = clampKid(st.happiness + 3); st.talks += 1;
+      await db.update(schema.children).set({ kidState: JSON.stringify(st) }).where(eq(schema.children.id, child.id));
+      ctx.invalidateQueries();
+      return {
+        narration: `You texted ${child.name}, age ${child.age}: "${args.body}" ${child.name} texts back: "${reply}"`,
+        reply,
+      };
+    },
+  }),
+
   kidGiveMoney: defineAction({
     description: "Give your child money from your balance into their saved allowance balance.",
     request: z.object({ childId: z.number().int().positive(), amountCents: z.number().int().min(50).max(10000) }),
@@ -4961,6 +5010,9 @@ export const Actions = {
         { text: `${child.name} is practicing ${like} and getting better at it.`, dh: 5 },
         { text: `${child.name} tidies their room a little, then flops on the bed with a book.`, where: "in their room", dh: 3, dE: -3 },
         { text: `${child.name} wants a hug, gets one, and runs off happy.`, dh: 6 },
+        { text: `${child.name} comes running through the house, little feet pattering, laughing all the way.`, dh: 5, dE: -4 },
+        { text: `${child.name} is running around ${child.whereabouts === "in the backyard" ? "the backyard" : "the living room"}, racing an imaginary friend and winning.`, dh: 5, dE: -4 },
+        { text: `You hear ${child.name} running down the hall to tell you something important, then running back again.`, dh: 4, dE: -3 },
       ];
       const m = moments[Math.floor(Math.random() * moments.length)]!;
       st.happiness = clampKid(st.happiness + (m.dh ?? 0));
@@ -5043,14 +5095,14 @@ export const Actions = {
   }),
 
   experimentCook: defineAction({
-    description: "Cooking freedom: mixes 2 to 4 owned grocery ingredients freely. Known combinations discover brand-new dishes (saved forever, cooking knowledge up); unknown ones produce a fun experiment. The ingredients are used up either way.",
-    request: z.object({ ingredientIds: z.array(z.number().int().positive()).min(2).max(4) }),
+    description: "Cooking freedom: mixes as many owned grocery ingredients as you want — no limit (Selena, 2027-01-01). Known combinations discover brand-new dishes (saved forever, cooking knowledge up); unknown ones produce a fun experiment. The ingredients are used up either way.",
+    request: z.object({ ingredientIds: z.array(z.number().int().positive()).min(1).max(200) }),
     response: z.object({ narration: z.string(), sound: z.string() }),
     async handler(ctx, args) {
       const p = await requirePlayer(ctx);
       const db = ctx.db<typeof schema>();
       const ids = [...new Set(args.ingredientIds)];
-      if (ids.length < 2) throw new Error("Pick at least two ingredients to experiment with.");
+      if (ids.length < 1) throw new Error("Pick at least one ingredient to cook with — as many as you want, no limit.");
       const items: (typeof schema.wardrobeItems.$inferSelect)[] = [];
       for (const id of ids) {
         const [item] = await db.select().from(schema.wardrobeItems).where(eq(schema.wardrobeItems.id, id));
